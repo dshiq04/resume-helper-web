@@ -113,6 +113,25 @@ CREATE TABLE IF NOT EXISTS application_changes (
 CREATE INDEX IF NOT EXISTS idx_application_changes_application ON application_changes (tenant_id, application_id);
 CREATE INDEX IF NOT EXISTS idx_application_changes_changed ON application_changes (changed_at);
 
+-- 仪表盘待处理事项（待定 / 笔试 / 面试日程）。
+-- request_id 为前端生成的 UUID，数据库唯一索引：重复提交命中索引即拒绝并回滚。
+CREATE TABLE IF NOT EXISTS pending_events (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id BIGINT NOT NULL,
+    request_id VARCHAR(64) NOT NULL,
+    company_name VARCHAR(255) NOT NULL,
+    event_type VARCHAR(32) NOT NULL,
+    start_at TIMESTAMP NOT NULL,
+    end_at TIMESTAMP NOT NULL,
+    link VARCHAR(2048) NOT NULL,
+    notes VARCHAR(2000),
+    created_at TIMESTAMP,
+    updated_at TIMESTAMP,
+    CONSTRAINT uk_pending_events_request UNIQUE (request_id)
+);
+CREATE INDEX IF NOT EXISTS idx_pending_events_tenant_start ON pending_events (tenant_id, start_at);
+CREATE INDEX IF NOT EXISTS idx_pending_events_tenant_type ON pending_events (tenant_id, event_type);
+
 CREATE TABLE IF NOT EXISTS deleted_applications (
     id BIGSERIAL PRIMARY KEY,
     tenant_id BIGINT NOT NULL,

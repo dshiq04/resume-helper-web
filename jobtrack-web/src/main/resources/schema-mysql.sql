@@ -120,6 +120,26 @@ CREATE TABLE IF NOT EXISTS application_changes (
     KEY idx_application_changes_changed (changed_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 仪表盘待处理事项（待定 / 笔试 / 面试日程）。
+-- request_id 为前端生成的 UUID，数据库唯一索引：重复提交命中索引即拒绝并回滚。
+CREATE TABLE IF NOT EXISTS pending_events (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    tenant_id BIGINT UNSIGNED NOT NULL,
+    request_id VARCHAR(64) NOT NULL,
+    company_name VARCHAR(255) NOT NULL,
+    event_type VARCHAR(32) NOT NULL,
+    start_at DATETIME NOT NULL,
+    end_at DATETIME NOT NULL,
+    link VARCHAR(2048) NOT NULL,
+    notes VARCHAR(2000) NULL,
+    created_at DATETIME NULL,
+    updated_at DATETIME NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_pending_events_request (request_id),
+    KEY idx_pending_events_tenant_start (tenant_id, start_at),
+    KEY idx_pending_events_tenant_type (tenant_id, event_type)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS deleted_applications (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     tenant_id BIGINT UNSIGNED NOT NULL,
