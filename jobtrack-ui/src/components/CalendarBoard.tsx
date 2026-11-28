@@ -46,7 +46,13 @@ export function CalendarBoard({ calendar, loading, onSelectDate, onMonthChange }
       <Calendar
         fullscreen={false}
         cellRender={cellRender}
-        onSelect={(date: Dayjs) => onSelectDate(date.format("YYYY-MM-DD"))}
+        onSelect={(date, info) => {
+          // 仅点击日期单元格时打开当日详情；年 / 月下拉框的选择（source 为 year / month）
+          // 也会触发 onSelect，这里忽略，避免切换年月时误弹当日详情。
+          if (info.source === "date") {
+            onSelectDate(date.format("YYYY-MM-DD"));
+          }
+        }}
         onPanelChange={(date: Dayjs) => onMonthChange(date.format("YYYY-MM"))}
       />
       <footer className="board-calendar-legend">

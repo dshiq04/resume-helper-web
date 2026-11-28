@@ -10,7 +10,7 @@ import { PendingEventFormModal } from "./PendingEventFormModal";
 import { useI18n } from "../i18n";
 import { useAppSelector } from "../store/hooks";
 import { errorMessage } from "../utils/errors";
-import { formatDate, openExternalLink } from "../utils/format";
+import { formatDate, notifyDataChanged, openExternalLink } from "../utils/format";
 
 /**
  * 投递台账仪表盘：置于页面最上方。
@@ -76,10 +76,20 @@ export function DashboardPanel() {
     setFormOpen(true);
   };
 
-  const openEdit = (event: PendingEvent) => {
+  /**
+   * 打开修改窗口：先查询事项是否仍存在（被他人删除时后端报错，不打开窗口），
+   * 存在则用服务端返回的最新数据填充表单。
+   */
+  const openEdit = async (event: PendingEvent) => {
     setDetailOpen(false);
-    setFormEditing(event);
-    setFormOpen(true);
+    setDayOpen(false);
+    try {
+      const latest = await pendingEventApi.get(event.id);
+      setFormEditing(latest);
+      setFormOpen(true);
+    } catch (error) {
+      message.error(errorMessage(error));
+    }
   };
 
   const selectDate = async (date: string) => {
@@ -97,7 +107,39 @@ export function DashboardPanel() {
     }
   };
 
+  /**
+   * 详情弹窗内的删除：先校验事项是否仍存在（不存在时后端报错，不执行删除），
+   * 存在则删除，成功后关闭弹窗并刷新仪表盘。
+   */
+  const deleteDetailEvent = async (event: PendingEvent) => {
+    try {
+      await pendingEventApi.get(event.id);
+      await pendingEventApi.remove(event.id);
+      message.success(t("board.deleted"));
+      notifyDataChanged();
+      setDetailOpen(false);
+    } catch (error) {
+      message.error(errorMessage(error));
+    }
+  };
+
   const goToLink = (event: PendingEvent) => openExternalLink(event.link);
+
+  /**
+   * 删除当日详情中的事项：先校验事项是否仍存在（不存在时后端报错，不执行删除），
+   * 存在则删除并刷新当日列表与仪表盘。
+   */
+  const removeDayItem = async (item: PendingEvent) => {
+    try {
+      await pendingEventApi.get(item.id);
+      await pendingEventApi.remove(item.id);
+      message.success(t("board.deleted"));
+      notifyDataChanged();
+      await selectDate(dayDate);
+    } catch (error) {
+      message.error(errorMessage(error));
+    }
+  };
 
   const categories = ["spring", "autumn", "internship", "social"] as const;
 
@@ -163,7 +205,7 @@ export function DashboardPanel() {
         open={detailOpen}
         event={detailEvent}
         onClose={() => setDetailOpen(false)}
-        onCreate={() => openCreate(detailEvent?.eventType ?? "pending")}
+        onDelete={(event) => void deleteDetailEvent(event)}
         onEdit={openEdit}
       />
       <PendingEventFormModal
@@ -192,7 +234,7 @@ export function DashboardPanel() {
                 <div className="board-day-item-main">
                   <strong>{item.companyName}</strong>
                   <span className="board-time">
-                    {item.startAt?.slice(11, 16)} ~ {item.endAt?.slice(11, 16)}
+                    {formatDate(item.startAt, true)} ~ {formatDate(item.endAt, true)}
                   </span>
                   <Tag className={`board-tag type-${item.eventType}`}>
                     {t(`board.type.${item.eventType}`)}
@@ -210,13 +252,17 @@ export function DashboardPanel() {
                   </button>
                   <button
                     type="button"
-                    className="board-link-btn"
-                    onClick={() => {
-                      setDayOpen(false);
-                      openEdit(item);
-                    }}
+                    className="board-link-btn is-edit"
+                    onClick={() => void openEdit(item)}
                   >
                     {t("common.edit")}
+                  </button>
+                  <button
+                    type="button"
+                    className="board-link-btn is-delete"
+                    onClick={() => void removeDayItem(item)}
+                  >
+                    {t("common.delete")}
                   </button>
                 </div>
               </article>

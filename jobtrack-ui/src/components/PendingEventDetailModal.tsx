@@ -8,12 +8,12 @@ interface Props {
   open: boolean;
   event: PendingEvent | null;
   onClose: () => void;
-  onCreate: () => void;
+  onDelete: (event: PendingEvent) => void;
   onEdit: (event: PendingEvent) => void;
 }
 
-/** 待处理事项详情：底部按钮 GO（新开链接）与关闭，另提供新增 / 修改入口。 */
-export function PendingEventDetailModal({ open, event, onClose, onCreate, onEdit }: Props) {
+/** 待处理事项详情：底部按钮 GO（新开链接）与关闭，另提供删除（超链接） / 修改入口。 */
+export function PendingEventDetailModal({ open, event, onClose, onDelete, onEdit }: Props) {
   const { t } = useI18n();
   const { message } = AntdApp.useApp();
 
@@ -42,7 +42,9 @@ export function PendingEventDetailModal({ open, event, onClose, onCreate, onEdit
       footer={
         <div className="board-detail-footer">
           <div className="board-detail-footer-left">
-            <Button onClick={onCreate}>{t("board.addEvent")}</Button>
+            <Button type="link" danger onClick={() => onDelete(event)}>
+              {t("common.delete")}
+            </Button>
             <Button type="text" onClick={() => onEdit(event)}>
               {t("common.edit")}
             </Button>

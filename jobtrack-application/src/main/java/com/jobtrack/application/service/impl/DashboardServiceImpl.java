@@ -40,6 +40,9 @@ public class DashboardServiceImpl implements DashboardService {
 
     private static final int PENDING_LIMIT = 50;
 
+    /** 已结束的事项保留展示 7 天（结束时间在最近 7 天内），未来的事项全部展示。 */
+    private static final int PENDING_WINDOW_DAYS = 7;
+
     private final ApplicationRecordMapper applicationMapper;
     private final PendingEventMapper pendingEventMapper;
 
@@ -71,10 +74,11 @@ public class DashboardServiceImpl implements DashboardService {
         todayQuery.ge("applied_at", today.atStartOfDay()).lt("applied_at", today.plusDays(1).atStartOfDay());
         Long todayCount = applicationMapper.selectCount(todayQuery);
 
-        // 待处理的投递 / 笔试 / 面试：尚未结束的事项，按起始时间升序。
+        // 待处理的投递 / 笔试 / 面试：结束时间在 7 天内的事项——
+        // 未来的（含进行中）全部展示，已结束的保留 7 天，按起始时间升序。
         QueryWrapper<PendingEvent> pendingQuery = new QueryWrapper<>();
         pendingQuery.in("event_type", DomainConstants.EVENT_TYPES)
-                .ge("end_at", LocalDateTime.now())
+                .ge("end_at", LocalDateTime.now().minusDays(PENDING_WINDOW_DAYS))
                 .orderByAsc("start_at")
                 .last("LIMIT " + PENDING_LIMIT);
         List<PendingEvent> pendingItems = pendingEventMapper.selectList(pendingQuery);

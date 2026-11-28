@@ -37,4 +37,9 @@ export const pendingEventApi = {
   get(id: number) {
     return request<PendingEvent>(`/applications/pending-events/${id}`);
   },
+  remove(id: number) {
+    return request<{ deleted: number }>(`/applications/pending-events/${id}`, {
+      method: "DELETE",
+    });
+  },
 };

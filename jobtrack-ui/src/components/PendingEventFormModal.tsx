@@ -27,8 +27,8 @@ interface Props {
 interface FormValues {
   companyName: string;
   eventType: PendingEventType;
-  startAt: Dayjs;
-  endAt: Dayjs;
+  /** 起止时间范围：RangePicker 的 [起始, 终止]。 */
+  range: [Dayjs, Dayjs];
   link: string;
   notes?: string;
 }
@@ -62,8 +62,7 @@ export function PendingEventFormModal({
       form.setFieldsValue({
         companyName: editing.companyName,
         eventType: editing.eventType,
-        startAt: dayjs(editing.startAt),
-        endAt: dayjs(editing.endAt),
+        range: [dayjs(editing.startAt), dayjs(editing.endAt)],
         link: editing.link,
         notes: editing.notes,
       });
@@ -87,11 +86,12 @@ export function PendingEventFormModal({
   const submit = async (values: FormValues) => {
     setSaving(true);
     try {
+      const [start, end] = values.range;
       const payload = {
         companyName: values.companyName.trim(),
         eventType: values.eventType,
-        startAt: values.startAt.format("YYYY-MM-DDTHH:mm:ss"),
-        endAt: values.endAt.format("YYYY-MM-DDTHH:mm:ss"),
+        startAt: start.format("YYYY-MM-DDTHH:mm:ss"),
+        endAt: end.format("YYYY-MM-DDTHH:mm:ss"),
         link: values.link.trim(),
         notes: values.notes?.trim() || undefined,
       };
@@ -154,40 +154,32 @@ export function PendingEventFormModal({
           </Form.Item>
           <Form.Item
             name="link"
-            label={t("field.link")}
-            rules={[{ required: true, whitespace: true, message: t("form.linkRequired") }]}
+            label={t("board.link")}
+            rules={[{ required: true, whitespace: true, message: t("board.linkRequired") }]}
           >
             <Input placeholder={t("form.linkPlaceholder")} />
           </Form.Item>
         </div>
-        <div className="form-grid two">
-          <Form.Item
-            name="startAt"
-            label={t("board.startAt")}
-            rules={[{ required: true, message: t("board.startRequired") }]}
-          >
-            <DatePicker showTime style={{ width: "100%" }} format="YYYY-MM-DD HH:mm" />
-          </Form.Item>
-          <Form.Item
-            name="endAt"
-            label={t("board.endAt")}
-            dependencies={["startAt"]}
-            rules={[
-              { required: true, message: t("board.endRequired") },
-              ({ getFieldValue }) => ({
-                validator(_, value) {
-                  const start = getFieldValue("startAt");
-                  if (!value || !start || value.isAfter(start)) {
-                    return Promise.resolve();
-                  }
-                  return Promise.reject(new Error(t("board.endAfterStart")));
-                },
-              }),
-            ]}
-          >
-            <DatePicker showTime style={{ width: "100%" }} format="YYYY-MM-DD HH:mm" />
-          </Form.Item>
-        </div>
+        <Form.Item
+          name="range"
+          label={t("board.range")}
+          rules={[
+            { required: true, message: t("board.rangeRequired") },
+            {
+              validator(_, value) {
+                if (!value || !value[0] || !value[1]) {
+                  return Promise.reject(new Error(t("board.rangeRequired")));
+                }
+                if (value[1].isAfter(value[0])) {
+                  return Promise.resolve();
+                }
+                return Promise.reject(new Error(t("board.endAfterStart")));
+              },
+            },
+          ]}
+        >
+          <DatePicker.RangePicker showTime style={{ width: "100%" }} format="YYYY-MM-DD HH:mm" />
+        </Form.Item>
         <Form.Item name="notes" label={t("field.notes")}>
           <Input.TextArea rows={3} maxLength={2000} showCount placeholder={t("common.optional")} />
         </Form.Item>

@@ -650,7 +650,8 @@
   color: #5f6fb4;
 }
 .board-tag.state-notStarted {
-  color: var(--muted);
+  border-color: color-mix(in srgb, #4f46e5 45%, transparent);
+  color: #4f46e5;
 }
 .board-tag.state-comingSoon {
   border-color: color-mix(in srgb, var(--clay) 45%, transparent);
@@ -671,6 +672,9 @@
 }
 :root[data-theme="dark"] .board-tag.type-interview {
   color: #9aa8e0;
+}
+:root[data-theme="dark"] .board-tag.state-notStarted {
+  color: #a5a3ff;
 }
 :root[data-theme="dark"] .board-tag.state-comingSoon {
   color: #e08a7f;
@@ -824,6 +828,16 @@
 .board-link-btn:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+/* 当日详情操作链接：编辑绿色、删除红色（暗色主题同步调整）。 */
+.board-link-btn.is-edit {
+  color: #2b7550;
+}
+.board-link-btn.is-delete {
+  color: var(--danger);
+}
+:root[data-theme="dark"] .board-link-btn.is-edit {
+  color: #86c2a1;
 }
 .board-day-empty {
   color: var(--muted);
