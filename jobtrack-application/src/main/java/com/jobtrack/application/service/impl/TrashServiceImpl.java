@@ -41,7 +41,8 @@ public class TrashServiceImpl implements TrashService {
     @Transactional
     @CacheEvict(cacheNames = {CacheNames.TRASH, CacheNames.APPLICATIONS,
             CacheNames.APPLICATION_YEARS, CacheNames.STATS, CacheNames.DAILY_STATS,
-            CacheNames.FUNNEL}, allEntries = true)
+            CacheNames.FUNNEL, CacheNames.DASHBOARD, CacheNames.CALENDAR,
+            CacheNames.DASHBOARD_DAY}, allEntries = true)
     public DeletedApplication moveToTrash(ApplicationRecord record) {
         List<ApplicationChange> changes = changeMapper.selectList(Wrappers.<ApplicationChange>lambdaQuery()
                 .eq(ApplicationChange::getApplicationId, record.getId())
@@ -99,7 +100,8 @@ public class TrashServiceImpl implements TrashService {
     @Transactional
     @CacheEvict(cacheNames = {CacheNames.TRASH, CacheNames.APPLICATIONS,
             CacheNames.APPLICATION_YEARS, CacheNames.STATS, CacheNames.DAILY_STATS,
-            CacheNames.FUNNEL}, allEntries = true)
+            CacheNames.FUNNEL, CacheNames.DASHBOARD, CacheNames.CALENDAR,
+            CacheNames.DASHBOARD_DAY}, allEntries = true)
     public ApplicationRecord restore(Long trashId) {
         DeletedApplication trash = deletedMapper.selectById(trashId);
         if (trash == null) {

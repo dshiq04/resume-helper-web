@@ -1,0 +1,233 @@
+package com.jobtrack.application.service.impl;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.jobtrack.application.config.CacheNames;
+import com.jobtrack.application.mapper.PendingEventMapper;
+import com.jobtrack.application.pojo.dto.PendingEventDTO;
+import com.jobtrack.application.pojo.dto.PendingEventUpdateDTO;
+import com.jobtrack.application.pojo.po.PendingEvent;
+import com.jobtrack.application.pojo.vo.PendingEventVO;
+import com.jobtrack.application.service.PendingEventService;
+import com.jobtrack.common.constant.DomainConstants;
+import com.jobtrack.common.context.TenantContext;
+import com.jobtrack.common.exception.BusinessException;
+import com.jobtrack.common.util.FlexibleTimes;
+import com.jobtrack.system.messaging.ApplicationRecordMessage;
+import com.jobtrack.system.messaging.AsyncTaskPublisher;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+
+/**
+ * 待处理事项实现。
+ *
+ * <p>新增流程：</p>
+ * <ol>
+ *   <li>校验必填项（除备注外全部必填），终止时间必须晚于起始时间；</li>
+ *   <li>插入 pending_events，MyBatis-Plus 返回受影响条数必须为 1，否则抛错回滚；</li>
+ *   <li>requestId 命中数据库唯一索引（或预先查到已存在）说明重复提交，拒绝并回滚；</li>
+ *   <li>类型为「待定」时，通过 RabbitMQ 同步向投递表与投递记录表同时插入，
+ *       消费结果不返回或条数不足时抛错回滚本次新增。</li>
+ * </ol>
+ *
+ * <p>新增与修改都会清理仪表盘相关的 Spring Cache。</p>
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class PendingEventServiceImpl implements PendingEventService {
+
+    private final PendingEventMapper pendingEventMapper;
+    private final AsyncTaskPublisher asyncTaskPublisher;
+
+    @Override
+    @Transactional
+    @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY},
+            allEntries = true)
+    public PendingEventVO create(PendingEventDTO request) {
+        String requestId = request.getRequestId() == null ? "" : request.getRequestId().trim();
+        if (requestId.isEmpty()) {
+            throw BusinessException.badRequest("request_id_required", "缺少唯一请求标识");
+        }
+        String eventType = normalizeType(request.getEventType());
+        LocalDateTime startAt = requireTime(request.getStartAt(), "start_required", "请选择起始时间");
+        LocalDateTime endAt = requireTime(request.getEndAt(), "end_required", "请选择终止时间");
+        if (!endAt.isAfter(startAt)) {
+            throw BusinessException.badRequest("invalid_range", "终止时间必须晚于起始时间");
+        }
+        String companyName = requireText(request.getCompanyName(), "company_required", "请输入公司名称");
+        String link = requireLink(request.getLink());
+
+        // 唯一索引兜底：同一 requestId 已存在说明是重复提交（例如连续点击），拒绝新增。
+        Long existing = pendingEventMapper.selectCount(
+                new QueryWrapper<PendingEvent>().eq("request_id", requestId));
+        if (existing != null && existing > 0) {
+            throw BusinessException.conflict("duplicate_request", "请勿重复提交，请关闭后重新打开");
+        }
+
+        PendingEvent event = new PendingEvent();
+        event.setRequestId(requestId);
+        event.setCompanyName(companyName);
+        event.setEventType(eventType);
+        event.setStartAt(startAt);
+        event.setEndAt(endAt);
+        event.setLink(link);
+        event.setNotes(trimToNull(request.getNotes()));
+
+        int affected;
+        try {
+            affected = pendingEventMapper.insert(event);
+        } catch (DuplicateKeyException exception) {
+            // 并发重复提交命中唯一索引：拒绝添加，事务回滚。
+            throw BusinessException.conflict("duplicate_request", "请勿重复提交，请关闭后重新打开");
+        }
+        if (affected != 1) {
+            throw BusinessException.internal("insert_failed", "新增失败，请稍后重试");
+        }
+
+        if (DomainConstants.EVENT_PENDING.equals(eventType)) {
+            syncToApplication(requestId, event);
+        }
+        return PendingEventVO.of(event, LocalDateTime.now());
+    }
+
+    /**
+     * 类型为「待定」且新增成功（受影响条数为 1）时，
+     * 通过 RabbitMQ 让消费者同时向投递表（applications）与投递记录表
+     * （application_changes）插入；结果不返回或条数不足即抛错，事务回滚。
+     */
+    private void syncToApplication(String requestId, PendingEvent event) {
+        ApplicationRecordMessage message = new ApplicationRecordMessage();
+        message.setRequestId(requestId);
+        // 插入由租户拦截器改写 SQL 完成，实体上不会回填 tenant_id，这里显式携带。
+        message.setTenantId(TenantContext.require());
+        message.setCategory(DomainConstants.defaultCategoryForTime(event.getStartAt()));
+        message.setCompanyName(event.getCompanyName());
+        message.setLink(event.getLink());
+        message.setStatus(DomainConstants.STATUS_PENDING);
+        message.setYear(event.getStartAt().getYear());
+        message.setAppliedAt(event.getStartAt().toString());
+        message.setNextActionAt(event.getEndAt().toString());
+        message.setNotes(event.getNotes());
+        Integer reply = asyncTaskPublisher.publishApplicationRecord(message);
+        // 投递表 + 投递记录表 同时插入成功应返回 2。
+        if (reply == null || reply < 2) {
+            log.warn("待定事项同步正式投递失败，事务回滚: requestId={}, reply={}", requestId, reply);
+            throw BusinessException.internal("application_sync_failed",
+                    "同步正式投递记录失败，本次新增已回滚");
+        }
+    }
+
+    @Override
+    @Transactional
+    @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY},
+            allEntries = true)
+    public PendingEventVO update(Long id, PendingEventUpdateDTO request) {
+        PendingEvent event = pendingEventMapper.selectById(id);
+        if (event == null) {
+            throw BusinessException.notFound("not_found", "待处理事项不存在");
+        }
+        String eventType = normalizeType(request.getEventType());
+        LocalDateTime startAt = requireTime(request.getStartAt(), "start_required", "请选择起始时间");
+        LocalDateTime endAt = requireTime(request.getEndAt(), "end_required", "请选择终止时间");
+        if (!endAt.isAfter(startAt)) {
+            throw BusinessException.badRequest("invalid_range", "终止时间必须晚于起始时间");
+        }
+        event.setCompanyName(requireText(request.getCompanyName(), "company_required", "请输入公司名称"));
+        event.setEventType(eventType);
+        event.setStartAt(startAt);
+        event.setEndAt(endAt);
+        event.setLink(requireLink(request.getLink()));
+        event.setNotes(trimToNull(request.getNotes()));
+        int affected = pendingEventMapper.updateById(event);
+        if (affected != 1) {
+            throw BusinessException.internal("update_failed", "修改失败，请稍后重试");
+        }
+        return PendingEventVO.of(event, LocalDateTime.now());
+    }
+
+    @Override
+    public PendingEventVO get(Long id) {
+        return PendingEventVO.of(load(id), LocalDateTime.now());
+    }
+
+    @Override
+    @Transactional
+    @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY},
+            allEntries = true)
+    public void delete(Long id) {
+        PendingEvent event = load(id);
+        int affected = pendingEventMapper.deleteById(event.getId());
+        if (affected != 1) {
+            throw BusinessException.internal("delete_failed", "删除失败，请稍后重试");
+        }
+    }
+
+    @Override
+    public PendingEvent load(Long id) {
+        if (id == null || id <= 0) {
+            throw BusinessException.badRequest("invalid_id", "事项编号不正确");
+        }
+        PendingEvent event = pendingEventMapper.selectById(id);
+        if (event == null) {
+            throw BusinessException.notFound("not_found", "待处理事项不存在");
+        }
+        return event;
+    }
+
+    private String normalizeType(String value) {
+        String normalized = DomainConstants.normalize(value);
+        if (!DomainConstants.isValidEventType(normalized)) {
+            throw BusinessException.badRequest("invalid_event_type",
+                    "事项类型不存在，请选择待定、笔试或面试");
+        }
+        return normalized;
+    }
+
+    private LocalDateTime requireTime(String value, String code, String message) {
+        if (value == null || value.isBlank()) {
+            throw BusinessException.badRequest(code, message);
+        }
+        try {
+            return FlexibleTimes.parse(value);
+        } catch (IllegalArgumentException exception) {
+            throw BusinessException.badRequest("invalid_time",
+                    "时间格式不正确，支持 ISO-8601 或 yyyy-MM-dd HH:mm:ss");
+        }
+    }
+
+    private String requireText(String value, String code, String message) {
+        String text = value == null ? "" : value.trim();
+        if (text.isEmpty()) {
+            throw BusinessException.badRequest(code, message);
+        }
+        if (text.length() > 255) {
+            throw BusinessException.badRequest("text_too_long", "内容不能超过 255 个字符");
+        }
+        return text;
+    }
+
+    private String requireLink(String value) {
+        String link = value == null ? "" : value.trim();
+        if (link.isEmpty()) {
+            throw BusinessException.badRequest("link_required", "请输入投递链接");
+        }
+        if (link.length() > 2048) {
+            throw BusinessException.badRequest("link_too_long", "投递链接不能超过 2048 个字符");
+        }
+        return link;
+    }
+
+    private String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+}

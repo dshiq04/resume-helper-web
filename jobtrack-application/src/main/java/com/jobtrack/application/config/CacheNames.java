@@ -29,9 +29,19 @@ public final class CacheNames {
     /** 回收站列表。 */
     public static final String TRASH = "trash";
 
+    /** 仪表盘概览：各招聘类型投递数量、今日投递与待处理事项。 */
+    public static final String DASHBOARD = "dashboard";
+
+    /** 仪表盘日历（按月）。 */
+    public static final String CALENDAR = "calendar";
+
+    /** 仪表盘日历单日详情。 */
+    public static final String DASHBOARD_DAY = "dashboardDay";
+
     /** 所有业务缓存，用于演示数据初始化等需要全量失效的场景。 */
     public static final String[] ALL = {
-            APPLICATIONS, APPLICATION_YEARS, STATS, DAILY_STATS, FUNNEL, RESUMES, TRASH
+            APPLICATIONS, APPLICATION_YEARS, STATS, DAILY_STATS, FUNNEL, RESUMES, TRASH,
+            DASHBOARD, CALENDAR, DASHBOARD_DAY
     };
 
     private CacheNames() {

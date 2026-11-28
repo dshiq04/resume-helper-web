@@ -190,7 +190,8 @@ public class ApplicationServiceImpl implements ApplicationService {
 
     @Transactional
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.APPLICATION_YEARS,
-            CacheNames.STATS, CacheNames.DAILY_STATS, CacheNames.FUNNEL}, allEntries = true)
+            CacheNames.STATS, CacheNames.DAILY_STATS, CacheNames.FUNNEL,
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
     public ApplicationRecord create(ApplicationDTO request) {
         ApplicationRecord record = new ApplicationRecord();
         String category = normalizeFilter(request.getCategory());
@@ -244,7 +245,8 @@ public class ApplicationServiceImpl implements ApplicationService {
 
     @Transactional
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.APPLICATION_YEARS,
-            CacheNames.STATS, CacheNames.DAILY_STATS, CacheNames.FUNNEL}, allEntries = true)
+            CacheNames.STATS, CacheNames.DAILY_STATS, CacheNames.FUNNEL,
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
     public ApplicationRecord update(Long id, ApplicationUpdateDTO request) {
         // 修改前先确认记录存在，不存在时返回 404，避免把业务校验错误当成服务异常。
         ApplicationRecord record = applicationMapper.selectById(id);
@@ -301,7 +303,8 @@ public class ApplicationServiceImpl implements ApplicationService {
     @Transactional
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.APPLICATION_YEARS,
             CacheNames.STATS, CacheNames.DAILY_STATS, CacheNames.FUNNEL,
-            CacheNames.TRASH}, allEntries = true)
+            CacheNames.TRASH, CacheNames.DASHBOARD, CacheNames.CALENDAR,
+            CacheNames.DASHBOARD_DAY}, allEntries = true)
     public void delete(Long id) {
         // 删除前确认记录存在，不存在（或属于其他租户）时返回 404。
         ApplicationRecord record = applicationMapper.selectById(id);
@@ -315,7 +318,8 @@ public class ApplicationServiceImpl implements ApplicationService {
     @Transactional
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.APPLICATION_YEARS,
             CacheNames.STATS, CacheNames.DAILY_STATS, CacheNames.FUNNEL,
-            CacheNames.TRASH}, allEntries = true)
+            CacheNames.TRASH, CacheNames.DASHBOARD, CacheNames.CALENDAR,
+            CacheNames.DASHBOARD_DAY}, allEntries = true)
     public int batchDelete(List<Long> ids) {
         List<Long> unique = uniqueIds(ids);
         if (unique.isEmpty()) {
@@ -336,7 +340,8 @@ public class ApplicationServiceImpl implements ApplicationService {
 
     @Transactional
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
-            CacheNames.DAILY_STATS, CacheNames.FUNNEL}, allEntries = true)
+            CacheNames.DAILY_STATS, CacheNames.FUNNEL,
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
     public int batchStatus(List<Long> ids, String status) {
         List<Long> unique = uniqueIds(ids);
         if (unique.isEmpty()) {
@@ -361,7 +366,8 @@ public class ApplicationServiceImpl implements ApplicationService {
 
     @Transactional
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
-            CacheNames.DAILY_STATS, CacheNames.FUNNEL}, allEntries = true)
+            CacheNames.DAILY_STATS, CacheNames.FUNNEL,
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
     public int batchCategory(List<Long> ids, String category) {
         List<Long> unique = uniqueIds(ids);
         if (unique.isEmpty()) {
@@ -403,7 +409,8 @@ public class ApplicationServiceImpl implements ApplicationService {
 
     @Transactional
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
-            CacheNames.DAILY_STATS, CacheNames.FUNNEL}, allEntries = true)
+            CacheNames.DAILY_STATS, CacheNames.FUNNEL,
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
     public List<ApplicationChangeVO> appendHistory(Long id, String status, String changedAt) {
         ApplicationRecord record = applicationMapper.selectById(id);
         if (record == null) {
