@@ -36,6 +36,7 @@ export const zhTW: Record<string, string> = {
   "common.irreversible": "此操作不可撤銷。",
   "common.unknown": "未知",
   "nav.all": "全部投遞",
+  "nav.overview": "儀表板",
   "nav.spring": "春招",
   "nav.autumn": "秋招",
   "nav.internship": "實習",

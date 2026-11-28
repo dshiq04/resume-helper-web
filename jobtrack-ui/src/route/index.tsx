@@ -10,6 +10,7 @@ import { AccountProfilePage } from "../pages/AccountProfilePage";
 import { AccountTokensPage } from "../pages/AccountTokensPage";
 import { ApplicationDetailPage } from "../pages/ApplicationDetailPage";
 import { DashboardPage } from "../pages/DashboardPage";
+import { OverviewPage } from "../pages/OverviewPage";
 import { ResumesPage } from "../pages/ResumesPage";
 import { SettingsPage } from "../pages/SettingsPage";
 import { StatisticsPage } from "../pages/StatisticsPage";
@@ -73,7 +74,10 @@ export const appRoutes: RouteObject[] = [
   {
     element: <AppLayout />,
     children: [
-      { index: true, element: <DashboardPage category="all" /> },
+      // 进入页面默认打开仪表盘。
+      { index: true, element: <Navigate to="/dashboard" replace /> },
+      { path: "dashboard", element: <OverviewPage /> },
+      { path: "all", element: <DashboardPage category="all" /> },
       { path: "spring", element: <DashboardPage category="spring" /> },
       { path: "autumn", element: <DashboardPage category="autumn" /> },
       { path: "internship", element: <DashboardPage category="internship" /> },

@@ -11,6 +11,7 @@ import {
   AppstoreOutlined,
   BarChartOutlined,
   CloseOutlined,
+  DashboardOutlined,
   DeleteOutlined,
   FileTextOutlined,
   InboxOutlined,
@@ -65,7 +66,8 @@ function withCount(label: string, count?: number) {
 }
 
 const PATH_KEYS: Record<string, string> = {
-  "/": "nav.all",
+  "/dashboard": "nav.overview",
+  "/all": "nav.all",
   "/spring": "nav.spring",
   "/autumn": "nav.autumn",
   "/internship": "nav.internship",
@@ -86,7 +88,8 @@ const PATH_KEYS: Record<string, string> = {
 
 /** 面包屑层级：group 为一级菜单，key 为当前页对应的二级菜单 / 顶级菜单。 */
 const PATH_CRUMB: Record<string, { group?: string; key: string }> = {
-  "/": { group: "dash.eyebrow", key: "nav.all" },
+  "/dashboard": { key: "nav.overview" },
+  "/all": { group: "dash.eyebrow", key: "nav.all" },
   "/spring": { group: "dash.eyebrow", key: "nav.spring" },
   "/autumn": { group: "dash.eyebrow", key: "nav.autumn" },
   "/internship": { group: "dash.eyebrow", key: "nav.internship" },
@@ -119,7 +122,7 @@ function tabForPath(path: string): PageTab | null {
   if (!labelKey) {
     return null;
   }
-  return { path, labelKey, closable: path !== "/" };
+  return { path, labelKey, closable: path !== "/dashboard" };
 }
 
 export function AppLayout() {
@@ -165,7 +168,7 @@ export function AppLayout() {
       ? "group:resumes"
       : path.startsWith("/admin/")
         ? "group:admin"
-        : (path === "/" || ["/spring", "/autumn", "/internship", "/social"].includes(path)
+        : (path === "/all" || ["/spring", "/autumn", "/internship", "/social"].includes(path)
           || path.startsWith("/applications/"))
           ? "group:applications"
           : null;
@@ -185,12 +188,14 @@ export function AppLayout() {
 
   const menuItems = useMemo<MenuProps["items"]>(
     () => [
+      // 一级菜单：仪表盘，位于菜单最顶部，默认打开。
+      { key: "/dashboard", icon: <DashboardOutlined />, label: t("nav.overview") },
       {
         key: "group:applications",
         icon: <InboxOutlined />,
         label: t("dash.eyebrow"),
         children: [
-          { key: "/", icon: <AppstoreOutlined />, label: withCount(t("nav.all"), stats?.total) },
+          { key: "/all", icon: <AppstoreOutlined />, label: withCount(t("nav.all"), stats?.total) },
           {
             key: "/spring",
             icon: <SunOutlined />,
@@ -258,7 +263,7 @@ export function AppLayout() {
     if (path.startsWith("/admin/users/")) {
       return ["/admin/users"];
     }
-    const known = ["/", "/spring", "/autumn", "/internship", "/social",
+    const known = ["/dashboard", "/all", "/spring", "/autumn", "/internship", "/social",
       "/resumes", "/statistics", "/trash", "/settings",
       "/admin/users", "/admin/operations", "/admin/online", "/admin/permissions"];
     return known.includes(path) ? [path] : [];
@@ -293,7 +298,7 @@ export function AppLayout() {
     const remaining = tabs.filter((tab) => tab.path !== path);
     dispatch(closeTab(path));
     if (path === location.pathname) {
-      navigate(remaining.length > 0 ? remaining[remaining.length - 1].path : "/");
+      navigate(remaining.length > 0 ? remaining[remaining.length - 1].path : "/dashboard");
     }
   };
 
@@ -481,7 +486,11 @@ export function AppLayout() {
 
       {isPhone && (
         <nav className="mobile-bottom-nav">
-          <NavLink to="/" end className={({ isActive }) => (isActive ? "is-active" : "")}>
+          <NavLink to="/dashboard" className={({ isActive }) => (isActive ? "is-active" : "")}>
+            <DashboardOutlined />
+            <span>{t("nav.overview")}</span>
+          </NavLink>
+          <NavLink to="/all" end className={({ isActive }) => (isActive ? "is-active" : "")}>
             <InboxOutlined />
             <span>{t("nav.all")}</span>
           </NavLink>
