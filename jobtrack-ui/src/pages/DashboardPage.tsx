@@ -16,6 +16,7 @@ import { ApplicationCards } from "../components/ApplicationCards";
 import { ApplicationFormDrawer } from "../components/ApplicationFormDrawer";
 import { ApplicationTable } from "../components/ApplicationTable";
 import { ExportModal } from "../components/ExportModal";
+import { DashboardPanel } from "../components/DashboardPanel";
 import { ImportModal } from "../components/ImportModal";
 import { PageHeader } from "../components/PageHeader";
 import { QuickEntryModal } from "../components/QuickEntryModal";
@@ -259,6 +260,8 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
 
   return (
     <>
+      <DashboardPanel />
+
       <PageHeader
         eyebrow={
           category === "all" ? t("dash.eyebrow") : `${t("dash.eyebrow")} / ${t(CATEGORY_TITLE[category])}`

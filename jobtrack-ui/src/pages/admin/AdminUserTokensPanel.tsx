@@ -345,7 +345,7 @@ export function AdminUserTokensPanel({ userId }: { userId: number }) {
               <Typography.Text
                 code
                 copyable={{
-                  text: created.code,
+                  text: created.code ?? "",
                   tooltips: [t("admin.copy"), t("admin.copied")],
                 }}
                 className="token-code"

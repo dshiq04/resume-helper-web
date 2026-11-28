@@ -347,7 +347,7 @@ export function AccountTokensPage() {
               <p>{t("tokens.createdHint")}</p>
               <Typography.Text
                 code
-                copyable={{ text: created.code, tooltips: [t("tokens.copy"), t("tokens.copied")] }}
+                copyable={{ text: created.code ?? "", tooltips: [t("tokens.copy"), t("tokens.copied")] }}
                 className="token-code"
               >
                 {created.code}

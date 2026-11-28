@@ -494,3 +494,63 @@ export interface QuickEntryDefaults {
 export interface YearList {
   items: number[];
 }
+
+/** 仪表盘待处理事项类型：待定 / 笔试 / 面试。 */
+export type PendingEventType = "pending" | "written" | "interview";
+export const PENDING_EVENT_TYPES: PendingEventType[] = ["pending", "written", "interview"];
+
+/** 服务器时间推导的事项状态。 */
+export type PendingEventState = "notStarted" | "comingSoon" | "ongoing" | "ended";
+
+export interface PendingEvent {
+  id: number;
+  companyName: string;
+  eventType: PendingEventType;
+  state?: PendingEventState;
+  startAt: string;
+  endAt: string;
+  link: string;
+  notes?: string;
+}
+
+export interface PendingEventInput {
+  requestId?: string;
+  companyName: string;
+  eventType: PendingEventType;
+  startAt: string;
+  endAt: string;
+  link: string;
+  notes?: string;
+}
+
+export interface DashboardSummary {
+  categoryCounts: Record<Category, number>;
+  todayCount: number;
+}
+
+export interface CalendarItem {
+  id: number;
+  companyName: string;
+  eventType: PendingEventType;
+  startAt: string;
+  endAt: string;
+}
+
+export interface DashboardCalendar {
+  month: string;
+  days: Record<string, CalendarItem[]>;
+}
+
+export interface DashboardDayDetail {
+  date: string;
+  items: PendingEvent[];
+}
+
+export interface DashboardData {
+  serverTime: string;
+  greeting: "morning" | "noon" | "evening";
+  today: string;
+  summary: DashboardSummary;
+  pending: PendingEvent[];
+  calendar: DashboardCalendar;
+}
