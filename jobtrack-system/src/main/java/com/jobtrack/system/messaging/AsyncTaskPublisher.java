@@ -100,6 +100,33 @@ public class AsyncTaskPublisher {
         }
     }
 
+    /**
+     * 发布待定事项转正式投递的消息，并同步等待消费结果（RPC）。
+     *
+     * <p>消费者负责向投递表与投递记录表同时插入，返回受影响条数；
+     * Broker 不可用、发送超时或回复异常时返回 {@code null}，
+     * 调用方据此抛出业务异常并回滚事务。</p>
+     */
+    public Integer publishApplicationRecord(ApplicationRecordMessage message) {
+        if (message == null || message.getTenantId() == null || !enabled()) {
+            return null;
+        }
+        try {
+            Object reply = rabbitTemplate.convertSendAndReceive(
+                    "", MessagingQueues.APPLICATION_RECORD, JsonUtils.toJson(message));
+            if (reply instanceof Number number) {
+                return number.intValue();
+            }
+            if (reply instanceof String text && !text.isBlank()) {
+                return Integer.valueOf(text.trim());
+            }
+            return null;
+        } catch (Exception exception) {
+            log.warn("投递同步消息发送失败: {}", exception.getMessage());
+            return null;
+        }
+    }
+
     private boolean enabled() {
         return appProperties.getRabbit().isEnabled();
     }
