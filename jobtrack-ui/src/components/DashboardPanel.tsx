@@ -116,7 +116,9 @@ export function DashboardPanel() {
             {user?.displayName ? `，${user.displayName}` : ""}
           </strong>
           <span className="board-date">
-            {data?.today ? formatDate(data.today) : ""}
+            {data?.serverTime
+              ? `${formatDate(data.today)} ${data.serverTime.slice(11, 16)}`
+              : ""}
           </span>
         </div>
       </div>
