@@ -2,6 +2,7 @@ package com.jobtrack.application.service;
 
 import com.jobtrack.application.pojo.vo.ApplicationChangeVO;
 import com.jobtrack.application.pojo.vo.ApplicationSuggestVO;
+import com.jobtrack.application.pojo.vo.DuplicateGroupVO;
 import com.jobtrack.application.pojo.po.ApplicationRecord;
 import com.jobtrack.application.pojo.dto.ApplicationDTO;
 import com.jobtrack.application.pojo.dto.ApplicationUpdateDTO;
@@ -42,6 +43,12 @@ public interface ApplicationService {
      * 只返回下拉展示所需字段，按年度降序分页返回（下拉滚动到底加载下一页）。
      */
     PageResult<ApplicationSuggestVO> suggest(String search, int page, int pageSize);
+
+    /**
+     * 同公司同岗位重复投递检测：按「企业名称 + 岗位」（忽略大小写、岗位可空）
+     * 分组，只返回出现次数大于 1 的分组，用于台账顶部的合并提示。
+     */
+    List<DuplicateGroupVO> duplicates();
 
     /**
      * 待处理事项关联投递时同步状态（新增事项场景）：仅当事项状态优先级

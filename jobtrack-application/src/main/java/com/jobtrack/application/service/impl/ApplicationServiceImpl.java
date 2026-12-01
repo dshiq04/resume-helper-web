@@ -10,6 +10,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.jobtrack.application.pojo.vo.ApplicationChangeVO;
 import com.jobtrack.application.pojo.vo.ApplicationSuggestVO;
+import com.jobtrack.application.pojo.vo.DuplicateGroupVO;
 import com.jobtrack.application.pojo.dto.ApplicationDTO;
 import com.jobtrack.application.pojo.dto.ApplicationUpdateDTO;
 import com.jobtrack.application.pojo.vo.HistoryVO;
@@ -36,6 +37,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -113,7 +116,7 @@ public class ApplicationServiceImpl implements ApplicationService {
                             String priority, Integer year, String from, String to,
                             int page, int pageSize) {
         return String.join("\u0001",
-                "v2",
+                "v3",
                 search == null ? "" : search,
                 category == null ? "" : category,
                 status == null ? "" : status,
@@ -169,12 +172,19 @@ public class ApplicationServiceImpl implements ApplicationService {
             query.eq("apply_year", year);
         }
         if (search != null && !search.isBlank()) {
+            // 备注全文搜索：覆盖公司、岗位、链接、备注，以及城市、渠道、
+            // 薪资与联系人，一次关键字即可命中所有文本字段。
             String like = "%" + search.trim().toLowerCase() + "%";
             query.and(wrapper -> wrapper
                     .apply("LOWER(company_name) LIKE {0}", like)
                     .or().apply("LOWER(link) LIKE {0}", like)
                     .or().apply("LOWER(job_title) LIKE {0}", like)
-                    .or().apply("LOWER(notes) LIKE {0}", like));
+                    .or().apply("LOWER(notes) LIKE {0}", like)
+                    .or().apply("LOWER(city) LIKE {0}", like)
+                    .or().apply("LOWER(channel) LIKE {0}", like)
+                    .or().apply("LOWER(salary) LIKE {0}", like)
+                    .or().apply("LOWER(contact_name) LIKE {0}", like)
+                    .or().apply("LOWER(contact_info) LIKE {0}", like));
         }
         LocalDateTime fromTime = parseOptional(from);
         LocalDateTime toTime = parseOptional(to);
@@ -385,6 +395,57 @@ public class ApplicationServiceImpl implements ApplicationService {
                 .set(ApplicationRecord::getUpdatedAt, LocalDateTime.now()));
         evictListCache();
         return updated;
+    }
+
+    /**
+     * 同公司同岗位重复投递检测。
+     *
+     * <p>分组键为「企业名称小写 + 岗位小写（可空）」，岗位为空的记录只与
+     * 其他同企业且岗位为空的记录合并成组。结果按组内条数降序、企业名称升序，
+     * 供台账顶部提示用户合并或清理重复投递。</p>
+     */
+    public List<DuplicateGroupVO> duplicates() {
+        QueryWrapper<ApplicationRecord> query = new QueryWrapper<>();
+        query.select("id", "company_name", "job_title", "status", "category", "apply_year", "applied_at")
+                .orderByAsc("applied_at");
+        List<ApplicationRecord> records = applicationMapper.selectList(query);
+
+        Map<String, List<ApplicationRecord>> groups = new LinkedHashMap<>();
+        for (ApplicationRecord record : records) {
+            String company = record.getCompanyName() == null ? "" : record.getCompanyName().trim();
+            String position = record.getPosition() == null ? "" : record.getPosition().trim();
+            String key = company.toLowerCase() + "\u0002" + position.toLowerCase();
+            groups.computeIfAbsent(key, ignored -> new ArrayList<>()).add(record);
+        }
+
+        List<DuplicateGroupVO> result = new ArrayList<>();
+        for (List<ApplicationRecord> group : groups.values()) {
+            if (group.size() <= 1) {
+                continue;
+            }
+            ApplicationRecord first = group.get(0);
+            DuplicateGroupVO vo = new DuplicateGroupVO();
+            vo.setCompanyName(first.getCompanyName());
+            vo.setPosition(first.getPosition());
+            List<DuplicateGroupVO.DuplicateItem> items = new ArrayList<>();
+            for (ApplicationRecord record : group) {
+                DuplicateGroupVO.DuplicateItem item = new DuplicateGroupVO.DuplicateItem();
+                item.setId(record.getId());
+                item.setCompanyName(record.getCompanyName());
+                item.setPosition(record.getPosition());
+                item.setStatus(record.getStatus());
+                item.setCategory(record.getCategory());
+                item.setYear(record.getApplyYear());
+                item.setAppliedAt(record.getAppliedAt());
+                items.add(item);
+            }
+            vo.setItems(items);
+            result.add(vo);
+        }
+        result.sort(Comparator
+                .comparingInt((DuplicateGroupVO vo) -> vo.getItems().size()).reversed()
+                .thenComparing(DuplicateGroupVO::getCompanyName, String.CASE_INSENSITIVE_ORDER));
+        return result;
     }
 
     public List<String> companySuggestions(String search) {

@@ -4,6 +4,7 @@ import com.jobtrack.common.api.Result;
 
 import com.jobtrack.application.pojo.vo.ApplicationChangeVO;
 import com.jobtrack.application.pojo.vo.ApplicationSuggestVO;
+import com.jobtrack.application.pojo.vo.DuplicateGroupVO;
 import com.jobtrack.application.pojo.dto.ApplicationDTO;
 import com.jobtrack.application.pojo.dto.ApplicationUpdateDTO;
 import com.jobtrack.application.pojo.dto.BatchCategoryDTO;
@@ -101,6 +102,12 @@ public class ApplicationController {
     @GetMapping("/applications/years")
     public Result<com.jobtrack.application.pojo.vo.YearListVO> years() {
         return Result.success(applicationService.years());
+    }
+
+    /** 同公司同岗位重复投递检测：返回出现次数大于 1 的分组，用于合并提示。 */
+    @GetMapping("/applications/duplicates")
+    public Result<List<DuplicateGroupVO>> duplicates() {
+        return Result.success(applicationService.duplicates());
     }
 
     @PostMapping("/applications")

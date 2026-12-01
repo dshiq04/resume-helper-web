@@ -48,6 +48,33 @@
   font-size: 18px;
   font-weight: 600;
 }
+/* 重复投递合并提示 */
+.duplicates-alert {
+  margin-bottom: 16px;
+  .duplicates-list {
+    display: grid;
+    gap: 6px;
+  }
+  .duplicates-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+  }
+  .duplicates-name {
+    font-weight: 600;
+    font-size: 12.5px;
+  }
+  .duplicates-items {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0 4px;
+  }
+  .duplicates-hint {
+    color: var(--muted);
+    font-size: 11.5px;
+  }
+}
 .chart-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

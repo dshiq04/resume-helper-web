@@ -8,6 +8,7 @@ import type {
   ApplicationUpdate,
   Category,
   DeleteResult,
+  DuplicateGroup,
   HistoryItem,
   HistoryResponse,
   ListParams,
@@ -78,6 +79,10 @@ export const applicationApi = {
   },
   history(id: number) {
     return request<HistoryResponse>(`/application/${id}/history`);
+  },
+  /** 同公司同岗位重复投递检测：返回出现次数大于 1 的分组。 */
+  duplicates() {
+    return request<DuplicateGroup[]>("/applications/duplicates");
   },
   appendHistory(id: number, status: Status, changedAt: string) {
     return request<{ items: HistoryItem[] }>(`/application/${id}/history`, {

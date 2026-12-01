@@ -478,6 +478,23 @@ export interface EnhancedStats {
   cohorts: StatsCohort[];
 }
 
+/** 同公司同岗位重复投递分组。 */
+export interface DuplicateItem {
+  id: number;
+  companyName: string;
+  position: string | null;
+  status: Status;
+  category: Category;
+  year: number;
+  appliedAt: string;
+}
+
+export interface DuplicateGroup {
+  companyName: string;
+  position: string | null;
+  items: DuplicateItem[];
+}
+
 export interface Preferences {
   idleLockEnabled: boolean;
   idleLockMinutes: number;
