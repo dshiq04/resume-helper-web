@@ -44,6 +44,7 @@ public class SharePublicServiceImpl implements SharePublicService {
     private final ApplicationRecordMapper applicationMapper;
     private final ApplicationHistoryService historyService;
     private final ShareReactionStore reactionStore;
+    private final ShareLinkStateCache stateCache;
 
     @Override
     public SharedApplicationViewVO view(String shareUuid) {
@@ -208,24 +209,61 @@ public class SharePublicServiceImpl implements SharePublicService {
 
     /**
      * 校验链接有效性：存在、公开、启用且在有效期内（startAt/endAt 为空表示不限）。
+     *
+     * <p>执行流程：先查 Redis 门禁状态缓存——命中非 ok 状态直接拒绝；
+     * 未命中时回源数据库评估并回写缓存；状态为 ok 后继续进入数据库
+     * 查询步骤读取链接与投递内容。创建者修改/关闭链接会立即清缓存。</p>
      */
     private ShareLink requireValidLink(String shareUuid) {
+        // 第一步：Redis 门禁检查（存在、有效期、公开方式、可见性）。
+        String cachedState = stateCache.get(shareUuid);
+        if (cachedState != null && !ShareLinkStateCache.STATE_OK.equals(cachedState)) {
+            throw stateException(cachedState);
+        }
+
+        // 第二步：数据库查询。
         ShareLink link = linkMapper.selectOne(Wrappers.<ShareLink>lambdaQuery()
                 .eq(ShareLink::getShareUuid, shareUuid));
+        String state;
         if (link == null) {
-            throw BusinessException.notFound("not_found", "分享链接不存在");
+            state = ShareLinkStateCache.STATE_MISSING;
+        } else if (!Boolean.TRUE.equals(link.getEnabled()) || !Boolean.TRUE.equals(link.getIsPublic())) {
+            state = ShareLinkStateCache.STATE_DISABLED;
+        } else {
+            LocalDateTime now = LocalDateTime.now();
+            if (link.getStartAt() != null && now.isBefore(link.getStartAt())) {
+                state = ShareLinkStateCache.STATE_NOT_STARTED;
+            } else if (link.getEndAt() != null && now.isAfter(link.getEndAt())) {
+                state = ShareLinkStateCache.STATE_EXPIRED;
+            } else {
+                state = ShareLinkStateCache.STATE_OK;
+            }
         }
-        if (!Boolean.TRUE.equals(link.getEnabled()) || !Boolean.TRUE.equals(link.getIsPublic())) {
-            throw BusinessException.forbidden("link_disabled", "分享链接已失效");
+        if (link != null) {
+            // 有效期随时间推移可能变化，TTL 兜底 + 短缓存即可；ok 状态才缓存。
+            if (ShareLinkStateCache.STATE_OK.equals(state)
+                    || ShareLinkStateCache.STATE_MISSING.equals(state)) {
+                stateCache.put(shareUuid, state);
+            }
         }
-        LocalDateTime now = LocalDateTime.now();
-        if (link.getStartAt() != null && now.isBefore(link.getStartAt())) {
-            throw BusinessException.forbidden("link_not_started", "分享链接尚未生效");
-        }
-        if (link.getEndAt() != null && now.isAfter(link.getEndAt())) {
-            throw BusinessException.forbidden("link_expired", "分享链接已过期");
+        if (!ShareLinkStateCache.STATE_OK.equals(state)) {
+            throw stateException(state);
         }
         return link;
+    }
+
+    private BusinessException stateException(String state) {
+        return switch (state) {
+            case ShareLinkStateCache.STATE_MISSING ->
+                    BusinessException.notFound("not_found", "分享链接不存在");
+            case ShareLinkStateCache.STATE_DISABLED ->
+                    BusinessException.forbidden("link_disabled", "分享链接已失效");
+            case ShareLinkStateCache.STATE_NOT_STARTED ->
+                    BusinessException.forbidden("link_not_started", "分享链接尚未生效");
+            case ShareLinkStateCache.STATE_EXPIRED ->
+                    BusinessException.forbidden("link_expired", "分享链接已过期");
+            default -> BusinessException.internal("link_state_unknown", "分享链接状态异常");
+        };
     }
 
     /** 评论按 parentId 组装为回复树；includeContact 仅本人端详情使用。 */

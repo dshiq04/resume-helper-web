@@ -22,6 +22,7 @@ import {
   MoonOutlined,
   ProfileOutlined,
   SettingOutlined,
+  ShareAltOutlined,
   SafetyCertificateOutlined,
   SolutionOutlined,
   StarOutlined,
@@ -73,6 +74,7 @@ const PATH_KEYS: Record<string, string> = {
   "/internship": "nav.internship",
   "/social": "nav.social",
   "/resumes": "nav.resumes",
+  "/shares": "nav.shares",
   "/statistics": "nav.statistics",
   "/trash": "nav.trash",
   "/settings": "nav.settings",
@@ -95,6 +97,7 @@ const PATH_CRUMB: Record<string, { group?: string; key: string }> = {
   "/internship": { group: "dash.eyebrow", key: "nav.internship" },
   "/social": { group: "dash.eyebrow", key: "nav.social" },
   "/resumes": { group: "nav.resumes", key: "nav.resumeList" },
+  "/shares": { key: "nav.shares" },
   "/statistics": { key: "nav.statistics" },
   "/trash": { key: "nav.trash" },
   "/settings": { key: "nav.settings" },
@@ -230,6 +233,8 @@ export function AppLayout() {
           },
         ],
       },
+      // 一级菜单：投递分享（分享链接管理，见 ShareManagePage）。
+      { key: "/shares", icon: <ShareAltOutlined />, label: t("nav.shares") },
       { key: "/statistics", icon: <BarChartOutlined />, label: t("nav.statistics") },
       { key: "/trash", icon: <DeleteOutlined />, label: t("nav.trash") },
       { key: "/settings", icon: <SettingOutlined />, label: t("nav.settings") },
@@ -264,7 +269,7 @@ export function AppLayout() {
       return ["/admin/users"];
     }
     const known = ["/dashboard", "/all", "/spring", "/autumn", "/internship", "/social",
-      "/resumes", "/statistics", "/trash", "/settings",
+      "/resumes", "/shares", "/statistics", "/trash", "/settings",
       "/admin/users", "/admin/operations", "/admin/online", "/admin/permissions"];
     return known.includes(path) ? [path] : [];
   }, [location.pathname]);

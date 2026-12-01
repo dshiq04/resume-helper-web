@@ -5,11 +5,13 @@ import com.jobtrack.application.mapper.ApplicationRecordMapper;
 import com.jobtrack.application.mapper.ShareCommentMapper;
 import com.jobtrack.application.mapper.ShareLinkMapper;
 import com.jobtrack.application.pojo.dto.ShareLinkCreateDTO;
+import com.jobtrack.application.pojo.dto.ShareLinkUpdateDTO;
 import com.jobtrack.application.pojo.po.ApplicationRecord;
 import com.jobtrack.application.pojo.po.ShareComment;
 import com.jobtrack.application.pojo.po.ShareLink;
 import com.jobtrack.application.pojo.po.ShareReaction;
 import com.jobtrack.application.pojo.vo.ShareLinkDetailVO;
+import com.jobtrack.application.pojo.vo.ShareLinkManageVO;
 import com.jobtrack.application.pojo.vo.SharedCommentVO;
 import com.jobtrack.application.pojo.vo.SharedLinkVO;
 import com.jobtrack.application.service.ShareLinkService;
@@ -21,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -42,6 +45,7 @@ public class ShareLinkServiceImpl implements ShareLinkService {
     private final ShareCommentMapper commentMapper;
     private final ApplicationRecordMapper applicationMapper;
     private final ShareReactionStore reactionStore;
+    private final ShareLinkStateCache stateCache;
 
     @Override
     @Transactional
@@ -65,6 +69,8 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         link.setCreatedAt(LocalDateTime.now());
         link.setUpdatedAt(LocalDateTime.now());
         linkMapper.insert(link);
+        // 防御性清理：理论上新 uuid 不会有旧状态缓存。
+        stateCache.evict(link.getShareUuid());
         return SharedLinkVO.of(link);
     }
 
@@ -81,6 +87,93 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         return result;
     }
 
+    /**
+     * 管理页列表：当前租户创建的全部分享链接，按创建时间降序。
+     * 附投递摘要与合并后的赞/踩计数、评论条数。
+     */
+    @Override
+    public List<ShareLinkManageVO> listAll() {
+        List<ShareLink> links = linkMapper.selectList(Wrappers.<ShareLink>lambdaQuery()
+                .eq(ShareLink::getTenantId, TenantContext.require())
+                .orderByDesc(ShareLink::getCreatedAt));
+        if (links.isEmpty()) {
+            return List.of();
+        }
+
+        Set<Long> applicationIds = new HashSet<>();
+        for (ShareLink link : links) {
+            applicationIds.add(link.getApplicationId());
+        }
+        Map<Long, ApplicationRecord> applications = new HashMap<>();
+        for (ApplicationRecord record : applicationMapper.selectByIds(applicationIds)) {
+            applications.put(record.getId(), record);
+        }
+        // 评论计数：按 share_link_id 分组统计未删除的评论。
+        Map<Long, Long> commentCounts = new HashMap<>();
+        for (ShareComment comment : commentMapper.selectList(Wrappers.<ShareComment>lambdaQuery()
+                .eq(ShareComment::getEnabled, true)
+                .select(ShareComment::getShareLinkId))) {
+            commentCounts.merge(comment.getShareLinkId(), 1L, Long::sum);
+        }
+
+        List<ShareLinkManageVO> result = new ArrayList<>();
+        for (ShareLink link : links) {
+            ShareLinkManageVO vo = new ShareLinkManageVO();
+            copyLink(link, vo);
+            ApplicationRecord record = applications.get(link.getApplicationId());
+            if (record != null) {
+                vo.setCompanyName(record.getCompanyName());
+                vo.setPosition(record.getPosition());
+                vo.setYear(record.getApplyYear());
+                vo.setCategory(record.getCategory());
+                vo.setStatus(record.getStatus());
+            }
+            // 管理页看到的赞/踩是合并视图（MySQL 明细 + Redis 未合并成员）。
+            vo.setTotalLikes(reactionStore.count(ShareReactionStore.TARGET_LINK,
+                    link.getId(), ShareReactionStore.REACTION_LIKE));
+            vo.setTotalDislikes(reactionStore.count(ShareReactionStore.TARGET_LINK,
+                    link.getId(), ShareReactionStore.REACTION_DISLIKE));
+            vo.setCommentCount(commentCounts.getOrDefault(link.getId(), 0L));
+            result.add(vo);
+        }
+        return result;
+    }
+
+    /**
+     * 修改链接：限时范围、公开方式、评论/匿名评论开关、启用状态。
+     * null 字段保持原值；修改后立即清除 Redis 门禁状态缓存。
+     */
+    @Override
+    @Transactional
+    public SharedLinkVO update(String shareUuid, ShareLinkUpdateDTO request) {
+        ShareLink link = requireOwnedLink(shareUuid);
+        if (request.getStartAt() != null || request.getEndAt() != null) {
+            LocalDateTime startAt = request.getStartAt() != null ? request.getStartAt() : link.getStartAt();
+            LocalDateTime endAt = request.getEndAt() != null ? request.getEndAt() : link.getEndAt();
+            if (startAt != null && endAt != null && !endAt.isAfter(startAt)) {
+                throw BusinessException.badRequest("invalid_range", "结束时间必须晚于开始时间");
+            }
+            link.setStartAt(startAt);
+            link.setEndAt(endAt);
+        }
+        if (request.getIsPublic() != null) {
+            link.setIsPublic(request.getIsPublic());
+        }
+        if (request.getAllowComment() != null) {
+            link.setAllowComment(request.getAllowComment());
+        }
+        if (request.getAllowAnonymousComment() != null) {
+            link.setAllowAnonymousComment(request.getAllowAnonymousComment());
+        }
+        if (request.getEnabled() != null) {
+            link.setEnabled(request.getEnabled());
+        }
+        link.setUpdatedAt(LocalDateTime.now());
+        linkMapper.updateById(link);
+        stateCache.evict(shareUuid);
+        return SharedLinkVO.of(link);
+    }
+
     @Override
     @Transactional
     public void revoke(String shareUuid) {
@@ -88,6 +181,8 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         link.setEnabled(false);
         link.setUpdatedAt(LocalDateTime.now());
         linkMapper.updateById(link);
+        // 关闭后立即失效，公开访问的 Redis 门禁状态同步清除。
+        stateCache.evict(shareUuid);
     }
 
     @Override

@@ -2,6 +2,7 @@ import { request } from "./client";
 import type {
   ShareLink,
   ShareLinkDetail,
+  ShareLinkManage,
   ShareReactionResult,
   SharedApplicationView,
   SharedComment,
@@ -30,6 +31,14 @@ export const shareApi = {
   },
   list(applicationId: number) {
     return request<ShareLink[]>(`/application/${applicationId}/share-links`);
+  },
+  /** 管理页：当前工作区全部分享链接（含投递摘要与赞/踩/评论计数）。 */
+  listAll() {
+    return request<ShareLinkManage[]>(`/share-links`);
+  },
+  /** 修改链接：限时范围、公开方式、评论开关、启用状态。 */
+  update(uuid: string, input: ShareLinkUpdateInput) {
+    return request<ShareLink>(`/share-links/${uuid}`, { method: "PUT", data: input });
   },
   revoke(uuid: string) {
     return request<{ revoked: number }>(`/share-links/${uuid}`, { method: "DELETE" });
@@ -78,4 +87,14 @@ export interface ShareLinkInput {
   isPublic: boolean;
   allowComment: boolean;
   allowAnonymousComment: boolean;
+}
+
+/** 修改分享链接：全部字段可选，null/未提供表示保持原值。 */
+export interface ShareLinkUpdateInput {
+  startAt?: string | null;
+  endAt?: string | null;
+  isPublic?: boolean;
+  allowComment?: boolean;
+  allowAnonymousComment?: boolean;
+  enabled?: boolean;
 }

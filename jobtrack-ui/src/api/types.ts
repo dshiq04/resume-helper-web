@@ -552,6 +552,16 @@ export interface ShareLinkDetail extends ShareLink {
   comments: SharedComment[];
 }
 
+/** 管理页列表项：链接信息 + 投递摘要 + 合并后的赞/踩与评论计数。 */
+export interface ShareLinkManage extends ShareLink {
+  companyName: string;
+  position: string | null;
+  year: number;
+  category: Category;
+  status: Status;
+  commentCount: number;
+}
+
 export interface ShareReactionResult {
   likes: number;
   dislikes: number;

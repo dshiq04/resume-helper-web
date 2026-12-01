@@ -13,6 +13,7 @@ import { ApplicationDetailPage } from "../pages/ApplicationDetailPage";
 import { DashboardPage } from "../pages/DashboardPage";
 import { OverviewPage } from "../pages/OverviewPage";
 import { ResumesPage } from "../pages/ResumesPage";
+import { ShareManagePage } from "../pages/ShareManagePage";
 import { SharedApplicationPage } from "../pages/SharedApplicationPage";
 import { SettingsPage } from "../pages/SettingsPage";
 import { TrashPage } from "../pages/TrashPage";
@@ -121,6 +122,7 @@ export const appRoutes: RouteObject[] = [
       { path: "internship", element: <DashboardPage category="internship" /> },
       { path: "social", element: <DashboardPage category="social" /> },
       { path: "resumes", element: <ResumesPage /> },
+      { path: "shares", element: <ShareManagePage /> },
       { path: "statistics", element: <PageSuspense><StatisticsPage /></PageSuspense> },
       { path: "trash", element: <TrashPage /> },
       { path: "settings", element: <SettingsPage /> },
