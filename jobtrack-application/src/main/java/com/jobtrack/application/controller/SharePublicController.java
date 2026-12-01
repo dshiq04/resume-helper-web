@@ -1,0 +1,53 @@
+package com.jobtrack.application.controller;
+
+import com.jobtrack.application.pojo.dto.ShareCommentDTO;
+import com.jobtrack.application.pojo.dto.ShareReactionDTO;
+import com.jobtrack.application.pojo.vo.SharedApplicationViewVO;
+import com.jobtrack.application.pojo.vo.SharedCommentVO;
+import com.jobtrack.application.service.SharePublicService;
+import com.jobtrack.common.api.Result;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 分享页公开接口（SecurityConfig 中 permitAll）：
+ * 通过 share_uuid 查看投递、浏览评论、发表评论与点赞/踩。
+ */
+@RestController
+@RequestMapping("/api/share")
+@RequiredArgsConstructor
+public class SharePublicController {
+
+    private final SharePublicService sharePublicService;
+
+    @GetMapping("/{uuid}")
+    public Result<SharedApplicationViewVO> view(@PathVariable String uuid) {
+        return Result.success(sharePublicService.view(uuid));
+    }
+
+    @GetMapping("/{uuid}/comments")
+    public Result<List<SharedCommentVO>> comments(@PathVariable String uuid) {
+        return Result.success(sharePublicService.comments(uuid));
+    }
+
+    @PostMapping("/{uuid}/comments")
+    public Result<SharedCommentVO> addComment(@PathVariable String uuid,
+                                              @Valid @RequestBody ShareCommentDTO request) {
+        return Result.success(sharePublicService.addComment(uuid, request));
+    }
+
+    @PostMapping("/{uuid}/reactions")
+    public Result<Map<String, Long>> react(@PathVariable String uuid,
+                                           @Valid @RequestBody ShareReactionDTO request) {
+        return Result.success(sharePublicService.react(uuid, request));
+    }
+}

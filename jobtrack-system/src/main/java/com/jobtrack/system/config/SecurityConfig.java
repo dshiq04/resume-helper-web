@@ -82,6 +82,9 @@ public class SecurityConfig {
                                 "/api/health",
                                 "/api/config")
                         .permitAll()
+                        // 分享页公开接口：访客无需登录即可查看与评论（服务层校验
+                        // 链接有效性、公开开关与有效期；带 token 时过滤器仍会识别身份）。
+                        .requestMatchers("/api/share/**").permitAll()
                         // 管理员接口按功能拆分权限：授权、在线用户、用户管理。
                         // 授权码不会获得 ROLE_*，因此扩展授权码无法访问这里。
                         .requestMatchers(

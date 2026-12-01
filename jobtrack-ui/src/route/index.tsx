@@ -13,6 +13,7 @@ import { ApplicationDetailPage } from "../pages/ApplicationDetailPage";
 import { DashboardPage } from "../pages/DashboardPage";
 import { OverviewPage } from "../pages/OverviewPage";
 import { ResumesPage } from "../pages/ResumesPage";
+import { SharedApplicationPage } from "../pages/SharedApplicationPage";
 import { SettingsPage } from "../pages/SettingsPage";
 import { TrashPage } from "../pages/TrashPage";
 import { AdminOnlinePage } from "../pages/admin/AdminOnlinePage";
@@ -71,6 +72,19 @@ function AdminIndexRedirect() {
   return <Navigate to="/" replace />;
 }
 
+/**
+ * 登录完成后的跳转：支持 ?next=/resume-detail/{uuid} 这类
+ * 「未登录评论 → 去登录 → 回到分享页」的重定向链路。
+ */
+function LoginRedirect() {
+  const { user } = useAuth();
+  const next = new URLSearchParams(window.location.search).get("next");
+  if (user && next && next.startsWith("/") && !next.startsWith("//")) {
+    return <Navigate to={next} replace />;
+  }
+  return <Navigate to="/" replace />;
+}
+
 /** 管理员查看指定用户的投递详情，详情接口会切换到目标用户的工作区。 */
 function AdminApplicationDetailRoute() {
   const params = useParams();
@@ -88,11 +102,13 @@ function AdminApplicationDetailRoute() {
  * 具体渲染交给 App.tsx 的 useRoutes。</p>
  */
 export const appRoutes: RouteObject[] = [
-  // 已登录时访问登录/注册页，回到工作台。
-  { path: "/login", element: <Navigate to="/" replace /> },
-  { path: "/register", element: <Navigate to="/" replace /> },
+  // 已登录时访问登录/注册页，回到工作台（或 next 参数指向的页面）。
+  { path: "/login", element: <LoginRedirect /> },
+  { path: "/register", element: <LoginRedirect /> },
   // 申请注销是独立整页，不套控制台外壳。
   { path: "/account/cancel/flow", element: <AccountCancelPage /> },
+  // 分享页是公开只读页面：访客无需登录即可查看，不套控制台外壳。
+  { path: "resume-detail/:uuid", element: <SharedApplicationPage /> },
   {
     element: <AppLayout />,
     children: [

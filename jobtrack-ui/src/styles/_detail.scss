@@ -158,3 +158,111 @@
   color: var(--muted);
   font-size: 10px;
 }
+
+/* ---------- Share page（/resume-detail/{uuid} 只读分享页） ---------- */
+.share-page {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 28px 20px 60px;
+}
+.share-head {
+  margin-bottom: 18px;
+  .share-eyebrow {
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  h1 {
+    margin: 4px 0 2px;
+    font-family: var(--serif);
+    font-size: 26px;
+  }
+}
+.share-reaction {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+.share-react-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 12.5px;
+  span {
+    font-weight: 600;
+  }
+  &:hover:not(:disabled) {
+    border-color: var(--ink);
+  }
+  &:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+}
+.share-comments {
+  margin-top: 24px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg-elev);
+}
+.share-comment-list {
+  .share-comment-author {
+    font-weight: 600;
+  }
+  .share-comment-content {
+    margin: 0;
+    color: var(--ink);
+  }
+  span[role="button"],
+  .ant-comment-actions span {
+    cursor: pointer;
+  }
+  .comment-action-count {
+    margin-left: 4px;
+    font-weight: 600;
+  }
+  .comment-action-text {
+    margin-left: 3px;
+    color: var(--muted);
+  }
+}
+.share-comment-editor {
+  margin-top: 8px;
+  display: grid;
+  gap: 8px;
+}
+.share-reply-target {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.share-comment-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.share-anonymous-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+  input[type="checkbox"] {
+    accent-color: var(--ink);
+  }
+}

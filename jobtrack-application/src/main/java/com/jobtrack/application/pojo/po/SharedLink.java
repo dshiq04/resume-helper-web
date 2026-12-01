@@ -1,0 +1,71 @@
+package com.jobtrack.application.pojo.po;
+
+import com.baomidou.mybatisplus.annotation.FieldFill;
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import lombok.Data;
+
+import java.time.LocalDateTime;
+
+/**
+ * 投递只读分享链接。
+ *
+ * <p>share_uuid 是对外暴露的唯一标识（非主键），前端路由为
+ * {@code /resume-detail/{shareUuid}}；真实投递 ID 只存在于此表中。
+ * 赞/踩总数由每月定时任务从 Redis 合并写入。</p>
+ */
+@Data
+@TableName("share_link")
+public class SharedLink {
+
+    @TableId(type = IdType.AUTO)
+    private Long id;
+
+    @JsonIgnore
+    private Long tenantId;
+
+    /** 对外唯一标识：前端路由 /resume-detail/{uuid}，查询投递 ID 的钥匙。 */
+    @TableField("share_uuid")
+    private String shareUuid;
+
+    @TableField("application_id")
+    private Long applicationId;
+
+    /** 是否公开可见；未公开时外部访问直接拒绝。 */
+    @TableField("is_public")
+    private Boolean isPublic;
+
+    @TableField("allow_comment")
+    private Boolean allowComment;
+
+    @TableField("allow_anonymous_comment")
+    private Boolean allowAnonymousComment;
+
+    /** 软开关：创建者可随时停用链接。 */
+    private Boolean enabled;
+
+    /** 生效起始时间，null 表示不限制。 */
+    @TableField("start_at")
+    private LocalDateTime startAt;
+
+    /** 生效结束时间，null 表示不限制。 */
+    @TableField("end_at")
+    private LocalDateTime endAt;
+
+    /** 累计点赞（MySQL 权威值，由月度合并任务写入）。 */
+    @TableField("total_likes")
+    private Long totalLikes;
+
+    /** 累计点踩（同上）。 */
+    @TableField("total_dislikes")
+    private Long totalDislikes;
+
+    @TableField(fill = FieldFill.INSERT)
+    private LocalDateTime createdAt;
+
+    @TableField(fill = FieldFill.INSERT_UPDATE)
+    private LocalDateTime updatedAt;
+}

@@ -272,3 +272,59 @@ CREATE TABLE IF NOT EXISTS access_token_log (
 );
 CREATE INDEX IF NOT EXISTS idx_access_token_log_user ON access_token_log (user_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_access_token_log_token ON access_token_log (token_id, created_at);
+
+-- 投递只读分享链接：share_uuid 为对外唯一标识（非主键），前端路由 /resume-detail/{uuid}。
+-- 赞/踩总数日常记在 Redis，每月定时任务合并进 total_likes / total_dislikes。
+CREATE TABLE IF NOT EXISTS share_link (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id BIGINT NOT NULL,
+    share_uuid VARCHAR(64) NOT NULL,
+    application_id BIGINT NOT NULL,
+    is_public BOOLEAN NOT NULL DEFAULT TRUE,
+    allow_comment BOOLEAN NOT NULL DEFAULT TRUE,
+    allow_anonymous_comment BOOLEAN NOT NULL DEFAULT FALSE,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    start_at TIMESTAMP,
+    end_at TIMESTAMP,
+    total_likes BIGINT NOT NULL DEFAULT 0,
+    total_dislikes BIGINT NOT NULL DEFAULT 0,
+    created_at TIMESTAMP,
+    updated_at TIMESTAMP,
+    CONSTRAINT uk_share_link_uuid UNIQUE (share_uuid)
+);
+CREATE INDEX IF NOT EXISTS idx_share_link_application ON share_link (tenant_id, application_id);
+CREATE INDEX IF NOT EXISTS idx_share_link_end ON share_link (end_at);
+
+-- 分享页评论（支持回复：parent_id）；匿名评论 user_id 为空、昵称由访问者填写。
+CREATE TABLE IF NOT EXISTS share_comment (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id BIGINT NOT NULL,
+    share_link_id BIGINT NOT NULL,
+    parent_id BIGINT,
+    user_id BIGINT,
+    nickname VARCHAR(128),
+    contact VARCHAR(128),
+    content VARCHAR(1000) NOT NULL,
+    likes BIGINT NOT NULL DEFAULT 0,
+    dislikes BIGINT NOT NULL DEFAULT 0,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_share_comment_link ON share_comment (share_link_id, parent_id);
+CREATE INDEX IF NOT EXISTS idx_share_comment_user ON share_comment (user_id);
+
+-- 分享链接与评论的赞/踩明细：日常记在 Redis 集合，月度任务合并进本表。
+-- actor_key 为操作者唯一键（user:{id} / visitor:{visitorId}），同一操作者同一目标仅一行。
+CREATE TABLE IF NOT EXISTS share_reaction (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id BIGINT NOT NULL,
+    target_type VARCHAR(16) NOT NULL,
+    target_id BIGINT NOT NULL,
+    actor_key VARCHAR(80) NOT NULL,
+    actor_user_id BIGINT,
+    reaction VARCHAR(16) NOT NULL,
+    month VARCHAR(7) NOT NULL,
+    created_at TIMESTAMP,
+    CONSTRAINT uk_share_reaction UNIQUE (target_type, target_id, actor_key)
+);
+CREATE INDEX IF NOT EXISTS idx_share_reaction_user ON share_reaction (actor_user_id);

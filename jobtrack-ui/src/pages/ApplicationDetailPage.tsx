@@ -5,6 +5,7 @@ import {
   DeleteOutlined,
   EditOutlined,
   LinkOutlined,
+  ShareAltOutlined,
 } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
 import { useNavigate, useParams } from "react-router-dom";
@@ -13,6 +14,7 @@ import { adminApi } from "../api/admin";
 import type { Application, HistoryResponse, Status } from "../api/types";
 import { ApplicationFormDrawer } from "../components/ApplicationFormDrawer";
 import { PageHeader } from "../components/PageHeader";
+import { ShareLinkModal } from "../components/ShareLinkModal";
 import { PriorityChip, StatusChip } from "../components/StatusChip";
 import { StatusTimeline } from "../components/StatusTimeline";
 import { useI18n } from "../i18n";
@@ -29,6 +31,7 @@ export function ApplicationDetailPage({ adminUserId }: { adminUserId?: number } 
   const [loading, setLoading] = useState(true);
   const [editOpen, setEditOpen] = useState(false);
   const [fillOpen, setFillOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [fillForm] = Form.useForm<{ status: Status; changedAt: Dayjs }>();
 
   const backTarget = adminUserId
@@ -154,6 +157,11 @@ export function ApplicationDetailPage({ adminUserId }: { adminUserId?: number } 
             <Button icon={<LinkOutlined />} onClick={() => openExternalLink(record.link)}>
               {t("detail.open")}
             </Button>
+            {!adminUserId && (
+              <Button icon={<ShareAltOutlined />} onClick={() => setShareOpen(true)}>
+                {t("share.button")}
+              </Button>
+            )}
             <Button icon={<EditOutlined />} onClick={() => setEditOpen(true)}>
               {t("common.edit")}
             </Button>
@@ -221,6 +229,12 @@ export function ApplicationDetailPage({ adminUserId }: { adminUserId?: number } 
           }}
         />
       </div>
+
+      <ShareLinkModal
+        open={shareOpen}
+        application={record}
+        onClose={() => setShareOpen(false)}
+      />
 
       <ApplicationFormDrawer
         open={editOpen}

@@ -495,6 +495,68 @@ export interface DuplicateGroup {
   items: DuplicateItem[];
 }
 
+/** 分享链接（本人端列表项）。 */
+export interface ShareLink {
+  id: number;
+  applicationId: number;
+  shareUuid: string;
+  isPublic: boolean;
+  allowComment: boolean;
+  allowAnonymousComment: boolean;
+  enabled: boolean;
+  startAt: string | null;
+  endAt: string | null;
+  totalLikes: number;
+  totalDislikes: number;
+  createdAt: string;
+}
+
+export interface SharedComment {
+  id: number;
+  parentId: number | null;
+  nickname: string;
+  content: string;
+  createdAt: string;
+  likes: number;
+  dislikes: number;
+  anonymous: boolean;
+  likedUserIds?: number[];
+  dislikedUserIds?: number[];
+  contact?: string;
+  children: SharedComment[];
+}
+
+export interface SharedCommentInput {
+  content: string;
+  parentId?: number | null;
+  anonymous: boolean;
+  nickname?: string;
+  contact?: string;
+}
+
+/** 分享页投递视图（对应后端 SharedApplicationViewVO）。 */
+export interface SharedApplicationView {
+  shareUuid: string;
+  allowComment: boolean;
+  allowAnonymousComment: boolean;
+  allowReaction: boolean;
+  startAt: string | null;
+  endAt: string | null;
+  totalLikes: number;
+  totalDislikes: number;
+  application: Application;
+  history: HistoryResponse;
+}
+
+export interface ShareLinkDetail extends ShareLink {
+  comments: SharedComment[];
+}
+
+export interface ShareReactionResult {
+  likes: number;
+  dislikes: number;
+}
+
 export interface Preferences {
   idleLockEnabled: boolean;
   idleLockMinutes: number;

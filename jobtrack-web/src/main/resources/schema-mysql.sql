@@ -287,3 +287,62 @@ CREATE TABLE IF NOT EXISTS access_token_log (
     KEY idx_access_token_log_user (user_id, created_at),
     KEY idx_access_token_log_token (token_id, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 投递只读分享链接：share_uuid 为对外唯一标识（非主键），前端路由 /resume-detail/{uuid}。
+-- 赞/踩总数日常记在 Redis，每月定时任务合并进 total_likes / total_dislikes。
+CREATE TABLE IF NOT EXISTS share_link (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    tenant_id BIGINT UNSIGNED NOT NULL,
+    share_uuid VARCHAR(64) NOT NULL,
+    application_id BIGINT UNSIGNED NOT NULL,
+    is_public TINYINT(1) NOT NULL DEFAULT 1,
+    allow_comment TINYINT(1) NOT NULL DEFAULT 1,
+    allow_anonymous_comment TINYINT(1) NOT NULL DEFAULT 0,
+    enabled TINYINT(1) NOT NULL DEFAULT 1,
+    start_at DATETIME NULL,
+    end_at DATETIME NULL,
+    total_likes BIGINT NOT NULL DEFAULT 0,
+    total_dislikes BIGINT NOT NULL DEFAULT 0,
+    created_at DATETIME NULL,
+    updated_at DATETIME NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_share_link_uuid (share_uuid),
+    KEY idx_share_link_application (tenant_id, application_id),
+    KEY idx_share_link_end (end_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 分享页评论（支持回复：parent_id）；匿名评论 user_id 为空、昵称由访问者填写。
+CREATE TABLE IF NOT EXISTS share_comment (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    tenant_id BIGINT UNSIGNED NOT NULL,
+    share_link_id BIGINT UNSIGNED NOT NULL,
+    parent_id BIGINT UNSIGNED NULL,
+    user_id BIGINT UNSIGNED NULL,
+    nickname VARCHAR(128) NULL,
+    contact VARCHAR(128) NULL,
+    content VARCHAR(1000) NOT NULL,
+    likes BIGINT NOT NULL DEFAULT 0,
+    dislikes BIGINT NOT NULL DEFAULT 0,
+    enabled TINYINT(1) NOT NULL DEFAULT 1,
+    created_at DATETIME NULL,
+    PRIMARY KEY (id),
+    KEY idx_share_comment_link (share_link_id, parent_id),
+    KEY idx_share_comment_user (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 分享链接与评论的赞/踩明细：日常记在 Redis 集合，月度任务合并进本表。
+-- actor_key 为操作者唯一键（user:{id} / visitor:{visitorId}），同一操作者同一目标仅一行。
+CREATE TABLE IF NOT EXISTS share_reaction (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    tenant_id BIGINT UNSIGNED NOT NULL,
+    target_type VARCHAR(16) NOT NULL,
+    target_id BIGINT UNSIGNED NOT NULL,
+    actor_key VARCHAR(80) NOT NULL,
+    actor_user_id BIGINT UNSIGNED NULL,
+    reaction VARCHAR(16) NOT NULL,
+    month VARCHAR(7) NOT NULL,
+    created_at DATETIME NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_share_reaction (target_type, target_id, actor_key),
+    KEY idx_share_reaction_user (actor_user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
