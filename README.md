@@ -98,9 +98,8 @@ resume-helper-web/
 │       ├── application.yaml    # 通用配置，默认激活 dev
 │       ├── application-dev.yml # 开发环境：本机 MySQL + Redis
 │       ├── application-test.yml # 测试环境
-│       ├── application-prod.yml # 生产环境：PostgreSQL
-│       ├── schema-mysql.sql    # MySQL 建表脚本
-│       └── schema-postgresql.sql # PostgreSQL 建表脚本
+│       ├── application-prod.yml # 生产环境：接口文档端点关闭
+│       └── db/migration/       # Flyway 迁移脚本（mysql / postgresql 各自 V1 基线）
 ├── jobtrack-ui/                   # React + Ant Design + Redux Toolkit（产物在 dist/）
 │   └── src/
 │       ├── api/                # 按后端 Controller 拆分的 axios 接口模块

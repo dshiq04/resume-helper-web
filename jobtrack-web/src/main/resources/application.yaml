@@ -16,11 +16,16 @@ spring:
     basename: i18n/messages
     encoding: UTF-8
     fallback-to-system-locale: false
-  sql:
-    init:
-      # 建表脚本均为 CREATE TABLE IF NOT EXISTS，可重复执行。
-      mode: always
-      encoding: UTF-8
+  flyway:
+    # 用 Flyway 管理建表脚本，避免手写 schema-*.sql 在多环境间漂移。
+    # {vendor} 由 Spring Boot 按 JDBC 驱动自动替换为 mysql / postgresql。
+    enabled: true
+    locations: classpath:db/migration/{vendor}
+    # 已有数据库（此前由 schema-*.sql 建表）启动时打基线标记，V1 使用
+    # CREATE TABLE IF NOT EXISTS，对存量库与全新库都幂等安全。
+    baseline-on-migrate: true
+    baseline-version: 0
+    encoding: UTF-8
   servlet:
     multipart:
       max-file-size: 50MB

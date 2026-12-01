@@ -1,5 +1,4 @@
--- 投递手账 · MySQL 8.0 初始化脚本
--- application-{profile}.yml 的 spring.sql.init.schema-locations 指向本脚本，服务启动时自动执行。
+-- Flyway V1 基线：全量建表脚本（由 schema-mysql.sql 迁移而来，可用 CREATE TABLE IF NOT EXISTS 重复执行）。
 -- 请提前创建数据库（默认 jobtrack），字符集使用 utf8mb4。
 
 CREATE TABLE IF NOT EXISTS sys_tenant (
