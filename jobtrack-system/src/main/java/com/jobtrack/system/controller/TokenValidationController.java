@@ -1,6 +1,7 @@
 package com.jobtrack.system.controller;
 
 import com.jobtrack.common.api.Result;
+import com.jobtrack.system.i18n.ErrorMessage;
 import com.jobtrack.system.i18n.MessageUtils;
 import com.jobtrack.system.pojo.dto.TokenValidationDTO;
 import com.jobtrack.system.pojo.vo.TokenValidationVO;
@@ -43,7 +44,8 @@ public class TokenValidationController {
         String ip = clientIp(httpRequest);
         if (!allow(ip)) {
             response.setStatus(429);
-            return Result.error(429, MessageUtils.get(null, "请求过于频繁，请稍后再试"));
+            return Result.error(429, MessageUtils.get(ErrorMessage.TOO_MANY_REQUESTS,
+                    "请求过于频繁，请稍后再试"));
         }
         TokenValidationVO result = accessTokenService.validate(request.getCode(),
                 ip, httpRequest.getHeader("User-Agent"));
@@ -56,7 +58,7 @@ public class TokenValidationController {
             default -> 401;
         };
         response.setStatus(status);
-        return Result.error(status, MessageUtils.get(null, failureMessage(result)));
+        return Result.error(status, failureMessage(result));
     }
 
     private String failureMessage(TokenValidationVO result) {

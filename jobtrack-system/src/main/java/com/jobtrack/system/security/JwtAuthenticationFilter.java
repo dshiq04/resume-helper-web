@@ -3,6 +3,7 @@ package com.jobtrack.system.security;
 import com.jobtrack.common.api.Result;
 import com.jobtrack.common.context.TenantContext;
 import com.jobtrack.common.util.JsonUtils;
+import com.jobtrack.system.i18n.ErrorMessage;
 import com.jobtrack.system.i18n.MessageUtils;
 import com.jobtrack.system.service.AccessTokenService;
 import com.jobtrack.system.service.BanService;
@@ -179,8 +180,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String safe = message == null ? "该账号已被封禁" : message;
         response.getWriter().write(JsonUtils.toJson(
                 Result.error(HttpServletResponse.SC_FORBIDDEN,
-                        // 动态封禁说明按错误码匹配翻译；无对应翻译时回退原文。
-                        MessageUtils.get("account_banned", safe))));
+                        // 动态封禁说明按错误码键匹配翻译；无对应翻译时回退原文。
+                        MessageUtils.get(ErrorMessage.ACCOUNT_BANNED, safe))));
     }
 
     private void writeUnavailable(HttpServletResponse response) throws IOException {
@@ -189,7 +190,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.getWriter().write(JsonUtils.toJson(Result.error(
                 HttpServletResponse.SC_SERVICE_UNAVAILABLE,
-                MessageUtils.get(null, "服务暂时不可用，请稍后重试"))));
+                MessageUtils.get(ErrorMessage.SERVICE_UNAVAILABLE, "服务暂时不可用，请稍后重试"))));
     }
 
     private String resolveToken(HttpServletRequest request) {

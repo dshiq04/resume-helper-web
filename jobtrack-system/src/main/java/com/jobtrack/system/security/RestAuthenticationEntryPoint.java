@@ -2,6 +2,7 @@ package com.jobtrack.system.security;
 
 import com.jobtrack.common.api.Result;
 import com.jobtrack.common.util.JsonUtils;
+import com.jobtrack.system.i18n.ErrorMessage;
 import com.jobtrack.system.i18n.MessageUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -24,6 +25,6 @@ public class RestAuthenticationEntryPoint implements AuthenticationEntryPoint {
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.getWriter().write(JsonUtils.toJson(
                 Result.error(HttpServletResponse.SC_UNAUTHORIZED,
-                        MessageUtils.get(null, "用户未登录"))));
+                        MessageUtils.get(ErrorMessage.NOT_SIGNED_IN, "用户未登录"))));
     }
 }

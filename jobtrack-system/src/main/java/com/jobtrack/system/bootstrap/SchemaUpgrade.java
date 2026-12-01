@@ -75,6 +75,10 @@ public class SchemaUpgrade implements ApplicationRunner {
             // 待处理事项关联的投递记录编号：公司搜索选中投递时写入。
             ensureColumn(connection, "pending_events", "application_id",
                     mysql ? "BIGINT UNSIGNED NULL" : "BIGINT NULL");
+            // 投递记录来源：event 由待处理事项同步写入（事项删除时可随之清理），
+            // manual 为用户手动操作（补全时间线等，永不自动删除）；存量记录按 manual 保护。
+            ensureColumn(connection, "application_changes", "source",
+                    "VARCHAR(32) NOT NULL DEFAULT 'manual'");
         } catch (Exception exception) {
             log.warn("结构升级检查失败: {}", exception.getMessage());
         }
