@@ -1,5 +1,5 @@
 import { request } from "./client";
-import type { DailyStats, FunnelStats, Stats } from "./types";
+import type { DailyStats, EnhancedStats, FunnelStats, GoalInfo, Stats } from "./types";
 
 export interface StatsQuery {
   year?: number | "all";
@@ -17,6 +17,16 @@ export const statsApi = {
   },
   funnel(query?: StatsQuery) {
     return request<FunnelStats>("/stats/funnel", { params: normalize(query) });
+  },
+  enhanced(query?: StatsQuery) {
+    return request<EnhancedStats>("/stats/enhanced", { params: normalize(query) });
+  },
+  goal() {
+    return request<GoalInfo>("/stats/goal");
+  },
+  /** 更新周投递目标，0 表示清除目标；返回最新打卡状态。 */
+  updateGoal(weeklyGoal: number) {
+    return request<GoalInfo>("/stats/goal", { method: "PUT", data: { weeklyGoal } });
   },
 };
 

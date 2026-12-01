@@ -14,6 +14,8 @@ public class StatsVO {
     private Map<String, Map<String, Long>> byCategoryStatus;
     private Map<String, Long> byYear;
     private StuckScreening stuckScreening;
+    /** 周投递目标与连续打卡（基于当前时间计算，随仪表盘一起展示）。 */
+    private GoalVO goal;
 
     @Data
     public static class StuckScreening {

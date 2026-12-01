@@ -24,6 +24,30 @@
 .stuck-banner span {
   color: var(--muted);
 }
+.cycle-metrics {
+  display: grid;
+  gap: 12px;
+  padding: 8px 2px 16px;
+}
+.cycle-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--line) 22%, transparent);
+}
+.cycle-item span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.cycle-item strong {
+  font-family: var(--serif);
+  font-size: 18px;
+  font-weight: 600;
+}
 .chart-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

@@ -394,6 +394,7 @@ export interface Stats {
     averageDays: number;
     maxDays: number;
   };
+  goal?: GoalInfo;
 }
 
 export interface DailyStat {
@@ -430,6 +431,51 @@ export interface FunnelStats {
   companies: CompanyFunnel[];
   interviewCount: number;
   offerCount: number;
+}
+
+/** 周投递目标与连续打卡（仪表盘 / 统计页共用）。 */
+export interface GoalInfo {
+  weeklyTarget: number;
+  thisWeek: number;
+  completionRate: number;
+  streakWeeks: number;
+}
+
+export interface ChannelStat {
+  channel: string;
+  total: number;
+  interviews: number;
+  offers: number;
+  interviewRate: number;
+  offerRate: number;
+  interviewToOfferRate: number;
+}
+
+export interface StatsCycle {
+  appliedToInterview: number;
+  appliedToOffer: number;
+  interviewToOffer: number;
+}
+
+export interface StatsCohort {
+  year: number;
+  category: Category;
+  total: number;
+  interviews: number;
+  offers: number;
+  interviewRate: number;
+  offerRate: number;
+}
+
+/** 统计增强数据（对应后端 EnhancedStatsVO）。 */
+export interface EnhancedStats {
+  channels: ChannelStat[];
+  byCity: Record<string, number>;
+  byPosition: Record<string, number>;
+  bySalary: Record<string, number>;
+  cycle: StatsCycle;
+  goal: GoalInfo;
+  cohorts: StatsCohort[];
 }
 
 export interface Preferences {

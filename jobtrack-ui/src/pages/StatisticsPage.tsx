@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { App as AntdApp, Button, DatePicker, Select, Skeleton } from "antd";
-import { DownloadOutlined } from "@ant-design/icons";
+import { App as AntdApp, Button, DatePicker, InputNumber, Modal, Select, Skeleton } from "antd";
+import { AimOutlined, DownloadOutlined } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
 import ReactECharts from "echarts-for-react";
 import html2canvas from "html2canvas";
 import { applicationApi } from "../api/applications";
 import { statsApi } from "../api/stats";
-import type { DailyStat, FunnelStats, Stats, Status } from "../api/types";
+import type { DailyStat, EnhancedStats, FunnelStats, Stats, Status } from "../api/types";
 import { PageHeader } from "../components/PageHeader";
 import { StatsCards } from "../components/StatsCards";
 import { useI18n } from "../i18n";
@@ -37,8 +37,12 @@ export function StatisticsPage() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [funnel, setFunnel] = useState<FunnelStats | null>(null);
   const [daily, setDaily] = useState<DailyStat[]>([]);
+  const [enhanced, setEnhanced] = useState<EnhancedStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
+  const [goalOpen, setGoalOpen] = useState(false);
+  const [goalValue, setGoalValue] = useState(0);
+  const [goalSaving, setGoalSaving] = useState(false);
   const captureRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -65,14 +69,16 @@ export function StatisticsPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [statsResult, dailyResult, funnelResult] = await Promise.all([
+      const [statsResult, dailyResult, funnelResult, enhancedResult] = await Promise.all([
         statsApi.overview(query),
         statsApi.daily(query),
         statsApi.funnel(query),
+        statsApi.enhanced(query),
       ]);
       setStats(statsResult);
       setDaily(dailyResult.daily);
       setFunnel(funnelResult);
+      setEnhanced(enhancedResult);
     } catch (error) {
       message.error(errorMessage(error));
     } finally {
@@ -83,6 +89,30 @@ export function StatisticsPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const openGoalModal = () => {
+    setGoalValue(enhanced?.goal.weeklyTarget ?? 0);
+    setGoalOpen(true);
+  };
+
+  const saveGoal = async () => {
+    setGoalSaving(true);
+    try {
+      const goal = await statsApi.updateGoal(goalValue ?? 0);
+      setEnhanced((previous) =>
+        previous ? { ...previous, goal } : previous,
+      );
+      setGoalOpen(false);
+      message.success(t("goal.saved"));
+      // 仪表盘上的目标卡片依赖 overview 统计，重新拉取一次。
+      const overview = await statsApi.overview(query);
+      setStats(overview);
+    } catch (error) {
+      message.error(errorMessage(error));
+    } finally {
+      setGoalSaving(false);
+    }
+  };
 
   const dark = themeMode === "dark";
   const axisColor = dark ? "#8f9a93" : "#7a817a";
@@ -249,6 +279,142 @@ export function StatisticsPage() {
     };
   }, [axisColor, funnel?.companies, splitColor, t]);
 
+  const channelOption = useMemo(() => {
+    const channels = (enhanced?.channels ?? []).slice(0, 8).reverse();
+    return {
+      tooltip: { trigger: "axis" },
+      legend: { bottom: 0, textStyle: { color: axisColor }, itemWidth: 10, itemHeight: 8 },
+      grid: { left: 80, right: 20, top: 16, bottom: 42 },
+      xAxis: {
+        type: "value",
+        minInterval: 1,
+        axisLabel: { color: axisColor, fontSize: 11 },
+        splitLine: { lineStyle: { color: splitColor } },
+      },
+      yAxis: {
+        type: "category",
+        data: channels.map((item) => item.channel),
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: { color: axisColor, fontSize: 11, width: 70, overflow: "truncate" },
+      },
+      series: [
+        {
+          name: t("dash.total"),
+          type: "bar",
+          barWidth: 8,
+          itemStyle: { color: "#8b5cf6", borderRadius: [0, 2, 2, 0] },
+          data: channels.map((item) => item.total),
+        },
+        {
+          name: t("status.interview"),
+          type: "bar",
+          barWidth: 8,
+          itemStyle: { color: "#f59e0b", borderRadius: [0, 2, 2, 0] },
+          data: channels.map((item) => item.interviews),
+        },
+        {
+          name: t("status.offer"),
+          type: "bar",
+          barWidth: 8,
+          itemStyle: { color: "#4f46e5", borderRadius: [0, 2, 2, 0] },
+          data: channels.map((item) => item.offers),
+        },
+      ],
+    };
+  }, [axisColor, enhanced?.channels, splitColor, t]);
+
+  const distributionOption = (data: Record<string, number>, color: string) => {
+    const entries = Object.entries(data).slice(0, 8).reverse();
+    return {
+      tooltip: { trigger: "axis" },
+      grid: { left: 76, right: 30, top: 10, bottom: 16 },
+      xAxis: {
+        type: "value",
+        minInterval: 1,
+        axisLabel: { color: axisColor, fontSize: 11 },
+        splitLine: { lineStyle: { color: splitColor } },
+      },
+      yAxis: {
+        type: "category",
+        data: entries.map(([key]) => key),
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: { color: axisColor, fontSize: 11, width: 66, overflow: "truncate" },
+      },
+      series: [
+        {
+          type: "bar",
+          barWidth: 10,
+          itemStyle: { color, borderRadius: [0, 2, 2, 0] },
+          label: { show: true, position: "right", color: axisColor, fontSize: 10 },
+          data: entries.map(([, value]) => value),
+        },
+      ],
+    };
+  };
+
+  const cohortOption = useMemo(() => {
+    const cohorts = enhanced?.cohorts ?? [];
+    const labels = cohorts.map(
+      (item) => `${item.year} ${t(`category.${item.category}`)}`,
+    );
+    return {
+      tooltip: {
+        trigger: "axis",
+        formatter: (params: any) => {
+          const total = params?.find((item: any) => item.seriesIndex === 0);
+          const rate = params?.find((item: any) => item.seriesIndex === 1);
+          if (!total) return "";
+          let text = `${total.name}<br/>${total.seriesName}: ${total.value}`;
+          if (rate) text += `<br/>${rate.seriesName}: ${rate.value}%`;
+          return text;
+        },
+      },
+      legend: { bottom: 0, textStyle: { color: axisColor }, itemWidth: 10, itemHeight: 8 },
+      grid: { left: 40, right: 40, top: 20, bottom: 42 },
+      xAxis: {
+        type: "category",
+        data: labels,
+        axisLabel: { color: axisColor, fontSize: 10, interval: 0, rotate: 30 },
+      },
+      yAxis: [
+        {
+          type: "value",
+          minInterval: 1,
+          axisLabel: { color: axisColor, fontSize: 11 },
+          splitLine: { lineStyle: { color: splitColor } },
+        },
+        {
+          type: "value",
+          max: 100,
+          axisLabel: { color: axisColor, fontSize: 11, formatter: "{value}%" },
+          splitLine: { show: false },
+        },
+      ],
+      series: [
+        {
+          name: t("dash.total"),
+          type: "bar",
+          barWidth: 12,
+          itemStyle: { color: "#0ea5e9", borderRadius: [3, 3, 0, 0] },
+          data: cohorts.map((item) => item.total),
+        },
+        {
+          name: t("stats.interviewRate"),
+          type: "line",
+          yAxisIndex: 1,
+          smooth: true,
+          symbol: "circle",
+          symbolSize: 6,
+          lineStyle: { width: 1.6 },
+          itemStyle: { color: "#f59e0b" },
+          data: cohorts.map((item) => item.interviewRate),
+        },
+      ],
+    };
+  }, [axisColor, enhanced?.cohorts, splitColor, t]);
+
   const calendarOption = useMemo(() => {
     const totals = new Map<string, number>();
     for (const item of daily) {
@@ -353,6 +519,12 @@ export function StatisticsPage() {
                 { label: t("stats.thisYear"), value: [dayjs().startOf("year"), dayjs().endOf("year")] },
               ]}
             />
+            <Button
+              icon={<AimOutlined />}
+              onClick={openGoalModal}
+            >
+              {t("goal.title")}
+            </Button>
             <Button icon={<DownloadOutlined />} loading={exporting} onClick={() => void exportImage()}>
               {t("stats.export")}
             </Button>
@@ -372,6 +544,22 @@ export function StatisticsPage() {
                 avg: stats.stuckScreening.averageDays,
                 max: stats.stuckScreening.maxDays,
               })}
+            </span>
+          </div>
+        )}
+
+        {enhanced?.goal && (
+          <div className="stuck-banner">
+            <strong>{t("goal.title")}</strong>
+            <span>
+              {enhanced.goal.weeklyTarget > 0
+                ? t("goal.summary", {
+                    count: enhanced.goal.thisWeek,
+                    target: enhanced.goal.weeklyTarget,
+                    rate: enhanced.goal.completionRate,
+                    streak: enhanced.goal.streakWeeks,
+                  })
+                : t("goal.notSet")}
             </span>
           </div>
         )}
@@ -419,6 +607,82 @@ export function StatisticsPage() {
               <ReactECharts option={companyOption} style={{ height: 300 }} notMerge />
             </section>
 
+            <section className="chart-card">
+              <div className="panel-title-row">
+                <h2>{t("stats.channel")}</h2>
+                <span className="panel-hint">{t("stats.channelHint")}</span>
+              </div>
+              <ReactECharts option={channelOption} style={{ height: 300 }} notMerge />
+            </section>
+
+            <section className="chart-card span-2">
+              <div className="panel-title-row">
+                <h2>{t("stats.cohort")}</h2>
+                <span className="panel-hint">{t("stats.cohortHint")}</span>
+              </div>
+              <ReactECharts option={cohortOption} style={{ height: 300 }} notMerge />
+            </section>
+
+            <section className="chart-card">
+              <div className="panel-title-row">
+                <h2>{t("stats.cycle")}</h2>
+                <span className="panel-hint">{t("stats.cycleHint")}</span>
+              </div>
+              <div className="cycle-metrics">
+                <div className="cycle-item">
+                  <span>{t("stats.appliedToInterview")}</span>
+                  <strong>
+                    {t("stats.daysAvg", { days: enhanced?.cycle.appliedToInterview ?? 0 })}
+                  </strong>
+                </div>
+                <div className="cycle-item">
+                  <span>{t("stats.interviewToOffer")}</span>
+                  <strong>
+                    {t("stats.daysAvg", { days: enhanced?.cycle.interviewToOffer ?? 0 })}
+                  </strong>
+                </div>
+                <div className="cycle-item">
+                  <span>{t("stats.appliedToOffer")}</span>
+                  <strong>
+                    {t("stats.daysAvg", { days: enhanced?.cycle.appliedToOffer ?? 0 })}
+                  </strong>
+                </div>
+              </div>
+            </section>
+
+            <section className="chart-card">
+              <div className="panel-title-row">
+                <h2>{t("stats.distCity")}</h2>
+              </div>
+              <ReactECharts
+                option={distributionOption(enhanced?.byCity ?? {}, "#0ea5e9")}
+                style={{ height: 260 }}
+                notMerge
+              />
+            </section>
+
+            <section className="chart-card">
+              <div className="panel-title-row">
+                <h2>{t("stats.distPosition")}</h2>
+              </div>
+              <ReactECharts
+                option={distributionOption(enhanced?.byPosition ?? {}, "#8b5cf6")}
+                style={{ height: 260 }}
+                notMerge
+              />
+            </section>
+
+            <section className="chart-card">
+              <div className="panel-title-row">
+                <h2>{t("stats.distSalary")}</h2>
+              </div>
+              <ReactECharts
+                option={distributionOption(enhanced?.bySalary ?? {}, "#f59e0b")}
+                style={{ height: 260 }}
+                notMerge
+              />
+            </section>
+
             <section className="chart-card span-2">
               <div className="panel-title-row">
                 <h2>{t("stats.calendar")}</h2>
@@ -429,6 +693,26 @@ export function StatisticsPage() {
           </div>
         )}
       </div>
+
+      <Modal
+        open={goalOpen}
+        title={t("goal.modalTitle")}
+        onCancel={() => setGoalOpen(false)}
+        onOk={() => void saveGoal()}
+        okText={t("common.save")}
+        cancelText={t("common.cancel")}
+        confirmLoading={goalSaving}
+      >
+        <p className="muted">{t("goal.modalHint")}</p>
+        <InputNumber
+          min={0}
+          max={500}
+          value={goalValue}
+          onChange={(value) => setGoalValue(Number(value) || 0)}
+          style={{ width: "100%" }}
+          addonAfter={t("goal.perWeek")}
+        />
+      </Modal>
     </>
   );
 }

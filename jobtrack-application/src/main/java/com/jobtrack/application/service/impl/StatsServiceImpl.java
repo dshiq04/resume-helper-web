@@ -3,10 +3,14 @@ package com.jobtrack.application.service.impl;
 import com.jobtrack.application.config.CacheNames;
 import com.jobtrack.application.service.StatsService;
 import com.jobtrack.application.service.ApplicationHistoryService;
+import com.jobtrack.system.service.SettingService;
 
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.jobtrack.application.pojo.vo.DailyStatsVO;
+import com.jobtrack.application.pojo.vo.EnhancedStatsVO;
 import com.jobtrack.application.pojo.vo.FunnelVO;
+import com.jobtrack.application.pojo.vo.GoalVO;
 import com.jobtrack.application.pojo.vo.StatsVO;
 import com.jobtrack.application.pojo.po.ApplicationChange;
 import com.jobtrack.application.pojo.po.ApplicationRecord;
@@ -19,7 +23,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
+import java.time.DayOfWeek;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -33,9 +39,15 @@ import java.util.TreeMap;
 @RequiredArgsConstructor
 public class StatsServiceImpl implements StatsService {
 
+    /** 周投递目标在租户设置表中的键。 */
+    public static final String WEEKLY_GOAL_KEY = "stats.weeklyGoal";
+
+    private static final int TOP_LIMIT = 12;
+
     private final ApplicationRecordMapper applicationMapper;
     private final ResumeMapper resumeMapper;
     private final ApplicationHistoryService historyService;
+    private final SettingService settingService;
 
     /**
      * 概览包含“初筛停留天数”等基于当前时间计算的派生值，不放入长 TTL 缓存，
@@ -53,6 +65,162 @@ public class StatsServiceImpl implements StatsService {
     @Cacheable(cacheNames = CacheNames.FUNNEL)
     public FunnelVO funnel(String from, String to, Integer year) {
         return computeFunnel(range(from, to, normalizeYear(year)));
+    }
+
+    /**
+     * 统计增强：渠道转化率、城市/岗位/薪资分布、周期指标、
+     * 周目标与连续打卡、届别（年度 × 招聘类型）对比。
+     * 结果包含周目标等基于当前时间的派生值，不放入长 TTL 缓存。
+     */
+    public EnhancedStatsVO enhanced(String from, String to, Integer year) {
+        List<ApplicationRecord> applications = applications(range(from, to, normalizeYear(year)));
+        List<Long> ids = applications.stream().map(ApplicationRecord::getId).toList();
+        Map<Long, List<ApplicationChange>> changes = historyService.loadChanges(ids);
+
+        Map<String, EnhancedStatsVO.ChannelStat> channels = new HashMap<>();
+        Map<String, Long> byCity = new HashMap<>();
+        Map<String, Long> byPosition = new HashMap<>();
+        Map<String, Long> bySalary = new HashMap<>();
+        // 届别对比：年度 × 招聘类型 → 聚合数据。
+        Map<String, Map<String, EnhancedStatsVO.Cohort>> cohorts = new TreeMap<>(Comparator.reverseOrder());
+
+        double appliedToInterviewTotal = 0;
+        long appliedToInterviewCount = 0;
+        double appliedToOfferTotal = 0;
+        long appliedToOfferCount = 0;
+        double interviewToOfferTotal = 0;
+        long interviewToOfferCount = 0;
+
+        for (ApplicationRecord application : applications) {
+            List<ApplicationChange> timeline = changes.getOrDefault(application.getId(), List.of());
+            Map<String, LocalDateTime> firstAt = stageTimeline(application.getStatus(), timeline);
+            boolean reachedInterview = firstAt.containsKey(DomainConstants.STATUS_INTERVIEW);
+            boolean reachedOffer = firstAt.containsKey(DomainConstants.STATUS_OFFER);
+
+            // 渠道转化：空渠道统一归到「其他」，避免 NPE 与分组碎片化。
+            String channel = application.getChannel() == null || application.getChannel().isBlank()
+                    ? "其他" : application.getChannel().trim();
+            EnhancedStatsVO.ChannelStat stat = channels.computeIfAbsent(channel,
+                    key -> new EnhancedStatsVO.ChannelStat());
+            stat.setChannel(channel);
+            stat.setTotal(stat.getTotal() + 1);
+            if (reachedInterview) {
+                stat.setInterviews(stat.getInterviews() + 1);
+            }
+            if (reachedOffer) {
+                stat.setOffers(stat.getOffers() + 1);
+            }
+
+            // 城市 / 岗位 / 薪资分布：空值统一显示为「未知」。
+            mergeDistribution(byCity, application.getCity());
+            mergeDistribution(byPosition, application.getPosition());
+            mergeDistribution(bySalary, application.getSalary());
+
+            // 周期指标。
+            LocalDateTime appliedAt = application.getAppliedAt();
+            LocalDateTime interviewAt = firstAt.get(DomainConstants.STATUS_INTERVIEW);
+            LocalDateTime offerAt = firstAt.get(DomainConstants.STATUS_OFFER);
+            if (appliedAt != null && interviewAt != null) {
+                long days = Duration.between(appliedAt, interviewAt).toHours() / 24;
+                if (days >= 0) {
+                    appliedToInterviewTotal += days;
+                    appliedToInterviewCount++;
+                }
+            }
+            if (appliedAt != null && offerAt != null) {
+                long days = Duration.between(appliedAt, offerAt).toHours() / 24;
+                if (days >= 0) {
+                    appliedToOfferTotal += days;
+                    appliedToOfferCount++;
+                }
+            }
+            if (interviewAt != null && offerAt != null) {
+                long days = Duration.between(interviewAt, offerAt).toHours() / 24;
+                if (days >= 0) {
+                    interviewToOfferTotal += days;
+                    interviewToOfferCount++;
+                }
+            }
+
+            // 届别对比：按年度（apply_year）+ 招聘类型聚合。
+            if (application.getApplyYear() != null) {
+                Map<String, EnhancedStatsVO.Cohort> yearRow = cohorts.computeIfAbsent(
+                        String.valueOf(application.getApplyYear()), key -> new LinkedHashMap<>());
+                EnhancedStatsVO.Cohort cohort = yearRow.computeIfAbsent(application.getCategory(),
+                        key -> new EnhancedStatsVO.Cohort());
+                cohort.setYear(application.getApplyYear());
+                cohort.setCategory(application.getCategory());
+                cohort.setTotal(cohort.getTotal() + 1);
+                if (reachedInterview) {
+                    cohort.setInterviews(cohort.getInterviews() + 1);
+                }
+                if (reachedOffer) {
+                    cohort.setOffers(cohort.getOffers() + 1);
+                }
+            }
+        }
+
+        List<EnhancedStatsVO.ChannelStat> channelStats = new ArrayList<>(channels.values());
+        for (EnhancedStatsVO.ChannelStat item : channelStats) {
+            item.setInterviewRate(percent(item.getInterviews(), item.getTotal()));
+            item.setOfferRate(percent(item.getOffers(), item.getTotal()));
+            item.setInterviewToOfferRate(percent(item.getOffers(), item.getInterviews()));
+        }
+        // 效率优先：面试率 → Offer 率 → 总量降序。
+        channelStats.sort(Comparator
+                .comparingDouble(EnhancedStatsVO.ChannelStat::getInterviewRate).reversed()
+                .thenComparingDouble(EnhancedStatsVO.ChannelStat::getOfferRate).reversed()
+                .thenComparingLong(EnhancedStatsVO.ChannelStat::getTotal).reversed()
+                .thenComparing(EnhancedStatsVO.ChannelStat::getChannel));
+
+        List<EnhancedStatsVO.Cohort> cohortList = new ArrayList<>();
+        for (Map.Entry<String, Map<String, EnhancedStatsVO.Cohort>> yearEntry : cohorts.entrySet()) {
+            for (EnhancedStatsVO.Cohort cohort : yearEntry.getValue().values()) {
+                cohort.setInterviewRate(percent(cohort.getInterviews(), cohort.getTotal()));
+                cohort.setOfferRate(percent(cohort.getOffers(), cohort.getTotal()));
+                cohortList.add(cohort);
+            }
+        }
+        cohortList.sort(Comparator
+                .comparing(EnhancedStatsVO.Cohort::getYear).reversed()
+                .thenComparing(EnhancedStatsVO.Cohort::getCategory));
+
+        EnhancedStatsVO response = new EnhancedStatsVO();
+        response.setChannels(channelStats);
+        response.setByCity(topN(byCity));
+        response.setByPosition(topN(byPosition));
+        response.setBySalary(topN(bySalary));
+        EnhancedStatsVO.Cycle cycle = new EnhancedStatsVO.Cycle();
+        cycle.setAppliedToInterview(appliedToInterviewCount == 0 ? 0
+                : round1(appliedToInterviewTotal / appliedToInterviewCount));
+        cycle.setAppliedToOffer(appliedToOfferCount == 0 ? 0
+                : round1(appliedToOfferTotal / appliedToOfferCount));
+        cycle.setInterviewToOffer(interviewToOfferCount == 0 ? 0
+                : round1(interviewToOfferTotal / interviewToOfferCount));
+        response.setCycle(cycle);
+        response.setGoal(computeGoal(readWeeklyGoal()));
+        response.setCohorts(cohortList);
+        return response;
+    }
+
+    /** 分布统计：空值统一为「未知」，返回 Top N。 */
+    private void mergeDistribution(Map<String, Long> target, String value) {
+        String key = value == null || value.isBlank() ? "未知" : value.trim();
+        target.merge(key, 1L, Long::sum);
+    }
+
+    private Map<String, Long> topN(Map<String, Long> source) {
+        List<Map.Entry<String, Long>> entries = new ArrayList<>(source.entrySet());
+        entries.sort(Map.Entry.<String, Long>comparingByValue().reversed()
+                .thenComparing(Map.Entry.comparingByKey()));
+        Map<String, Long> result = new LinkedHashMap<>();
+        for (Map.Entry<String, Long> entry : entries) {
+            if (result.size() >= TOP_LIMIT) {
+                break;
+            }
+            result.put(entry.getKey(), entry.getValue());
+        }
+        return result;
     }
 
     private StatsVO computeStats(Range range) {
@@ -122,6 +290,7 @@ public class StatsServiceImpl implements StatsService {
         stuck.setAverageDays(screeningCount == 0 ? 0 : (int) (screeningDaysSum / screeningCount));
         stuck.setMaxDays(screeningMax);
         response.setStuckScreening(stuck);
+        response.setGoal(computeGoal(readWeeklyGoal()));
         return response;
     }
 
@@ -238,6 +407,76 @@ public class StatsServiceImpl implements StatsService {
             response.setAverageInterviewToOffer(round1(offerIntervalTotal / offerIntervalCount));
         }
         return response;
+    }
+
+    /**
+     * 查询周投递目标；target 非空时先更新（0 表示清除目标），再返回最新打卡状态。
+     */
+    public GoalVO weeklyGoal(Integer target) {
+        if (target != null) {
+            if (target < 0 || target > 500) {
+                throw BusinessException.badRequest("invalid_weekly_goal", "周投递目标需在 0-500 之间，0 表示未设置");
+            }
+            settingService.put(WEEKLY_GOAL_KEY, String.valueOf(target));
+        }
+        return computeGoal(readWeeklyGoal());
+    }
+
+    private int readWeeklyGoal() {
+        String value = settingService.get(WEEKLY_GOAL_KEY, "0");
+        try {
+            int parsed = Integer.parseInt(value == null ? "0" : value.trim());
+            return Math.max(parsed, 0);
+        } catch (NumberFormatException ignored) {
+            return 0;
+        }
+    }
+
+    /**
+     * 周目标与连续打卡：
+     * <ul>
+     *   <li>本周按「周一 00:00」起算（服务器时间）；</li>
+     *   <li>完成率 = 本周已投递 / 目标；</li>
+     *   <li>streak：本周已达标则计入，否则从上一周开始往前数连续达标周数。</li>
+     * </ul>
+     */
+    private GoalVO computeGoal(int target) {
+        LocalDate monday = LocalDate.now().with(DayOfWeek.MONDAY);
+        List<LocalDateTime> appliedTimes = appliedAtSince(monday.minusWeeks(52).atStartOfDay());
+
+        long thisWeek = appliedTimes.stream()
+                .filter(time -> !time.isBefore(monday.atStartOfDay()))
+                .count();
+        double completion = target <= 0 ? 0 : percent(thisWeek, target);
+
+        int streak = 0;
+        if (target > 0 && weekCount(appliedTimes, monday) >= target) {
+            streak++;
+        }
+        LocalDate cursor = monday.minusWeeks(1);
+        while (target > 0 && !cursor.isBefore(monday.minusWeeks(52))
+                && weekCount(appliedTimes, cursor) >= target) {
+            streak++;
+            cursor = cursor.minusWeeks(1);
+        }
+        return new GoalVO(target, thisWeek, completion, streak);
+    }
+
+    private long weekCount(List<LocalDateTime> appliedTimes, LocalDate monday) {
+        LocalDateTime start = monday.atStartOfDay();
+        LocalDateTime end = start.plusDays(7);
+        return appliedTimes.stream().filter(time -> !time.isBefore(start) && time.isBefore(end)).count();
+    }
+
+    /** 只取 applied_at 一列，减少一次统计查询的传输量。 */
+    private List<LocalDateTime> appliedAtSince(LocalDateTime from) {
+        QueryWrapper<ApplicationRecord> query = new QueryWrapper<>();
+        query.select("applied_at").ge("applied_at", from);
+        List<ApplicationRecord> records = applicationMapper.selectList(query);
+        return records.stream()
+                .map(ApplicationRecord::getAppliedAt)
+                .filter(time -> time != null)
+                .toList();
     }
 
     /**
