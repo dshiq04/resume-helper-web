@@ -41,6 +41,10 @@
   justify-content: flex-end;
   gap: 8px;
 }
+// 新增 / 修改事项弹窗：底部保存按钮上方间距在原有关联间距基础上加大 5px。
+.pending-event-modal .modal-actions {
+  margin-top: 5px;
+}
 .export-field + .export-field {
   margin-top: 18px;
 }
