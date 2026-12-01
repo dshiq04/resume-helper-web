@@ -122,7 +122,7 @@ public class ShareReactionStore {
 
     /** 总数 = MySQL 明细行 + Redis 未合并成员（按操作者去重）。 */
     public long count(String targetType, Long targetId, String reaction) {
-        Set<String> actorKeys = databaseActorKeys(targetType, targetId, reaction);
+        List<String> actorKeys = databaseActorKeys(targetType, targetId, reaction);
         long extra = 0;
         RSet<String> members = set(targetType, targetId, reaction);
         if (members != null) {

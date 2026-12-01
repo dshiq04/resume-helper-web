@@ -37,10 +37,12 @@
             <artifactId>postgresql</artifactId>
             <scope>runtime</scope>
         </dependency>
-        <!-- Flyway：数据库迁移（版本由 Spring Boot BOM 管理；mysql/postgresql 方言扩展） -->
+        <!-- Flyway：数据库迁移（版本由 Spring Boot BOM 管理）。
+             Spring Boot 4 模块化后必须使用 starter 才有自动配置，
+             只加 flyway-core 会静默跳过迁移。 -->
         <dependency>
-            <groupId>org.flywaydb</groupId>
-            <artifactId>flyway-core</artifactId>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-flyway</artifactId>
         </dependency>
         <dependency>
             <groupId>org.flywaydb</groupId>

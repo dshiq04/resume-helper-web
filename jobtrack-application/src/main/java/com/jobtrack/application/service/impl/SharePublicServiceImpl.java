@@ -140,7 +140,7 @@ public class SharePublicServiceImpl implements SharePublicService {
         comment.setCreatedAt(LocalDateTime.now());
         commentMapper.insert(comment);
 
-        SharedCommentVO vo = ShareCommentVO.of(comment);
+        SharedCommentVO vo = SharedCommentVO.of(comment);
         vo.setLikes(0);
         vo.setDislikes(0);
         return vo;
@@ -270,7 +270,7 @@ public class SharePublicServiceImpl implements SharePublicService {
     private List<SharedCommentVO> buildTree(List<ShareComment> comments, boolean includeContact) {
         Map<Long, SharedCommentVO> byId = new LinkedHashMap<>();
         for (ShareComment comment : comments) {
-            SharedCommentVO item = ShareCommentVO.of(comment);
+            SharedCommentVO item = SharedCommentVO.of(comment);
             item.setLikes(reactionStore.count(ShareReactionStore.TARGET_COMMENT,
                     comment.getId(), ShareReactionStore.REACTION_LIKE));
             item.setDislikes(reactionStore.count(ShareReactionStore.TARGET_COMMENT,

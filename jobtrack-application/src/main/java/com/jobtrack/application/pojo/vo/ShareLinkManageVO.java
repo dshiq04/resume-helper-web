@@ -9,7 +9,7 @@ import lombok.EqualsAndHashCode;
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
-public class ShareLinkManageVO extends SharedLinkVO {
+public class ShareLinkManageVO extends ShareLinkVO {
 
     /** 所属投递摘要。 */
     private String companyName;

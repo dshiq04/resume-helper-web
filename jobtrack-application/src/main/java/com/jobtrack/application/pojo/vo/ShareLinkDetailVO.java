@@ -10,7 +10,7 @@ import java.util.List;
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
-public class ShareLinkDetailVO extends SharedLinkVO {
+public class ShareLinkDetailVO extends ShareLinkVO {
 
     private List<SharedCommentVO> comments;
 }

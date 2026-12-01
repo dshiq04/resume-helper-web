@@ -13,7 +13,7 @@ import com.jobtrack.application.pojo.po.ShareReaction;
 import com.jobtrack.application.pojo.vo.ShareLinkDetailVO;
 import com.jobtrack.application.pojo.vo.ShareLinkManageVO;
 import com.jobtrack.application.pojo.vo.SharedCommentVO;
-import com.jobtrack.application.pojo.vo.SharedLinkVO;
+import com.jobtrack.application.pojo.vo.ShareLinkVO;
 import com.jobtrack.application.service.ShareLinkService;
 import com.jobtrack.common.context.TenantContext;
 import com.jobtrack.common.exception.BusinessException;
@@ -49,7 +49,7 @@ public class ShareLinkServiceImpl implements ShareLinkService {
 
     @Override
     @Transactional
-    public SharedLinkVO create(Long applicationId, ShareLinkCreateDTO request) {
+    public ShareLinkVO create(Long applicationId, ShareLinkCreateDTO request) {
         ApplicationRecord record = applicationMapper.selectById(applicationId);
         if (record == null) {
             throw BusinessException.notFound("not_found", "投递记录不存在");
@@ -71,18 +71,18 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         linkMapper.insert(link);
         // 防御性清理：理论上新 uuid 不会有旧状态缓存。
         stateCache.evict(link.getShareUuid());
-        return SharedLinkVO.of(link);
+        return ShareLinkVO.of(link);
     }
 
     @Override
-    public List<SharedLinkVO> list(Long applicationId) {
+    public List<ShareLinkVO> list(Long applicationId) {
         List<ShareLink> links = linkMapper.selectList(Wrappers.<ShareLink>lambdaQuery()
                 .eq(ShareLink::getTenantId, TenantContext.require())
                 .eq(ShareLink::getApplicationId, applicationId)
                 .orderByDesc(ShareLink::getCreatedAt));
-        List<SharedLinkVO> result = new ArrayList<>();
+        List<ShareLinkVO> result = new ArrayList<>();
         for (ShareLink link : links) {
-            result.add(SharedLinkVO.of(link));
+            result.add(ShareLinkVO.of(link));
         }
         return result;
     }
@@ -145,7 +145,7 @@ public class ShareLinkServiceImpl implements ShareLinkService {
      */
     @Override
     @Transactional
-    public SharedLinkVO update(String shareUuid, ShareLinkUpdateDTO request) {
+    public ShareLinkVO update(String shareUuid, ShareLinkUpdateDTO request) {
         ShareLink link = requireOwnedLink(shareUuid);
         if (request.getStartAt() != null || request.getEndAt() != null) {
             LocalDateTime startAt = request.getStartAt() != null ? request.getStartAt() : link.getStartAt();
@@ -171,7 +171,7 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         link.setUpdatedAt(LocalDateTime.now());
         linkMapper.updateById(link);
         stateCache.evict(shareUuid);
-        return SharedLinkVO.of(link);
+        return ShareLinkVO.of(link);
     }
 
     @Override
@@ -197,7 +197,7 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         Map<Long, SharedCommentVO> byId = new LinkedHashMap<>();
         List<SharedCommentVO> roots = new ArrayList<>();
         for (ShareComment comment : comments) {
-            SharedCommentVO item = ShareCommentVO.of(comment);
+            SharedCommentVO item = SharedCommentVO.of(comment);
             item.setLikes(reactionStore.count(ShareReactionStore.TARGET_COMMENT,
                     comment.getId(), ShareReactionStore.REACTION_LIKE));
             item.setDislikes(reactionStore.count(ShareReactionStore.TARGET_COMMENT,
@@ -237,8 +237,8 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         return new ArrayList<>(ids);
     }
 
-    private void copyLink(ShareLink link, SharedLinkVO vo) {
-        SharedLinkVO source = SharedLinkVO.of(link);
+    private void copyLink(ShareLink link, ShareLinkVO vo) {
+        ShareLinkVO source = ShareLinkVO.of(link);
         vo.setId(source.getId());
         vo.setApplicationId(source.getApplicationId());
         vo.setShareUuid(source.getShareUuid());
@@ -256,7 +256,9 @@ public class ShareLinkServiceImpl implements ShareLinkService {
     private ShareLink requireOwnedLink(String shareUuid) {
         ShareLink link = linkMapper.selectOne(Wrappers.<ShareLink>lambdaQuery()
                 .eq(ShareLink::getShareUuid, shareUuid));
-        if (link == null || !TenantContext.require().equals(link.getTenantId())) {
+        // share_link 不参与租户拦截，这里显式校验归属（require() 返回 long 原始类型，
+        // 与 Long 比较会自动拆箱）。
+        if (link == null || TenantContext.require() != link.getTenantId()) {
             throw BusinessException.notFound("not_found", "分享链接不存在");
         }
         return link;

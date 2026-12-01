@@ -3,6 +3,8 @@ package com.jobtrack.application.pojo.vo;
 import com.jobtrack.application.pojo.po.ApplicationRecord;
 import lombok.Data;
 
+import java.time.LocalDateTime;
+
 /**
  * 分享页投递视图：链接信息 + 投递全部内容 + 状态时间线 + 链接赞/踩计数。
  */

@@ -19,7 +19,7 @@ import java.time.LocalDateTime;
  */
 @Data
 @TableName("share_link")
-public class SharedLink {
+public class ShareLink {
 
     @TableId(type = IdType.AUTO)
     private Long id;

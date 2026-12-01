@@ -198,7 +198,13 @@ public class StatsServiceImpl implements StatsService {
         cycle.setInterviewToOffer(interviewToOfferCount == 0 ? 0
                 : round1(interviewToOfferTotal / interviewToOfferCount));
         response.setCycle(cycle);
-        response.setGoal(computeGoal(readWeeklyGoal()));
+        GoalVO goal = computeGoal(readWeeklyGoal());
+        EnhancedStatsVO.Goal goalPart = new EnhancedStatsVO.Goal();
+        goalPart.setWeeklyTarget(goal.getWeeklyTarget());
+        goalPart.setThisWeek(goal.getThisWeek());
+        goalPart.setCompletionRate(goal.getCompletionRate());
+        goalPart.setStreakWeeks(goal.getStreakWeeks());
+        response.setGoal(goalPart);
         response.setCohorts(cohortList);
         return response;
     }

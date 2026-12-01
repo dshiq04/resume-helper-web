@@ -1,6 +1,6 @@
 package com.jobtrack.application.pojo.vo;
 
-import com.jobtrack.application.pojo.po.SharedLink;
+import com.jobtrack.application.pojo.po.ShareLink;
 import lombok.Data;
 
 import java.time.LocalDateTime;
@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
  * 本人端分享链接视图（列表 / 详情通用字段）。
  */
 @Data
-public class SharedLinkVO {
+public class ShareLinkVO {
 
     private Long id;
     private Long applicationId;
@@ -24,8 +24,8 @@ public class SharedLinkVO {
     private Long totalDislikes;
     private LocalDateTime createdAt;
 
-    public static SharedLinkVO of(SharedLink link) {
-        SharedLinkVO vo = new SharedLinkVO();
+    public static ShareLinkVO of(ShareLink link) {
+        ShareLinkVO vo = new ShareLinkVO();
         vo.setId(link.getId());
         vo.setApplicationId(link.getApplicationId());
         vo.setShareUuid(link.getShareUuid());
