@@ -52,6 +52,10 @@ public class PendingEvent {
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String notes;
 
+    /** 关联的投递记录编号：公司搜索选中投递时写入，纯手工输入为空。 */
+    @TableField("application_id")
+    private Long applicationId;
+
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createdAt;
 

@@ -1,13 +1,13 @@
 package com.jobtrack.application.service;
 
 import com.jobtrack.application.pojo.vo.ApplicationChangeVO;
+import com.jobtrack.application.pojo.vo.ApplicationSuggestVO;
 import com.jobtrack.application.pojo.po.ApplicationRecord;
 import com.jobtrack.application.pojo.dto.ApplicationDTO;
 import com.jobtrack.application.pojo.dto.ApplicationUpdateDTO;
 import com.jobtrack.application.pojo.vo.HistoryVO;
 import com.jobtrack.application.pojo.vo.YearListVO;
 import com.jobtrack.common.api.PageResult;
-
 import java.util.List;
 
 /**
@@ -36,6 +36,36 @@ public interface ApplicationService {
     int batchCategory(List<Long> ids, String category);
 
     List<String> companySuggestions(String search);
+
+    /**
+     * 事项表单公司搜索联想：按企业名称模糊匹配当前用户的投递记录，
+     * 只返回下拉展示所需字段，按年度降序分页返回（下拉滚动到底加载下一页）。
+     */
+    PageResult<ApplicationSuggestVO> suggest(String search, int page, int pageSize);
+
+    /**
+     * 待处理事项关联投递时同步状态（新增事项场景）：仅当事项状态优先级
+     * 高于投递表（applications）当前状态时提升状态，并把变更同步到
+     * 投递记录表（application_changes）；低于或相同时不操作，防止误回退。
+     * 返回投递状态是否被实际修改。
+     */
+    boolean syncEventStatus(Long applicationId, String status);
+
+    /**
+     * 待处理事项关联投递时同步状态（修改事项场景）：事项状态优先级高于
+     * 投递当前状态时提升并记录；低于时先确认 pending_events 中该投递
+     * 只被当前这一个事项关联（否则可能有其他事项支撑更高状态，不操作，
+     * 防止误回退），确认后才把状态调整到事项对应的状态。
+     * 返回投递状态是否被实际修改。
+     */
+    boolean syncEventStatusOnUpdate(Long applicationId, String status);
+
+    /**
+     * 事项删除且不再有其他事项关联该投递时回退：删除投递记录表中该事项类型
+     * 对应的状态记录，并在当前投递状态优先级不高于该状态时，把投递状态调整为
+     * application_changes 中仍存在的上一级状态（待定 → 初筛 → 笔试 → 面试 → offer/淘汰）。
+     */
+    void detachEventStatus(Long applicationId, String status);
 
     HistoryVO history(Long id);
 

@@ -83,3 +83,36 @@
   padding-left: 16px;
   color: var(--muted);
 }
+
+// 事项表单的公司搜索联想：左侧企业名称（关键词命中高亮），右侧类型与年度。
+.application-suggest-option {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+.application-suggest-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.application-suggest-meta {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+// 搜索关键词命中高亮。
+.application-suggest-option .suggest-hit {
+  color: var(--accent);
+  font-weight: 700;
+}
+// 下拉滚动加载下一页时的占位行。
+.application-suggest-loading {
+  display: block;
+  padding: 2px 12px;
+  color: var(--muted);
+  font-size: 11px;
+  text-align: center;
+}

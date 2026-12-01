@@ -128,6 +128,8 @@ CREATE TABLE IF NOT EXISTS application_changes (
     tenant_id BIGINT NOT NULL,
     application_id BIGINT NOT NULL,
     status VARCHAR(32) NOT NULL,
+    -- 记录来源：event 由待处理事项同步写入，manual 为用户手动操作；默认 manual。
+    source VARCHAR(32) NOT NULL DEFAULT 'manual',
     changed_at TIMESTAMP NOT NULL,
     created_at TIMESTAMP,
     CONSTRAINT uk_application_change UNIQUE (tenant_id, application_id, status)

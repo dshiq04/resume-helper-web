@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import type { RouteObject } from "react-router-dom";
 import { Navigate, useParams } from "react-router-dom";
+import { Spin } from "antd";
 import { useAuth } from "../context/AuthContext";
 import { AppLayout } from "../layouts/AppLayout";
 import { AccountCancelEntryPage } from "../pages/AccountCancelEntryPage";
@@ -13,7 +14,6 @@ import { DashboardPage } from "../pages/DashboardPage";
 import { OverviewPage } from "../pages/OverviewPage";
 import { ResumesPage } from "../pages/ResumesPage";
 import { SettingsPage } from "../pages/SettingsPage";
-import { StatisticsPage } from "../pages/StatisticsPage";
 import { TrashPage } from "../pages/TrashPage";
 import { AdminOnlinePage } from "../pages/admin/AdminOnlinePage";
 import { AdminOperationsPage } from "../pages/admin/AdminOperationsPage";
@@ -29,6 +29,28 @@ import {
   hasAdminPermission,
   isAdminUser,
 } from "../utils/permissions";
+
+// 统计页依赖 echarts（体积大且非首屏），路由级动态 import 单独分包。
+const StatisticsPage = lazy(() =>
+  import("../pages/StatisticsPage").then((module) => ({
+    default: module.StatisticsPage,
+  })),
+);
+
+/** 路由懒加载期间的兜底占位。 */
+function PageSuspense({ children }: { children: ReactNode }) {
+  return (
+    <Suspense
+      fallback={
+        <div style={{ display: "grid", placeItems: "center", minHeight: "60vh" }}>
+          <Spin size="large" />
+        </div>
+      }
+    >
+      {children}
+    </Suspense>
+  );
+}
 
 /** 管理员路由守卫：按子功能权限决定是否渲染管理员页面。 */
 function AdminRoute({ children, permission }: { children: ReactNode; permission?: string }) {
@@ -83,7 +105,7 @@ export const appRoutes: RouteObject[] = [
       { path: "internship", element: <DashboardPage category="internship" /> },
       { path: "social", element: <DashboardPage category="social" /> },
       { path: "resumes", element: <ResumesPage /> },
-      { path: "statistics", element: <StatisticsPage /> },
+      { path: "statistics", element: <PageSuspense><StatisticsPage /></PageSuspense> },
       { path: "trash", element: <TrashPage /> },
       { path: "settings", element: <SettingsPage /> },
       {

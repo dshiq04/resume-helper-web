@@ -3,6 +3,8 @@ import type {
   Application,
   ApplicationInput,
   ApplicationList,
+  ApplicationSuggest,
+  ApplicationSuggestList,
   ApplicationUpdate,
   Category,
   DeleteResult,
@@ -67,6 +69,12 @@ export const applicationApi = {
     return request<{ items: string[] }>("/applications/companies", {
       params: search ? { search } : undefined,
     });
+  },
+  /** 事项表单公司搜索联想：返回匹配的投递记录（按年度降序分页）。 */
+  suggest(search?: string, page = 1, pageSize = 20) {
+    const query: Record<string, string | number> = { page, pageSize };
+    if (search) query.search = search;
+    return request<ApplicationSuggestList>("/applications/suggest", { params: query });
   },
   history(id: number) {
     return request<HistoryResponse>(`/application/${id}/history`);

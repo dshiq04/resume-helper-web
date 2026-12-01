@@ -511,16 +511,43 @@ export interface PendingEvent {
   endAt: string;
   link: string;
   notes?: string;
+  /** 携带投递编号且类型为笔试/面试时，后端已同步修改投递状态。 */
+  applicationSynced?: boolean;
+  /** 事项关联的投递记录编号，纯手工输入的事项为空。 */
+  applicationId?: number;
 }
 
 export interface PendingEventInput {
   requestId?: string;
+  /**
+   * 公司搜索选中的投递记录编号；纯手工输入时不传。
+   * 显式传 null 表示解除关联（修改时前端清空联想选中后提交）。
+   */
+  applicationId?: number | null;
   companyName: string;
   eventType: PendingEventType;
   startAt: string;
   endAt: string;
   link: string;
   notes?: string;
+}
+
+/** 事项表单公司搜索联想项（按年度降序）。 */
+export interface ApplicationSuggest {
+  id: number;
+  companyName: string;
+  category: Category;
+  year?: number;
+  status: Status;
+  link: string;
+}
+
+/** 联想分页返回，结构与 ApplicationList 一致。 */
+export interface ApplicationSuggestList {
+  items: ApplicationSuggest[];
+  total: number;
+  page: number;
+  pageSize: number;
 }
 
 export interface DashboardSummary {

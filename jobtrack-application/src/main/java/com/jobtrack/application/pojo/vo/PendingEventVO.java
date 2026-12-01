@@ -42,6 +42,12 @@ public class PendingEventVO {
 
     private String notes;
 
+    /** 携带投递记录编号且类型为笔试/面试时，后端已同步修改投递状态，前端据此提示。 */
+    private Boolean applicationSynced;
+
+    /** 事项关联的投递记录编号（新增/修改时携带时写入 pending_events.application_id）。 */
+    private Long applicationId;
+
     public static PendingEventVO of(PendingEvent event, LocalDateTime now) {
         PendingEventVO vo = new PendingEventVO();
         vo.setId(event.getId());
@@ -52,6 +58,7 @@ public class PendingEventVO {
         vo.setEndAt(event.getEndAt() == null ? null : event.getEndAt().toString());
         vo.setLink(event.getLink());
         vo.setNotes(event.getNotes());
+        vo.setApplicationId(event.getApplicationId());
         return vo;
     }
 

@@ -72,6 +72,9 @@ public class SchemaUpgrade implements ApplicationRunner {
             agreementColumns.put("signed_ip", "VARCHAR(64)");
             agreementColumns.forEach((column, type) ->
                     ensureColumn(connection, "user_agreement", column, type));
+            // 待处理事项关联的投递记录编号：公司搜索选中投递时写入。
+            ensureColumn(connection, "pending_events", "application_id",
+                    mysql ? "BIGINT UNSIGNED NULL" : "BIGINT NULL");
         } catch (Exception exception) {
             log.warn("结构升级检查失败: {}", exception.getMessage());
         }

@@ -112,6 +112,8 @@ CREATE TABLE IF NOT EXISTS application_changes (
     tenant_id BIGINT UNSIGNED NOT NULL,
     application_id BIGINT UNSIGNED NOT NULL,
     status VARCHAR(32) NOT NULL,
+    -- 记录来源：event 由待处理事项同步写入，manual 为用户手动操作；默认 manual。
+    source VARCHAR(32) NOT NULL DEFAULT 'manual',
     changed_at DATETIME NOT NULL,
     created_at DATETIME NULL,
     PRIMARY KEY (id),
@@ -132,12 +134,15 @@ CREATE TABLE IF NOT EXISTS pending_events (
     end_at DATETIME NOT NULL,
     link VARCHAR(2048) NOT NULL,
     notes VARCHAR(2000) NULL,
+    -- 关联的投递记录编号：公司搜索选中投递时写入，纯手工输入为空。
+    application_id BIGINT UNSIGNED NULL,
     created_at DATETIME NULL,
     updated_at DATETIME NULL,
     PRIMARY KEY (id),
     UNIQUE KEY uk_pending_events_request (request_id),
     KEY idx_pending_events_tenant_start (tenant_id, start_at),
-    KEY idx_pending_events_tenant_type (tenant_id, event_type)
+    KEY idx_pending_events_tenant_type (tenant_id, event_type),
+    KEY idx_pending_events_application (application_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS deleted_applications (

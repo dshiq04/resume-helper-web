@@ -28,6 +28,12 @@ public class ApplicationChange {
 
     private String status;
 
+    /**
+     * 记录来源：event 表示由待处理事项同步写入（事项删除时可随之清理），
+     * manual 表示用户手动操作产生（补全时间线等，永不自动删除）。
+     */
+    private String source;
+
     private LocalDateTime changedAt;
 
     @TableField(fill = FieldFill.INSERT)

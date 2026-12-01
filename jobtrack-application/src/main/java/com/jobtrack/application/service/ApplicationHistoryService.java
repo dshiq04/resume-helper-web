@@ -13,10 +13,22 @@ import java.util.Map;
  */
 public interface ApplicationHistoryService {
 
+    /** 记录一条状态变更，来源为用户手动操作（manual）。 */
     void recordStatusChange(Long applicationId, String status, LocalDateTime changedAt);
+
+    /**
+     * 记录一条状态变更并标记来源：
+     * event 表示由待处理事项同步写入（事项删除时可随之清理），
+     * manual 表示用户手动操作产生（永不自动删除）。
+     */
+    void recordStatusChange(Long applicationId, String status, LocalDateTime changedAt, String source);
 
     void updateStatusChange(Long applicationId, String previousStatus, String status,
                             LocalDateTime changedAt);
+
+    /** 同 {@link #updateStatusChange}，但允许为新建的状态记录指定来源。 */
+    void updateStatusChange(Long applicationId, String previousStatus, String status,
+                            LocalDateTime changedAt, String source);
 
     List<ApplicationChange> loadChanges(Long applicationId);
 

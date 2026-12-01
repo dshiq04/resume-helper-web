@@ -3,6 +3,7 @@ package com.jobtrack.application.pojo.dto;
 import com.jobtrack.common.constant.DomainConstants;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
@@ -16,6 +17,10 @@ public class PendingEventDTO {
     @NotBlank(message = "缺少唯一请求标识")
     @Size(max = 64, message = "请求标识过长")
     private String requestId;
+
+    /** 公司搜索选中的投递记录编号；纯手工输入时不传，后端不做状态同步。 */
+    @Positive(message = "投递记录编号不正确")
+    private Long applicationId;
 
     @NotBlank(message = "请输入公司名称")
     @Size(max = 255, message = "公司名称不能超过 255 个字符")

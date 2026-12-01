@@ -1,6 +1,8 @@
 import axios, { type AxiosRequestConfig } from "axios";
 
 const TOKEN_KEY = "jobtrack.token";
+// 与 i18n.tsx 的 LANG_KEY 一致：语言选择持久化在 localStorage。
+const LANG_KEY = "jobtrack.lang";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/+$/, "");
 
@@ -14,6 +16,11 @@ http.interceptors.request.use((config) => {
   const token = localStorage.getItem(TOKEN_KEY);
   if (token) {
     config.headers.set("Authorization", `Bearer ${token}`);
+  }
+  // 把当前界面语言传给后端：后端按它翻译错误提示（Accept-Language）。
+  const lang = localStorage.getItem(LANG_KEY);
+  if (lang) {
+    config.headers.set("Accept-Language", lang);
   }
   return config;
 });

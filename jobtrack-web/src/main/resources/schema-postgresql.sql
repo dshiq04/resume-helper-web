@@ -106,6 +106,8 @@ CREATE TABLE IF NOT EXISTS application_changes (
     tenant_id BIGINT NOT NULL,
     application_id BIGINT NOT NULL,
     status VARCHAR(32) NOT NULL,
+    -- 记录来源：event 由待处理事项同步写入，manual 为用户手动操作；默认 manual。
+    source VARCHAR(32) NOT NULL DEFAULT 'manual',
     changed_at TIMESTAMP NOT NULL,
     created_at TIMESTAMP,
     CONSTRAINT uk_application_change UNIQUE (tenant_id, application_id, status)
@@ -125,12 +127,15 @@ CREATE TABLE IF NOT EXISTS pending_events (
     end_at TIMESTAMP NOT NULL,
     link VARCHAR(2048) NOT NULL,
     notes VARCHAR(2000),
+    -- 关联的投递记录编号：公司搜索选中投递时写入，纯手工输入为空。
+    application_id BIGINT,
     created_at TIMESTAMP,
     updated_at TIMESTAMP,
     CONSTRAINT uk_pending_events_request UNIQUE (request_id)
 );
 CREATE INDEX IF NOT EXISTS idx_pending_events_tenant_start ON pending_events (tenant_id, start_at);
 CREATE INDEX IF NOT EXISTS idx_pending_events_tenant_type ON pending_events (tenant_id, event_type);
+CREATE INDEX IF NOT EXISTS idx_pending_events_application ON pending_events (application_id);
 
 CREATE TABLE IF NOT EXISTS deleted_applications (
     id BIGSERIAL PRIMARY KEY,

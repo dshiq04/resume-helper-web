@@ -10,6 +10,12 @@ spring:
   jackson:
     default-property-inclusion: non_null
     time-zone: Asia/Shanghai
+  messages:
+    # 报错文案多语言包：i18n/messages_*.properties，语言标识按前端
+    # Accept-Language 请求头拼接；未命中翻译时回退异常携带的中文原文。
+    basename: i18n/messages
+    encoding: UTF-8
+    fallback-to-system-locale: false
   sql:
     init:
       # 建表脚本均为 CREATE TABLE IF NOT EXISTS，可重复执行。

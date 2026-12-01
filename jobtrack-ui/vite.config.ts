@@ -39,6 +39,29 @@ export default defineConfig(({ mode }) => {
       outDir: "dist",
       emptyOutDir: true,
       chunkSizeWarningLimit: 2000,
+      rollupOptions: {
+        output: {
+          // 大依赖手动分包：echarts（统计页，配合路由懒加载）与 antd/react 框架库
+          // 各自成 chunk，主包只保留业务代码；其余依赖交给默认拆包，
+          // 懒加载的简历预览大依赖（anyview/pdfjs/shiki/xlsx）仍按需异步加载。
+          manualChunks(id) {
+            if (!id.includes("node_modules")) {
+              return undefined;
+            }
+            if (id.includes("echarts") || id.includes("zrender")) {
+              return "echarts";
+            }
+            if (id.includes("antd") || id.includes("@ant-design")
+              || id.includes("rc-") || id.includes("@rc-component")) {
+              return "antd";
+            }
+            if (id.includes("react") || id.includes("scheduler") || id.includes("dayjs")) {
+              return "react-vendor";
+            }
+            return undefined;
+          },
+        },
+      },
     },
   };
 });

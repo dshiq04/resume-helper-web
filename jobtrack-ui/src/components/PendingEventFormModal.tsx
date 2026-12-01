@@ -15,6 +15,10 @@ import { useI18n } from "../i18n";
 import { errorMessage } from "../utils/errors";
 import { notifyDataChanged } from "../utils/format";
 import { uuidv4 } from "../utils/uuid";
+import {
+  ApplicationSuggestAutoComplete,
+  type SelectedApplication,
+} from "./ApplicationSuggestAutoComplete";
 
 interface Props {
   open: boolean;
@@ -51,6 +55,8 @@ export function PendingEventFormModal({
   const { message } = AntdApp.useApp();
   const [form] = Form.useForm<FormValues>();
   const [saving, setSaving] = useState(false);
+  // 公司搜索选中的投递记录：提交时携带编号，纯手工输入时为 null。
+  const [linkedApplication, setLinkedApplication] = useState<SelectedApplication | null>(null);
   // 新增窗口每次打开都生成新的 UUID，关闭作废（置回 null）。
   const [requestId, setRequestId] = useState<string | null>(null);
   const requestIdRef = useRef<string | null>(null);
@@ -58,6 +64,7 @@ export function PendingEventFormModal({
 
   useEffect(() => {
     if (!open) return;
+    setLinkedApplication(null);
     if (editing) {
       form.setFieldsValue({
         companyName: editing.companyName,
@@ -66,6 +73,14 @@ export function PendingEventFormModal({
         link: editing.link,
         notes: editing.notes,
       });
+      // 编辑已关联投递的事项：恢复关联，保存时继续携带编号。
+      if (editing.applicationId) {
+        setLinkedApplication({
+          id: editing.applicationId,
+          companyName: editing.companyName,
+          link: editing.link,
+        });
+      }
     } else {
       form.resetFields();
       form.setFieldsValue({
@@ -79,8 +94,20 @@ export function PendingEventFormModal({
   const close = () => {
     // 关闭添加窗口：UUID 自动作废，避免遗留半提交状态。
     setRequestId(null);
+    setLinkedApplication(null);
     form.resetFields();
     onClose();
+  };
+
+  /** 选中联想项：记录编号随表单提交；链接为空时用该投递的链接预填。 */
+  const handleApplicationSelect = (selected: SelectedApplication | null) => {
+    setLinkedApplication(selected);
+    if (selected) {
+      const current = form.getFieldValue("link");
+      if (!current || !String(current).trim()) {
+        form.setFieldsValue({ link: selected.link });
+      }
+    }
   };
 
   const submit = async (values: FormValues) => {
@@ -88,6 +115,9 @@ export function PendingEventFormModal({
     try {
       const [start, end] = values.range;
       const payload = {
+        // 显式提交编号或 null：null 表示解除关联（例如手工修改了公司名），
+        // 后端据此清空关联，避免名称与关联投递不一致。
+        applicationId: linkedApplication?.id ?? null,
         companyName: values.companyName.trim(),
         eventType: values.eventType,
         startAt: start.format("YYYY-MM-DDTHH:mm:ss"),
@@ -95,20 +125,26 @@ export function PendingEventFormModal({
         link: values.link.trim(),
         notes: values.notes?.trim() || undefined,
       };
+      let saved: PendingEvent | null = null;
       if (editing) {
         // 修改不使用 requestId。
-        await pendingEventApi.update(editing.id, payload);
+        saved = await pendingEventApi.update(editing.id, payload);
       } else {
         const current = requestIdRef.current;
         if (!current) {
           message.error(t("board.requestIdMissing"));
           return;
         }
-        await pendingEventApi.create({ ...payload, requestId: current });
+        saved = await pendingEventApi.create({ ...payload, requestId: current });
         // 提交成功后 UUID 已消费，作废防止误用。
         setRequestId(null);
       }
-      message.success(t("board.saved"));
+      // 搜索选中的投递且类型为笔试/面试时，后端已同步修改投递状态，额外提示。
+      if (saved?.applicationSynced) {
+        message.success(t("board.savedAndSynced"));
+      } else {
+        message.success(t("board.saved"));
+      }
       notifyDataChanged();
       onSaved();
       close();
@@ -134,15 +170,16 @@ export function PendingEventFormModal({
       destroyOnHidden
     >
       <Form form={form} layout="vertical" onFinish={submit}>
-        <Form.Item name="requestId" hidden>
-          <Input />
-        </Form.Item>
         <Form.Item
           name="companyName"
           label={t("field.company")}
           rules={[{ required: true, whitespace: true, message: t("form.companyRequired") }]}
         >
-          <Input placeholder={t("form.companyPlaceholder")} />
+          <ApplicationSuggestAutoComplete
+            placeholder={t("form.companyPlaceholder")}
+            onApplicationSelect={handleApplicationSelect}
+            selectedCompanyName={linkedApplication?.companyName ?? null}
+          />
         </Form.Item>
         <div className="form-grid two">
           <Form.Item

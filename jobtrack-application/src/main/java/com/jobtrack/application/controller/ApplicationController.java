@@ -3,6 +3,7 @@ package com.jobtrack.application.controller;
 import com.jobtrack.common.api.Result;
 
 import com.jobtrack.application.pojo.vo.ApplicationChangeVO;
+import com.jobtrack.application.pojo.vo.ApplicationSuggestVO;
 import com.jobtrack.application.pojo.dto.ApplicationDTO;
 import com.jobtrack.application.pojo.dto.ApplicationUpdateDTO;
 import com.jobtrack.application.pojo.dto.BatchCategoryDTO;
@@ -142,6 +143,15 @@ public class ApplicationController {
     @GetMapping("/applications/companies")
     public Result<Map<String, Object>> companies(@RequestParam(required = false) String search) {
         return Result.success(Map.of("items", applicationService.companySuggestions(search)));
+    }
+
+    /** 事项表单公司搜索联想：返回匹配的投递记录（含编号、类型、年度），按年度降序分页。 */
+    @GetMapping("/applications/suggest")
+    public Result<PageResult<ApplicationSuggestVO>> suggest(
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int pageSize) {
+        return Result.success(applicationService.suggest(search, page, pageSize));
     }
 
     @GetMapping("/application/{id}/history")
