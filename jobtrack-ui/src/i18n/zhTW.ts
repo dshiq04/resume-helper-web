@@ -24,6 +24,7 @@ export const zhTW: Record<string, string> = {
   "common.actions": "操作",
   "common.none": "無",
   "common.retry": "重試",
+  "common.refresh": "重新整理",
   "common.yes": "是",
   "common.no": "否",
   "common.copy": "複製",

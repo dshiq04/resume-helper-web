@@ -6,7 +6,7 @@ import {
   LikeFilled,
   LikeOutlined,
 } from "@ant-design/icons";
-import { sharePublicApi } from "../api/share";
+import { sharePublicApi, visitorId } from "../api/share";
 import type { SharedApplicationView, SharedComment } from "../api/types";
 import { ShareCommentSection } from "../components/ShareCommentSection";
 import { PriorityChip, StatusChip } from "../components/StatusChip";
@@ -33,8 +33,8 @@ export function SharedApplicationPage() {
   const load = useCallback(async () => {
     try {
       const [data, commentList] = await Promise.all([
-        sharePublicApi.view(uuid),
-        sharePublicApi.comments(uuid),
+        sharePublicApi.view(uuid, visitorId()),
+        sharePublicApi.comments(uuid, visitorId()),
       ]);
       setView(data);
       setComments(commentList);
@@ -53,7 +53,9 @@ export function SharedApplicationPage() {
     if (!view || reacting) return;
     setReacting(true);
     try {
-      await sharePublicApi.react(uuid, "link", view.application.id, reaction);
+      // 增加/减少模式：已赞/踩时再次点击为取消；反应目标为链接序号 linkId。
+      const active = reaction === "like" ? view.liked : view.disliked;
+      await sharePublicApi.react(uuid, "link", view.linkId, reaction, active ? "remove" : "add");
       await load();
     } catch (error) {
       message.error(errorMessage(error));
@@ -109,19 +111,21 @@ export function SharedApplicationPage() {
         <div className="share-reaction">
           <button
             type="button"
-            className="share-react-btn"
+            className={`share-react-btn${view.liked ? " active" : ""}`}
             onClick={() => void reactLink("like")}
             disabled={reacting}
           >
-            <LikeFilled /> <span>{view.totalLikes}</span> {t("share.like")}
+            {view.liked ? <LikeFilled /> : <LikeOutlined />}
+            <span>{view.totalLikes}</span> {t("share.like")}
           </button>
           <button
             type="button"
-            className="share-react-btn"
+            className={`share-react-btn${view.disliked ? " active" : ""}`}
             onClick={() => void reactLink("dislike")}
             disabled={reacting}
           >
-            <DislikeFilled /> <span>{view.totalDislikes}</span> {t("share.dislike")}
+            {view.disliked ? <DislikeFilled /> : <DislikeOutlined />}
+            <span>{view.totalDislikes}</span> {t("share.dislike")}
           </button>
           <StatusChip status={record.status} />
         </div>
@@ -157,13 +161,15 @@ export function SharedApplicationPage() {
         <StatusTimeline items={view.history?.items ?? []} current={record.status} />
       </div>
 
-      <ShareCommentSection
-        shareUuid={uuid}
-        allowComment={Boolean(view.allowComment)}
-        allowAnonymous={Boolean(view.allowAnonymousComment)}
-        comments={comments}
-        onChanged={() => void load()}
-      />
+      {/* 未开放评论时整块评论区不渲染（标题、列表、编辑框全部不出现）。 */}
+      {view.allowComment && (
+        <ShareCommentSection
+          shareUuid={uuid}
+          allowAnonymous={Boolean(view.allowAnonymousComment)}
+          comments={comments}
+          onChanged={() => void load()}
+        />
+      )}
     </div>
   );
 }

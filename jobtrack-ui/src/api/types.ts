@@ -520,8 +520,14 @@ export interface SharedComment {
   likes: number;
   dislikes: number;
   anonymous: boolean;
+  /** 登录评论者的头像地址；匿名评论或未设置头像时为空。 */
+  avatarUrl?: string | null;
   likedUserIds?: number[];
   dislikedUserIds?: number[];
+  /** 当前访客已点赞（true 时按钮高亮，再次点击为取消）。 */
+  liked?: boolean;
+  /** 当前访客已点踩。 */
+  disliked?: boolean;
   contact?: string;
   children: SharedComment[];
 }
@@ -537,6 +543,8 @@ export interface SharedCommentInput {
 /** 分享页投递视图（对应后端 SharedApplicationViewVO）。 */
 export interface SharedApplicationView {
   shareUuid: string;
+  /** 分享链接序号（share_link.id），点赞/踩时作为反应目标序号。 */
+  linkId: number;
   allowComment: boolean;
   allowAnonymousComment: boolean;
   allowReaction: boolean;
@@ -544,6 +552,10 @@ export interface SharedApplicationView {
   endAt: string | null;
   totalLikes: number;
   totalDislikes: number;
+  /** 当前访问者已点赞（true 时按钮高亮，再次点击为取消）。 */
+  liked: boolean;
+  /** 当前访问者已点踩。 */
+  disliked: boolean;
   application: Application;
   history: HistoryResponse;
 }
@@ -565,6 +577,8 @@ export interface ShareLinkManage extends ShareLink {
 export interface ShareReactionResult {
   likes: number;
   dislikes: number;
+  /** 当前操作者操作后的反应方向：like / dislike / null（已取消）。 */
+  mine: "like" | "dislike" | null;
 }
 
 export interface Preferences {

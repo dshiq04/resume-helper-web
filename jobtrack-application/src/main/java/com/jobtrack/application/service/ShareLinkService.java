@@ -28,6 +28,16 @@ public interface ShareLinkService {
     /** 停用分享链接（软删除，历史链接地址立即失效）。 */
     void revoke(String shareUuid);
 
+    /**
+     * 删除分享链接（硬删除）：连带删除评论与赞踩明细，并清理 Redis 中的
+     * 门禁状态缓存与赞踩集合。
+     *
+     * <p>检查流程：① 链接存在（含归属校验）→ ② 关联投递存在 →
+     * ③ 链接状态为已关闭；任一不通过直接抛异常终止。
+     * 删除步骤受影响条数与预期不符时抛异常，由事务统一回滚。</p>
+     */
+    void delete(String shareUuid);
+
     /** 链接详情：评论树（含赞/踩人数与登录用户 ID 名单）。 */
     ShareLinkDetailVO detail(String shareUuid);
 }

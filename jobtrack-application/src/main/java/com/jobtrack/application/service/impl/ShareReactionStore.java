@@ -66,20 +66,21 @@ public class ShareReactionStore {
     }
 
     /**
-     * 切换赞/踩：重复点击为取消，切换类型时自动撤回另一方向。
-     * Redis 可用时记录进集合，月度任务统一合并；不可用时直接落库。
+     * 增加赞/踩：按目标序号 + 操作者唯一键写入（同一操作者同一目标
+     * 只保留一个方向，新增时自动撤回另一方向的记录）。
+     *
+     * <p>总数是「MySQL 明细行 + Redis 尚未合并成员」的合并视图，因此
+     * 新增前必须清掉数据库中可能残留的旧明细（来自历史月度合并），
+     * 否则旧方向会在总数里重复计算。Redis 可用时记录进集合，月度任务
+     * 统一合并；不可用时直接落库。</p>
      */
-    public void toggle(String targetType, Long targetId, String reaction,
-                       String actorKey, Long actorUserId) {
+    public void add(String targetType, Long targetId, String reaction,
+                    String actorKey, Long actorUserId) {
         RSet<String> target = set(targetType, targetId, reaction);
-        RSet<String> opposite = set(targetType, targetId,
-                REACTION_LIKE.equals(reaction) ? REACTION_DISLIKE : REACTION_LIKE);
+        RSet<String> opposite = set(targetType, targetId, other(reaction));
         if (target != null) {
             try {
-                if (target.contains(actorKey)) {
-                    target.remove(actorKey);
-                    return;
-                }
+                clearDatabaseRow(targetType, targetId, actorKey);
                 target.add(actorKey);
                 if (opposite != null) {
                     opposite.remove(actorKey);
@@ -89,34 +90,106 @@ public class ShareReactionStore {
                 log.warn("Redis 赞踩写入失败，回退数据库: {}", exception.getMessage());
             }
         }
-        toggleInDatabase(targetType, targetId, reaction, actorKey, actorUserId);
+        addInDatabase(targetType, targetId, reaction, actorKey, actorUserId);
     }
 
-    private void toggleInDatabase(String targetType, Long targetId, String reaction,
-                                  String actorKey, Long actorUserId) {
-        ShareReaction existing = reactionMapper.selectOne(Wrappers.<ShareReaction>lambdaQuery()
+    /**
+     * 减少赞/踩（取消）：同时清理 Redis 集合成员与已落库明细；
+     * 明细方向与本次不一致时不处理（例如明细是赞、本次取消踩）。
+     */
+    public void remove(String targetType, Long targetId, String reaction, String actorKey) {
+        RSet<String> target = set(targetType, targetId, reaction);
+        if (target != null) {
+            try {
+                target.remove(actorKey);
+            } catch (RuntimeException exception) {
+                log.warn("Redis 赞踩清理失败: {}", exception.getMessage());
+            }
+        }
+        removeInDatabase(targetType, targetId, reaction, actorKey);
+    }
+
+    /** 操作者对目标当前的反应方向：like / dislike / null（未反应）。 */
+    public String reactionOf(String targetType, Long targetId, String actorKey) {
+        RSet<String> likeSet = set(targetType, targetId, REACTION_LIKE);
+        if (likeSet != null) {
+            try {
+                if (likeSet.contains(actorKey)) {
+                    return REACTION_LIKE;
+                }
+                RSet<String> dislikeSet = set(targetType, targetId, REACTION_DISLIKE);
+                if (dislikeSet != null && dislikeSet.contains(actorKey)) {
+                    return REACTION_DISLIKE;
+                }
+            } catch (RuntimeException ignored) {
+                // Redis 不可用时回退数据库明细。
+            }
+        }
+        ShareReaction row = selectRow(targetType, targetId, actorKey);
+        return row == null ? null : row.getReaction();
+    }
+
+    /** 清空目标（链接或评论）在 Redis 中的赞踩集合，删除分享链接时调用。 */
+    public void purge(String targetType, Long targetId) {
+        for (String reaction : List.of(REACTION_LIKE, REACTION_DISLIKE)) {
+            RSet<String> members = set(targetType, targetId, reaction);
+            if (members != null) {
+                try {
+                    members.delete();
+                } catch (RuntimeException exception) {
+                    log.warn("Redis 赞踩集合清理失败: {} {}", members.getName(), exception.getMessage());
+                }
+            }
+        }
+    }
+
+    private static String other(String reaction) {
+        return REACTION_LIKE.equals(reaction) ? REACTION_DISLIKE : REACTION_LIKE;
+    }
+
+    private ShareReaction selectRow(String targetType, Long targetId, String actorKey) {
+        return reactionMapper.selectOne(Wrappers.<ShareReaction>lambdaQuery()
                 .eq(ShareReaction::getTargetType, targetType)
                 .eq(ShareReaction::getTargetId, targetId)
                 .eq(ShareReaction::getActorKey, actorKey));
-        if (existing == null) {
-            ShareReaction row = new ShareReaction();
-            row.setTargetType(targetType);
-            row.setTargetId(targetId);
-            row.setActorKey(actorKey);
-            row.setActorUserId(actorUserId);
-            row.setReaction(reaction);
-            row.setMonth(LocalDate.now().format(MONTH_FORMAT));
-            row.setCreatedAt(LocalDateTime.now());
-            row.setTenantId(TenantContext.get());
-            reactionMapper.insert(row);
-            return;
+    }
+
+    /** 删除该操作者在该目标上的全部落库明细（不分方向）。 */
+    private void clearDatabaseRow(String targetType, Long targetId, String actorKey) {
+        ShareReaction existing = selectRow(targetType, targetId, actorKey);
+        if (existing != null) {
+            reactionMapper.deleteById(existing.getId());
         }
-        if (reaction.equals(existing.getReaction())) {
-            reactionMapper.deleteById(existing.getId()); // 再次点击 = 取消。
-        } else {
+    }
+
+    private void addInDatabase(String targetType, Long targetId, String reaction,
+                               String actorKey, Long actorUserId) {
+        ShareReaction existing = selectRow(targetType, targetId, actorKey);
+        if (existing != null) {
+            if (reaction.equals(existing.getReaction())) {
+                return; // 已存在同方向明细，幂等处理。
+            }
             existing.setReaction(reaction);
             existing.setMonth(LocalDate.now().format(MONTH_FORMAT));
             reactionMapper.updateById(existing);
+            return;
+        }
+        ShareReaction row = new ShareReaction();
+        row.setTargetType(targetType);
+        row.setTargetId(targetId);
+        row.setActorKey(actorKey);
+        row.setActorUserId(actorUserId);
+        row.setReaction(reaction);
+        row.setMonth(LocalDate.now().format(MONTH_FORMAT));
+        row.setCreatedAt(LocalDateTime.now());
+        row.setTenantId(TenantContext.get());
+        reactionMapper.insert(row);
+    }
+
+    private void removeInDatabase(String targetType, Long targetId, String reaction, String actorKey) {
+        ShareReaction existing = selectRow(targetType, targetId, actorKey);
+        if (existing != null && reaction.equals(existing.getReaction())) {
+            reactionMapper.deleteById(existing.getId());
         }
     }
 

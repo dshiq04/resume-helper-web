@@ -21,8 +21,11 @@ import com.jobtrack.application.pojo.po.PendingEvent;
 import com.jobtrack.application.mapper.ApplicationChangeMapper;
 import com.jobtrack.application.mapper.ApplicationRecordMapper;
 import com.jobtrack.application.mapper.PendingEventMapper;
+import com.jobtrack.application.mapper.ShareLinkMapper;
+import com.jobtrack.application.pojo.po.ShareLink;
 import com.jobtrack.common.api.PageResult;
 import com.jobtrack.common.constant.DomainConstants;
+import com.jobtrack.common.context.TenantContext;
 import com.jobtrack.common.exception.BusinessException;
 import com.jobtrack.common.util.FlexibleTimes;
 import lombok.RequiredArgsConstructor;
@@ -51,6 +54,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     private final ApplicationRecordMapper applicationMapper;
     private final ApplicationChangeMapper changeMapper;
     private final PendingEventMapper pendingEventMapper;
+    private final ShareLinkMapper shareLinkMapper;
     private final ApplicationHistoryService historyService;
     private final TrashService trashService;
     private final CacheManager cacheManager;
@@ -327,6 +331,8 @@ public class ApplicationServiceImpl implements ApplicationService {
         if (record == null) {
             throw BusinessException.notFound("not_found", "投递记录不存在");
         }
+        // 删除条件：没有与该投递序号关联的待处理事项、分享链接方可删除。
+        requireNoReferences(List.of(record.getId()));
         trashService.moveToTrash(record);
         evictListCache();
     }
@@ -347,11 +353,35 @@ public class ApplicationServiceImpl implements ApplicationService {
         List<ApplicationRecord> records = applicationMapper.selectByIds(unique);
         int deleted = 0;
         for (ApplicationRecord record : records) {
+            // 删除条件：没有与该投递序号关联的待处理事项、分享链接方可删除。
+            requireNoReferences(List.of(record.getId()));
             trashService.moveToTrash(record);
             deleted++;
         }
         evictListCache();
         return deleted;
+    }
+
+    /**
+     * 删除前置条件：与投递序号关联的待处理事项、分享链接必须先清理，
+     * 否则删除后它们会指向不存在的投递记录。
+     *
+     * <p>share_link 不参与租户拦截器，这里显式按 tenant_id 过滤。</p>
+     */
+    private void requireNoReferences(List<Long> ids) {
+        Long pendingCount = pendingEventMapper.selectCount(Wrappers.<PendingEvent>lambdaQuery()
+                .in(PendingEvent::getApplicationId, ids));
+        if (pendingCount != null && pendingCount > 0) {
+            throw BusinessException.badRequest("application_has_pending_events",
+                    "存在与该投递关联的待处理事项，请先处理后再删除");
+        }
+        Long linkCount = shareLinkMapper.selectCount(Wrappers.<ShareLink>lambdaQuery()
+                .in(ShareLink::getApplicationId, ids)
+                .eq(ShareLink::getTenantId, TenantContext.require()));
+        if (linkCount != null && linkCount > 0) {
+            throw BusinessException.badRequest("application_has_share_links",
+                    "存在与该投递关联的分享链接，请先删除分享链接后再删除");
+        }
     }
 
     @Transactional

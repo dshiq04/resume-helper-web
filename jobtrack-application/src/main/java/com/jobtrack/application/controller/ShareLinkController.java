@@ -56,10 +56,23 @@ public class ShareLinkController {
     }
 
     /** 关闭链接（软删除，历史地址立即失效；可用 update 的 enabled 重新开启）。 */
-    @DeleteMapping("/share-links/{uuid}")
+    @PutMapping("/share-links/{uuid}/close")
     public Result<Map<String, Object>> revoke(@PathVariable String uuid) {
         shareLinkService.revoke(uuid);
         return Result.success(Map.of("revoked", 1));
+    }
+
+    /**
+     * 删除链接（硬删除，连带评论与赞踩记录，并清理 Redis 中的
+     * 门禁状态缓存与赞踩集合）。
+     *
+     * <p>检查流程：链接存在 → 投递存在 → 状态为已关闭，任一不通过抛异常；
+     * 删除条数与预期不符抛异常，事务回滚。</p>
+     */
+    @DeleteMapping("/share-links/{uuid}")
+    public Result<Map<String, Object>> delete(@PathVariable String uuid) {
+        shareLinkService.delete(uuid);
+        return Result.success(Map.of("deleted", 1));
     }
 
     /** 链接详情：评论树 + 点赞/踩人数与登录用户 ID 名单。 */

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   App as AntdApp,
+  Avatar,
   Button,
   Checkbox,
   DatePicker,
@@ -17,10 +18,13 @@ import type { ColumnsType } from "antd/es/table";
 import {
   CheckCircleOutlined,
   CopyOutlined,
+  DeleteOutlined,
   EditOutlined,
   EyeOutlined,
   MessageOutlined,
+  ReloadOutlined,
   StopOutlined,
+  UserOutlined,
 } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
 import { shareApi } from "../api/share";
@@ -79,6 +83,32 @@ export function ShareManagePage() {
     } catch (error) {
       message.error(errorMessage(error));
     }
+  };
+
+  const remove = async (link: ShareLinkManage) => {
+    try {
+      await shareApi.remove(link.shareUuid);
+      message.success(t("share.manage.deleted"));
+      await load();
+    } catch (error) {
+      message.error(errorMessage(error));
+    }
+  };
+
+  /**
+   * 删除确认弹窗：点击「删除」后由后端依次校验链接存在 → 投递存在 →
+   * 链接已关闭，全部通过才真删除（连带评论与赞踩记录，并清理 Redis）；
+   * 点击「取消」不做任何操作。
+   */
+  const confirmDelete = (link: ShareLinkManage) => {
+    Modal.confirm({
+      title: t("share.manage.deleteTitle"),
+      content: t("share.manage.deleteConfirm"),
+      okText: t("common.delete"),
+      okButtonProps: { danger: true },
+      cancelText: t("common.cancel"),
+      onOk: () => remove(link),
+    });
   };
 
   const copyLink = (link: ShareLinkManage) => {
@@ -187,14 +217,26 @@ export function ShareManagePage() {
               </Button>
             </Popconfirm>
           ) : (
-            <Button
-              size="small"
-              type="text"
-              icon={<CheckCircleOutlined />}
-              onClick={() => void toggleEnabled(link, true)}
-            >
-              {t("share.manage.reopen")}
-            </Button>
+            <>
+              <Button
+                size="small"
+                type="text"
+                icon={<CheckCircleOutlined />}
+                onClick={() => void toggleEnabled(link, true)}
+              >
+                {t("share.manage.reopen")}
+              </Button>
+              {/* 仅已关闭的链接可删除；删除前弹确认，取消则不做任何操作。 */}
+              <Button
+                size="small"
+                type="text"
+                danger
+                icon={<DeleteOutlined />}
+                onClick={() => confirmDelete(link)}
+              >
+                {t("common.delete")}
+              </Button>
+            </>
           )}
         </Space>
       ),
@@ -208,8 +250,8 @@ export function ShareManagePage() {
         title={t("share.manage.title")}
         subtitle={t("share.manage.subtitle")}
         actions={
-          <Button icon={<CopyOutlined />} onClick={() => void load()}>
-            {t("common.retry")}
+          <Button icon={<ReloadOutlined />} onClick={() => void load()}>
+            {t("common.refresh")}
           </Button>
         }
       />
@@ -344,18 +386,50 @@ function ShareEditModal({
   );
 }
 
-/** 评论查看面板：回复树 + 赞/踩人数与登录用户 ID、匿名联系方式。 */
+/** 评论查看面板：回复拍平同级展示（注明谁回复谁），二级默认收起。 */
 function ShareCommentsPanel({ detail }: { detail: ShareLinkDetail }) {
   const { t } = useI18n();
+  const [expanded, setExpanded] = useState<Set<number>>(new Set());
 
   if (detail.comments.length === 0) {
     return <Empty description={t("share.noComments")} />;
   }
 
-  const render = (comment: SharedCommentNode, depth = 0): ReactNode => (
-    <div key={comment.id} className="share-manage-comment" style={{ marginLeft: depth * 20 }}>
+  const toggle = (rootId: number) => {
+    setExpanded((previous) => {
+      const next = new Set(previous);
+      if (next.has(rootId)) {
+        next.delete(rootId);
+      } else {
+        next.add(rootId);
+      }
+      return next;
+    });
+  };
+
+  /** 拍平某条顶级评论下的全部回复：二级及更深同级展示，并记录上级昵称。 */
+  const flattenReplies = (root: SharedCommentNode) => {
+    const items: { comment: SharedCommentNode; replyToName: string }[] = [];
+    const walk = (node: SharedCommentNode) => {
+      for (const child of node.children ?? []) {
+        items.push({ comment: child, replyToName: node.nickname });
+        walk(child);
+      }
+    };
+    walk(root);
+    return items;
+  };
+
+  const renderComment = (comment: SharedCommentNode, replyToName?: string) => (
+    <div key={comment.id} className="share-manage-comment">
       <div className="share-manage-comment-head">
+        <Avatar size={24} src={comment.avatarUrl || undefined} icon={<UserOutlined />} />
         <strong>{comment.nickname}</strong>
+        {replyToName && (
+          <span className="share-comment-reply-to">
+            {t("share.replyingTo", { name: replyToName })}
+          </span>
+        )}
         {comment.anonymous && <Tag>{t("share.anonymousTag")}</Tag>}
         {comment.anonymous && comment.contact && (
           <span className="muted"> · {comment.contact}</span>
@@ -385,11 +459,37 @@ function ShareCommentsPanel({ detail }: { detail: ShareLinkDetail }) {
           )}
         </span>
       </div>
-      {comment.children.map((child) => render(child, depth + 1))}
     </div>
   );
 
-  return <div className="share-manage-comments">{detail.comments.map((item) => render(item))}</div>;
+  const renderThread = (root: SharedCommentNode) => {
+    const replies = flattenReplies(root);
+    const open = expanded.has(root.id);
+    return (
+      <div key={root.id} className="share-manage-thread">
+        {renderComment(root)}
+        {replies.length > 0 && (
+          <div className="share-manage-replies">
+            {open && replies.map((item) => renderComment(item.comment, item.replyToName))}
+            <Typography.Link
+              className="share-replies-toggle"
+              onClick={() => toggle(root.id)}
+            >
+              {open
+                ? t("share.collapseReplies")
+                : t("share.replyCount", { count: replies.length })}
+            </Typography.Link>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div className="share-manage-comments">
+      {detail.comments.map((item) => renderThread(item))}
+    </div>
+  );
 }
 
 type SharedCommentNode = ShareLinkDetail["comments"][number];

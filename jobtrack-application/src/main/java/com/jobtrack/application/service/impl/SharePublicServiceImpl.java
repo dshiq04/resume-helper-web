@@ -25,9 +25,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * 分享页公开实现。
@@ -45,9 +47,10 @@ public class SharePublicServiceImpl implements SharePublicService {
     private final ApplicationHistoryService historyService;
     private final ShareReactionStore reactionStore;
     private final ShareLinkStateCache stateCache;
+    private final CommentAvatarResolver avatarResolver;
 
     @Override
-    public SharedApplicationViewVO view(String shareUuid) {
+    public SharedApplicationViewVO view(String shareUuid, String visitorId) {
         ShareLink link = requireValidLink(shareUuid);
 
         ApplicationRecord record;
@@ -66,6 +69,7 @@ public class SharePublicServiceImpl implements SharePublicService {
 
         SharedApplicationViewVO vo = new SharedApplicationViewVO();
         vo.setShareUuid(link.getShareUuid());
+        vo.setLinkId(link.getId());
         vo.setAllowComment(link.getAllowComment());
         vo.setAllowAnonymousComment(link.getAllowAnonymousComment());
         vo.setAllowReaction(true);
@@ -75,13 +79,17 @@ public class SharePublicServiceImpl implements SharePublicService {
                 link.getId(), ShareReactionStore.REACTION_LIKE));
         vo.setTotalDislikes(reactionStore.count(ShareReactionStore.TARGET_LINK,
                 link.getId(), ShareReactionStore.REACTION_DISLIKE));
+        // 当前访问者的反应状态：用于前端按钮高亮与「再次点击 = 取消」判断。
+        String mine = myReaction(ShareReactionStore.TARGET_LINK, link.getId(), visitorId);
+        vo.setLiked(ShareReactionStore.REACTION_LIKE.equals(mine));
+        vo.setDisliked(ShareReactionStore.REACTION_DISLIKE.equals(mine));
         vo.setApplication(record);
         vo.setHistory(history);
         return vo;
     }
 
     @Override
-    public List<SharedCommentVO> comments(String shareUuid) {
+    public List<SharedCommentVO> comments(String shareUuid, String visitorId) {
         ShareLink link = requireValidLink(shareUuid);
         if (!Boolean.TRUE.equals(link.getAllowComment())) {
             return List.of();
@@ -90,7 +98,7 @@ public class SharePublicServiceImpl implements SharePublicService {
                 .eq(ShareComment::getShareLinkId, link.getId())
                 .eq(ShareComment::getEnabled, true)
                 .orderByAsc(ShareComment::getCreatedAt));
-        return buildTree(comments, false);
+        return buildTree(comments, false, myVisitorKey(visitorId));
     }
 
     @Override
@@ -154,8 +162,33 @@ public class SharePublicServiceImpl implements SharePublicService {
         return trimmed.isEmpty() ? null : trimmed;
     }
 
+    /** 当前请求的操作者唯一键：登录用户 user:{id}，匿名访客 visitor:{visitorId}，无则 null。 */
+    private String myVisitorKey(String visitorId) {
+        AuthPrincipal principal = SecurityUtils.authenticated() ? SecurityUtils.current() : null;
+        if (principal != null) {
+            return "user:" + principal.id();
+        }
+        if (visitorId == null) {
+            return null;
+        }
+        String trimmed = visitorId.trim();
+        if (trimmed.isEmpty() || trimmed.length() > 64) {
+            return null;
+        }
+        return "visitor:" + trimmed;
+    }
+
+    /** 当前访问者对目标（按序号定位）的反应方向：like / dislike / null。 */
+    private String myReaction(String targetType, Long targetId, String visitorId) {
+        String actorKey = myVisitorKey(visitorId);
+        if (actorKey == null) {
+            return null;
+        }
+        return reactionStore.reactionOf(targetType, targetId, actorKey);
+    }
+
     @Override
-    public Map<String, Long> react(String shareUuid, ShareReactionDTO request) {
+    public Map<String, Object> react(String shareUuid, ShareReactionDTO request) {
         ShareLink link = requireValidLink(shareUuid);
         String targetType = ShareReactionStore.TARGET_LINK.equals(request.getTargetType())
                 ? ShareReactionStore.TARGET_LINK
@@ -171,6 +204,8 @@ public class SharePublicServiceImpl implements SharePublicService {
         if (reaction == null) {
             throw BusinessException.badRequest("invalid_reaction", "反应类型必须是 like 或 dislike");
         }
+        // 操作模式：add 增加（默认）/ remove 减少（取消）。
+        boolean removeAction = "remove".equalsIgnoreCase(request.getAction());
         if (ShareReactionStore.TARGET_COMMENT.equals(targetType)) {
             ShareComment comment = commentMapper.selectById(request.getTargetId());
             if (comment == null || !link.getId().equals(comment.getShareLinkId())
@@ -178,6 +213,7 @@ public class SharePublicServiceImpl implements SharePublicService {
                 throw BusinessException.badRequest("comment_not_found", "评论不存在");
             }
         } else if (!link.getId().equals(request.getTargetId())) {
+            // 链接反应的序号必须是本链接的 share_link.id。
             throw BusinessException.badRequest("invalid_target", "反应目标不正确");
         }
 
@@ -196,15 +232,29 @@ public class SharePublicServiceImpl implements SharePublicService {
             actorUserId = null;
         }
         // 共享表不参与租户拦截，落库时手工带上门牌号。
+        long likes;
+        long dislikes;
+        String mine;
         try {
             TenantContext.set(link.getTenantId());
-            reactionStore.toggle(targetType, request.getTargetId(), reaction, actorKey, actorUserId);
+            if (removeAction) {
+                // 减少：按目标序号 + 操作者取消该方向的赞/踩。
+                reactionStore.remove(targetType, request.getTargetId(), reaction, actorKey);
+            } else {
+                // 增加：按目标序号 + 操作者写入该方向，并自动撤回另一方向。
+                reactionStore.add(targetType, request.getTargetId(), reaction, actorKey, actorUserId);
+            }
+            likes = reactionStore.count(targetType, request.getTargetId(), ShareReactionStore.REACTION_LIKE);
+            dislikes = reactionStore.count(targetType, request.getTargetId(), ShareReactionStore.REACTION_DISLIKE);
+            mine = reactionStore.reactionOf(targetType, request.getTargetId(), actorKey);
         } finally {
             TenantContext.clear();
         }
-        return Map.of(
-                "likes", reactionStore.count(targetType, request.getTargetId(), ShareReactionStore.REACTION_LIKE),
-                "dislikes", reactionStore.count(targetType, request.getTargetId(), ShareReactionStore.REACTION_DISLIKE));
+        Map<String, Object> result = new HashMap<>();
+        result.put("likes", likes);
+        result.put("dislikes", dislikes);
+        result.put("mine", mine);
+        return result;
     }
 
     /**
@@ -267,7 +317,9 @@ public class SharePublicServiceImpl implements SharePublicService {
     }
 
     /** 评论按 parentId 组装为回复树；includeContact 仅本人端详情使用。 */
-    private List<SharedCommentVO> buildTree(List<ShareComment> comments, boolean includeContact) {
+    private List<SharedCommentVO> buildTree(List<ShareComment> comments, boolean includeContact,
+                                            String actorKey) {
+        Map<Long, String> avatars = avatarUrls(comments);
         Map<Long, SharedCommentVO> byId = new LinkedHashMap<>();
         for (ShareComment comment : comments) {
             SharedCommentVO item = SharedCommentVO.of(comment);
@@ -275,6 +327,17 @@ public class SharePublicServiceImpl implements SharePublicService {
                     comment.getId(), ShareReactionStore.REACTION_LIKE));
             item.setDislikes(reactionStore.count(ShareReactionStore.TARGET_COMMENT,
                     comment.getId(), ShareReactionStore.REACTION_DISLIKE));
+            // 登录评论者显示本人头像；匿名评论使用默认占位头像。
+            if (comment.getUserId() != null) {
+                item.setAvatarUrl(avatars.get(comment.getUserId()));
+            }
+            // 当前访问者在该评论（按评论序号定位）上的反应方向。
+            if (actorKey != null) {
+                String mine = reactionStore.reactionOf(ShareReactionStore.TARGET_COMMENT,
+                        comment.getId(), actorKey);
+                item.setLiked(ShareReactionStore.REACTION_LIKE.equals(mine));
+                item.setDisliked(ShareReactionStore.REACTION_DISLIKE.equals(mine));
+            }
             if (includeContact) {
                 item.setContact(comment.getContact());
             }
@@ -293,5 +356,16 @@ public class SharePublicServiceImpl implements SharePublicService {
             roots.add(item);
         }
         return roots;
+    }
+
+    /**
+     * 批量解析登录评论者的头像地址：一次性按用户 ID 查 user_profile，
+     * 再通过 AvatarService 转成可访问的 URL；匿名评论（userId 为空）不处理。
+     */
+    private Map<Long, String> avatarUrls(List<ShareComment> comments) {
+        return avatarResolver.resolve(comments.stream()
+                .map(ShareComment::getUserId)
+                .filter(Objects::nonNull)
+                .toList());
     }
 }

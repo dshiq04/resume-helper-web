@@ -12,6 +12,10 @@ import java.time.LocalDateTime;
 public class SharedApplicationViewVO {
 
     private String shareUuid;
+
+    /** 分享链接序号（share_link.id），前端点赞/踩时作为反应目标序号回传。 */
+    private Long linkId;
+
     private Boolean allowComment;
     private Boolean allowAnonymousComment;
     private Boolean allowReaction;
@@ -21,6 +25,10 @@ public class SharedApplicationViewVO {
     /** 链接累计赞 / 踩（Redis + MySQL 合并）。 */
     private long totalLikes;
     private long totalDislikes;
+
+    /** 当前访问者对链接的反应：liked / disliked 为 true 时按钮高亮，再次点击为取消。 */
+    private Boolean liked;
+    private Boolean disliked;
 
     /** 投递完整内容（与本人端详情一致，前端复用展示组件）。 */
     private ApplicationRecord application;

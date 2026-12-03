@@ -3,7 +3,7 @@ import { App as AntdApp, Button, DatePicker, InputNumber, Modal, Select, Skeleto
 import { AimOutlined, DownloadOutlined } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
 import ReactECharts from "echarts-for-react";
-import html2canvas from "html2canvas";
+import { toPng } from "html-to-image";
 import { applicationApi } from "../api/applications";
 import { statsApi } from "../api/stats";
 import type { DailyStat, EnhancedStats, FunnelStats, Stats, Status } from "../api/types";
@@ -462,22 +462,28 @@ export function StatisticsPage() {
     };
   }, [axisColor, calendarYear, daily, dark, splitColor]);
 
+  /**
+   * 导出统计图片：使用 html-to-image（SVG foreignObject 渲染）。
+   *
+   * <p>html2canvas 不支持 color-mix() 等现代 CSS 与 Grid 布局，
+   * 会直接抛错或整版错乱；html-to-image 交给浏览器本身渲染，
+   * ECharts 画布会自动转为内嵌图片。</p>
+   */
   const exportImage = async () => {
     if (!captureRef.current || exporting) return;
     setExporting(true);
     try {
-      const canvas = await html2canvas(captureRef.current, {
+      const dataUrl = await toPng(captureRef.current, {
         backgroundColor: dark ? "#111614" : "#f4f1e9",
-        scale: Math.max(2, window.devicePixelRatio || 1),
-        useCORS: true,
-        logging: false,
+        pixelRatio: Math.max(2, window.devicePixelRatio || 1),
+        cacheBust: true,
       });
       const link = document.createElement("a");
       link.download = `jobtrack-stats-${dayjs().format("YYYYMMDD-HHmm")}.png`;
-      link.href = canvas.toDataURL("image/png");
+      link.href = dataUrl;
       link.click();
     } catch {
-      message.error(t("stats.export"));
+      message.error(t("stats.exportFailed"));
     } finally {
       setExporting(false);
     }
@@ -607,7 +613,7 @@ export function StatisticsPage() {
               <ReactECharts option={companyOption} style={{ height: 300 }} notMerge />
             </section>
 
-            <section className="chart-card">
+            <section className="chart-card span-2">
               <div className="panel-title-row">
                 <h2>{t("stats.channel")}</h2>
                 <span className="panel-hint">{t("stats.channelHint")}</span>

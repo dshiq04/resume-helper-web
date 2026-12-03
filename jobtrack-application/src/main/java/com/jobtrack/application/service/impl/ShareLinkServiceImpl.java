@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.jobtrack.application.mapper.ApplicationRecordMapper;
 import com.jobtrack.application.mapper.ShareCommentMapper;
 import com.jobtrack.application.mapper.ShareLinkMapper;
+import com.jobtrack.application.mapper.ShareReactionMapper;
 import com.jobtrack.application.pojo.dto.ShareLinkCreateDTO;
 import com.jobtrack.application.pojo.dto.ShareLinkUpdateDTO;
 import com.jobtrack.application.pojo.po.ApplicationRecord;
@@ -28,6 +29,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -43,9 +45,11 @@ public class ShareLinkServiceImpl implements ShareLinkService {
 
     private final ShareLinkMapper linkMapper;
     private final ShareCommentMapper commentMapper;
+    private final ShareReactionMapper reactionMapper;
     private final ApplicationRecordMapper applicationMapper;
     private final ShareReactionStore reactionStore;
     private final ShareLinkStateCache stateCache;
+    private final CommentAvatarResolver avatarResolver;
 
     @Override
     @Transactional
@@ -185,6 +189,68 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         stateCache.evict(shareUuid);
     }
 
+    /**
+     * 删除分享链接（硬删除）：连带删除评论、赞踩明细，并清理 Redis 中的
+     * 门禁状态缓存与赞踩集合。
+     *
+     * <p>执行流程（任一检查不通过直接抛异常，事务回滚）：
+     * ① 链接存在且属于当前租户 → ② 关联投递存在 → ③ 链接状态为已关闭；
+     * 通过后依次删除：评论 → 赞踩明细 → 链接本体。
+     * 删除步骤受影响条数与预期不符时抛异常，由 {@code @Transactional} 回滚。</p>
+     */
+    @Override
+    @Transactional
+    public void delete(String shareUuid) {
+        // ① 链接存在（含归属校验），否则 404。
+        ShareLink link = requireOwnedLink(shareUuid);
+        // ② 关联的投递记录存在，否则 404。
+        ApplicationRecord record = applicationMapper.selectById(link.getApplicationId());
+        if (record == null) {
+            throw BusinessException.notFound("not_found", "投递记录不存在");
+        }
+        // ③ 仅已关闭（停用）的链接允许删除。
+        if (Boolean.TRUE.equals(link.getEnabled())) {
+            throw BusinessException.badRequest("link_not_closed", "链接仍在启用中，请先关闭再删除");
+        }
+
+        List<ShareComment> comments = commentMapper.selectList(Wrappers.<ShareComment>lambdaQuery()
+                .eq(ShareComment::getShareLinkId, link.getId()));
+
+        // 先清理 Redis：每条评论与链接本体的赞踩集合、门禁状态缓存。
+        for (ShareComment comment : comments) {
+            reactionStore.purge(ShareReactionStore.TARGET_COMMENT, comment.getId());
+        }
+        reactionStore.purge(ShareReactionStore.TARGET_LINK, link.getId());
+
+        // 删除评论：受影响条数必须与查询到的评论数一致。
+        int commentDeleted = commentMapper.delete(Wrappers.<ShareComment>lambdaQuery()
+                .eq(ShareComment::getShareLinkId, link.getId()));
+        if (commentDeleted != comments.size()) {
+            throw BusinessException.conflict("comment_delete_failed",
+                    "评论删除条数与预期不符，已回滚");
+        }
+
+        // 删除赞踩明细：链接本体的反应行 + 该链接下所有评论的反应行。
+        reactionMapper.delete(Wrappers.<ShareReaction>lambdaQuery()
+                .eq(ShareReaction::getTargetType, ShareReactionStore.TARGET_LINK)
+                .eq(ShareReaction::getTargetId, link.getId()));
+        if (!comments.isEmpty()) {
+            reactionMapper.delete(Wrappers.<ShareReaction>lambdaQuery()
+                    .eq(ShareReaction::getTargetType, ShareReactionStore.TARGET_COMMENT)
+                    .in(ShareReaction::getTargetId,
+                            comments.stream().map(ShareComment::getId).toList()));
+        }
+
+        // 删除链接本体：必须恰好删除 1 行，否则抛异常回滚。
+        int linkDeleted = linkMapper.deleteById(link.getId());
+        if (linkDeleted != 1) {
+            throw BusinessException.conflict("link_delete_failed",
+                    "分享链接删除失败，已回滚");
+        }
+        // 删除后门禁状态立即失效（TTL 兜底之外的双保险）。
+        stateCache.evict(shareUuid);
+    }
+
     @Override
     public ShareLinkDetailVO detail(String shareUuid) {
         ShareLink link = requireOwnedLink(shareUuid);
@@ -194,10 +260,17 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         List<ShareComment> comments = commentMapper.selectList(Wrappers.<ShareComment>lambdaQuery()
                 .eq(ShareComment::getShareLinkId, link.getId())
                 .orderByAsc(ShareComment::getCreatedAt));
+        Map<Long, String> avatars = avatarResolver.resolve(comments.stream()
+                .map(ShareComment::getUserId)
+                .filter(Objects::nonNull)
+                .toList());
         Map<Long, SharedCommentVO> byId = new LinkedHashMap<>();
         List<SharedCommentVO> roots = new ArrayList<>();
         for (ShareComment comment : comments) {
             SharedCommentVO item = SharedCommentVO.of(comment);
+            if (comment.getUserId() != null) {
+                item.setAvatarUrl(avatars.get(comment.getUserId()));
+            }
             item.setLikes(reactionStore.count(ShareReactionStore.TARGET_COMMENT,
                     comment.getId(), ShareReactionStore.REACTION_LIKE));
             item.setDislikes(reactionStore.count(ShareReactionStore.TARGET_COMMENT,

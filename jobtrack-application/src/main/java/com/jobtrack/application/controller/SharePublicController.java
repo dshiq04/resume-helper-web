@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -30,13 +31,15 @@ public class SharePublicController {
     private final SharePublicService sharePublicService;
 
     @GetMapping("/{uuid}")
-    public Result<SharedApplicationViewVO> view(@PathVariable String uuid) {
-        return Result.success(sharePublicService.view(uuid));
+    public Result<SharedApplicationViewVO> view(@PathVariable String uuid,
+                                                @RequestParam(required = false) String visitorId) {
+        return Result.success(sharePublicService.view(uuid, visitorId));
     }
 
     @GetMapping("/{uuid}/comments")
-    public Result<List<SharedCommentVO>> comments(@PathVariable String uuid) {
-        return Result.success(sharePublicService.comments(uuid));
+    public Result<List<SharedCommentVO>> comments(@PathVariable String uuid,
+                                                  @RequestParam(required = false) String visitorId) {
+        return Result.success(sharePublicService.comments(uuid, visitorId));
     }
 
     @PostMapping("/{uuid}/comments")
@@ -46,8 +49,8 @@ public class SharePublicController {
     }
 
     @PostMapping("/{uuid}/reactions")
-    public Result<Map<String, Long>> react(@PathVariable String uuid,
-                                           @Valid @RequestBody ShareReactionDTO request) {
+    public Result<Map<String, Object>> react(@PathVariable String uuid,
+                                             @Valid @RequestBody ShareReactionDTO request) {
         return Result.success(sharePublicService.react(uuid, request));
     }
 }

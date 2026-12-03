@@ -206,6 +206,11 @@
     opacity: 0.6;
     cursor: default;
   }
+  /* 当前访客已赞/踩：按钮高亮，表示再次点击为取消。 */
+  &.active {
+    border-color: var(--ink);
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+  }
 }
 .share-comments {
   margin-top: 24px;
@@ -234,6 +239,44 @@
     margin-left: 3px;
     color: var(--muted);
   }
+  /* 当前访客已赞/踩：整组高亮，表示再次点击为取消。 */
+  .ant-comment-actions span.comment-action-reacted {
+    color: var(--ink);
+    font-weight: 600;
+  }
+}
+.share-comment-thread + .share-comment-thread {
+  margin-top: 6px;
+}
+/* 二级及更深回复统一右移到内容下方，同级展示不再逐层缩进。 */
+.share-comment-replies {
+  margin-left: 44px;
+  display: grid;
+  gap: 2px;
+}
+.share-replies-toggle {
+  justify-self: start;
+  font-size: 12.5px;
+}
+.share-comment-reply-to {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.share-comment-account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0 4px;
+}
+.share-comment-account-name {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.share-account-link {
+  font-size: 12.5px;
 }
 .share-comment-editor {
   margin-top: 8px;
@@ -306,6 +349,15 @@
   border: 1px solid var(--line);
   border-radius: 6px;
   background: color-mix(in srgb, var(--line) 18%, transparent);
+}
+/* 本人端评论：二级及更深回复统一右移一级，同级展示。 */
+.share-manage-replies {
+  margin-left: 24px;
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
 }
 .share-manage-comment-head {
   display: flex;

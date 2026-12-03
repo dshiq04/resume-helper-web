@@ -40,8 +40,12 @@ export const shareApi = {
   update(uuid: string, input: ShareLinkUpdateInput) {
     return request<ShareLink>(`/share-links/${uuid}`, { method: "PUT", data: input });
   },
-  revoke(uuid: string) {
-    return request<{ revoked: number }>(`/share-links/${uuid}`, { method: "DELETE" });
+  /**
+   * 删除链接（硬删除，连带评论与赞踩记录，并清理 Redis 相关数据）。
+   * 后端校验流程：链接存在 → 投递存在 → 状态为已关闭；不通过会抛错。
+   */
+  remove(uuid: string) {
+    return request<{ deleted: number }>(`/share-links/${uuid}`, { method: "DELETE" });
   },
   /** 链接详情：评论树 + 点赞/踩人数与用户名单。 */
   detail(uuid: string) {
@@ -51,11 +55,14 @@ export const shareApi = {
 
 /** 分享页公开接口（无需登录），对应后端 SharePublicController。 */
 export const sharePublicApi = {
-  view(uuid: string) {
-    return request<SharedApplicationView>(`/share/${uuid}`);
+  /** visitorId 用于后端识别匿名访客当前的赞/踩状态。 */
+  view(uuid: string, visitor?: string) {
+    const query = visitor ? `?visitorId=${encodeURIComponent(visitor)}` : "";
+    return request<SharedApplicationView>(`/share/${uuid}${query}`);
   },
-  comments(uuid: string) {
-    return request<SharedComment[]>(`/share/${uuid}/comments`);
+  comments(uuid: string, visitor?: string) {
+    const query = visitor ? `?visitorId=${encodeURIComponent(visitor)}` : "";
+    return request<SharedComment[]>(`/share/${uuid}/comments${query}`);
   },
   addComment(uuid: string, input: SharedCommentInput) {
     return request<SharedComment>(`/share/${uuid}/comments`, {
@@ -63,11 +70,17 @@ export const sharePublicApi = {
       data: input,
     });
   },
+  /**
+   * 点赞/踩（增加/减少模式，按目标序号定位）：
+   * action = "add" 增加（自动撤回另一方向）/ "remove" 取消。
+   * 链接反应的 targetId 为后端返回的 linkId，评论反应为评论序号。
+   */
   react(
     uuid: string,
     targetType: "link" | "comment",
     targetId: number,
     reaction: "like" | "dislike",
+    action: "add" | "remove",
   ) {
     return request<ShareReactionResult>(`/share/${uuid}/reactions`, {
       method: "POST",
@@ -75,6 +88,7 @@ export const sharePublicApi = {
         targetType,
         targetId,
         reaction,
+        action,
         visitorId: visitorId(),
       },
     });
