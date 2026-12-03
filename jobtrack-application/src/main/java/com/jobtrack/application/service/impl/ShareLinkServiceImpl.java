@@ -58,11 +58,17 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         if (record == null) {
             throw BusinessException.notFound("not_found", "投递记录不存在");
         }
+        boolean isPublic = request.getIsPublic() == null || request.getIsPublic();
+        String password = normalizePassword(request.getPassword());
+        if (!isPublic && password == null) {
+            throw BusinessException.badRequest("share_password_required", "非公开链接必须设置访问密码");
+        }
         ShareLink link = new ShareLink();
         link.setTenantId(TenantContext.require());
         link.setShareUuid(UUID.randomUUID().toString());
         link.setApplicationId(applicationId);
-        link.setIsPublic(request.getIsPublic() == null || request.getIsPublic());
+        link.setIsPublic(isPublic);
+        link.setPassword(isPublic ? null : password);
         link.setAllowComment(request.getAllowComment() == null || request.getAllowComment());
         link.setAllowAnonymousComment(Boolean.TRUE.equals(request.getAllowAnonymousComment()));
         link.setEnabled(true);
@@ -163,6 +169,9 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         if (request.getIsPublic() != null) {
             link.setIsPublic(request.getIsPublic());
         }
+        if (request.getPassword() != null) {
+            link.setPassword(normalizePassword(request.getPassword()));
+        }
         if (request.getAllowComment() != null) {
             link.setAllowComment(request.getAllowComment());
         }
@@ -171,6 +180,13 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         }
         if (request.getEnabled() != null) {
             link.setEnabled(request.getEnabled());
+        }
+        // 仅要求「可访问的未公开链接」必须带密码：已关闭的链接允许先关闭
+        // 再补密码，避免历史数据（无密码）无法关闭或删除。
+        if (!Boolean.TRUE.equals(link.getIsPublic())
+                && Boolean.TRUE.equals(link.getEnabled())
+                && normalizePassword(link.getPassword()) == null) {
+            throw BusinessException.badRequest("share_password_required", "非公开链接必须设置访问密码");
         }
         link.setUpdatedAt(LocalDateTime.now());
         linkMapper.updateById(link);
@@ -299,6 +315,7 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         vo.setApplicationId(source.getApplicationId());
         vo.setShareUuid(source.getShareUuid());
         vo.setIsPublic(source.getIsPublic());
+        vo.setPassword(source.getPassword());
         vo.setAllowComment(source.getAllowComment());
         vo.setAllowAnonymousComment(source.getAllowAnonymousComment());
         vo.setEnabled(source.getEnabled());
@@ -307,6 +324,11 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         vo.setTotalLikes(source.getTotalLikes());
         vo.setTotalDislikes(source.getTotalDislikes());
         vo.setCreatedAt(source.getCreatedAt());
+    }
+
+    /** 空白密码视为未设置；其余按用户输入原样保存（区分大小写）。 */
+    private String normalizePassword(String password) {
+        return password == null || password.isBlank() ? null : password;
     }
 
     private ShareLink requireOwnedLink(String shareUuid) {

@@ -36,26 +36,30 @@ public class SharePublicController {
 
     @GetMapping("/{uuid}")
     public Result<SharedApplicationViewVO> view(@PathVariable String uuid,
-                                                @RequestParam(required = false) String visitorId) {
-        return Result.success(sharePublicService.view(uuid, visitorId));
+                                                @RequestParam(required = false) String visitorId,
+                                                @RequestParam(required = false) String password) {
+        return Result.success(sharePublicService.view(uuid, visitorId, password));
     }
 
     @GetMapping("/{uuid}/comments")
     public Result<List<SharedCommentVO>> comments(@PathVariable String uuid,
-                                                  @RequestParam(required = false) String visitorId) {
-        return Result.success(sharePublicService.comments(uuid, visitorId));
+                                                  @RequestParam(required = false) String visitorId,
+                                                  @RequestParam(required = false) String password) {
+        return Result.success(sharePublicService.comments(uuid, visitorId, password));
     }
 
     @PostMapping("/{uuid}/comments")
     public Result<SharedCommentVO> addComment(@PathVariable String uuid,
-                                              @Valid @RequestBody ShareCommentDTO request) {
-        return Result.success(sharePublicService.addComment(uuid, request));
+                                              @Valid @RequestBody ShareCommentDTO request,
+                                              @RequestParam(required = false) String password) {
+        return Result.success(sharePublicService.addComment(uuid, request, password));
     }
 
     @PostMapping("/{uuid}/reactions")
     public Result<Map<String, Object>> react(@PathVariable String uuid,
-                                             @Valid @RequestBody ShareReactionDTO request) {
-        return Result.success(sharePublicService.react(uuid, request));
+                                             @Valid @RequestBody ShareReactionDTO request,
+                                             @RequestParam(required = false) String password) {
+        return Result.success(sharePublicService.react(uuid, request, password));
     }
 
     /**

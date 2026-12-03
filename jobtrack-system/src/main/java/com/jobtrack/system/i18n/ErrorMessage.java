@@ -110,6 +110,11 @@ public final class ErrorMessage {
     public static final String TOKEN_NOT_FOUND = "TOKEN_NOT_FOUND";
     // endregion
 
+    // region 分享链接
+    public static final String SHARE_PASSWORD_REQUIRED = "SHARE_PASSWORD_REQUIRED";
+    public static final String SHARE_PASSWORD_INCORRECT = "SHARE_PASSWORD_INCORRECT";
+    // endregion
+
     // region 管理员与权限
     public static final String UNAUTHORIZED = "UNAUTHORIZED";
     public static final String FORBIDDEN = "FORBIDDEN";

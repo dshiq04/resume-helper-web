@@ -23,11 +23,14 @@ import { errorMessage } from "../utils/errors";
  */
 export function ShareCommentSection({
   shareUuid,
+  password,
   allowAnonymous,
   comments,
   onChanged,
 }: {
   shareUuid: string;
+  /** 未公开链接的访问密码；公开链接为空。 */
+  password?: string;
   allowAnonymous: boolean;
   comments: SharedComment[];
   onChanged: () => void;
@@ -102,7 +105,7 @@ export function ShareCommentSection({
         anonymous,
         nickname: anonymous ? nickname.trim() : undefined,
         contact: anonymous ? contact.trim() : undefined,
-      });
+      }, password);
       message.success(t("share.commentPosted"));
       setReplyText("");
       setNickname("");
@@ -128,7 +131,7 @@ export function ShareCommentSection({
       // 增加/减少模式：已赞/踩时再次点击为取消；目标为评论序号。
       const active = reaction === "like" ? Boolean(comment.liked) : Boolean(comment.disliked);
       await sharePublicApi.react(
-        shareUuid, "comment", comment.id, reaction, active ? "remove" : "add",
+        shareUuid, "comment", comment.id, reaction, active ? "remove" : "add", password,
       );
       onChanged();
     } catch (error) {

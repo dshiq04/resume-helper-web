@@ -6,6 +6,7 @@ import {
   Checkbox,
   DatePicker,
   Empty,
+  Input,
   Modal,
   Popconfirm,
   Space,
@@ -27,7 +28,7 @@ import {
   UserOutlined,
 } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
-import { shareApi } from "../api/share";
+import { shareApi, sharePageUrl } from "../api/share";
 import type { ShareLinkDetail, ShareLinkManage } from "../api/types";
 import { PageHeader } from "../components/PageHeader";
 import { StatusChip } from "../components/StatusChip";
@@ -112,8 +113,7 @@ export function ShareManagePage() {
   };
 
   const copyLink = (link: ShareLinkManage) => {
-    const url = `${window.location.origin}/resume-detail/${link.shareUuid}`;
-    void navigator.clipboard.writeText(url);
+    void navigator.clipboard.writeText(sharePageUrl(link.shareUuid));
     message.success(t("common.copied"));
   };
 
@@ -198,7 +198,7 @@ export function ShareManagePage() {
             size="small"
             type="text"
             icon={<EyeOutlined />}
-            onClick={() => window.open(`/resume-detail/${link.shareUuid}`, "_blank")}
+            onClick={() => window.open(sharePageUrl(link.shareUuid), "_blank")}
           >
             {t("share.manage.preview")}
           </Button>
@@ -309,6 +309,7 @@ function ShareEditModal({
     link.startAt && link.endAt ? [dayjs(link.startAt), dayjs(link.endAt)] : null,
   );
   const [isPublic, setIsPublic] = useState(link.isPublic);
+  const [password, setPassword] = useState(link.password ?? "");
   const [allowComment, setAllowComment] = useState(link.allowComment);
   const [allowAnonymous, setAllowAnonymous] = useState(link.allowAnonymousComment);
   const [saving, setSaving] = useState(false);
@@ -318,12 +319,18 @@ function ShareEditModal({
       message.error(t("board.endAfterStart"));
       return;
     }
+    if (!isPublic && !password.trim()) {
+      message.error(t("share.passwordRequired"));
+      return;
+    }
     setSaving(true);
     try {
       await shareApi.update(link.shareUuid, {
         startAt: range ? range[0].startOf("day").toISOString() : null,
         endAt: range ? range[1].endOf("day").toISOString() : null,
         isPublic,
+        // 公开链接可清除密码；未公开链接必须保留非空密码。
+        password: isPublic ? "" : password,
         allowComment,
         allowAnonymousComment: allowAnonymous && allowComment,
       });
@@ -362,9 +369,25 @@ function ShareEditModal({
         </div>
         <div className="share-edit-row">
           <span className="share-edit-label">{t("share.manage.visibility")}</span>
-          <Checkbox checked={isPublic} onChange={(event) => setIsPublic(event.target.checked)}>
-            {t("share.isPublic")}
-          </Checkbox>
+          <Space direction="vertical" size={6} style={{ width: "100%" }}>
+            <Checkbox checked={isPublic} onChange={(event) => setIsPublic(event.target.checked)}>
+              {t("share.isPublic")}
+            </Checkbox>
+            {!isPublic && (
+              <div>
+                <Input.Password
+                  value={password}
+                  maxLength={6}
+                  placeholder={t("share.passwordPlaceholder")}
+                  autoComplete="new-password"
+                  onChange={(event) => setPassword(event.target.value)}
+                />
+                <Typography.Text type="secondary" className="share-edit-hint">
+                  {t("share.passwordHint")}
+                </Typography.Text>
+              </div>
+            )}
+          </Space>
         </div>
         <div className="share-edit-row">
           <span className="share-edit-label">{t("share.manage.comments")}</span>

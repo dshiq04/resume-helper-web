@@ -53,8 +53,8 @@ public class SharePublicServiceImpl implements SharePublicService {
     private final AvatarService avatarService;
 
     @Override
-    public SharedApplicationViewVO view(String shareUuid, String visitorId) {
-        ShareLink link = requireValidLink(shareUuid);
+    public SharedApplicationViewVO view(String shareUuid, String visitorId, String password) {
+        ShareLink link = requireValidLink(shareUuid, password);
 
         ApplicationRecord record;
         HistoryVO history;
@@ -92,8 +92,8 @@ public class SharePublicServiceImpl implements SharePublicService {
     }
 
     @Override
-    public List<SharedCommentVO> comments(String shareUuid, String visitorId) {
-        ShareLink link = requireValidLink(shareUuid);
+    public List<SharedCommentVO> comments(String shareUuid, String visitorId, String password) {
+        ShareLink link = requireValidLink(shareUuid, password);
         if (!Boolean.TRUE.equals(link.getAllowComment())) {
             return List.of();
         }
@@ -106,8 +106,8 @@ public class SharePublicServiceImpl implements SharePublicService {
 
     @Override
     @Transactional
-    public SharedCommentVO addComment(String shareUuid, ShareCommentDTO request) {
-        ShareLink link = requireValidLink(shareUuid);
+    public SharedCommentVO addComment(String shareUuid, ShareCommentDTO request, String password) {
+        ShareLink link = requireValidLink(shareUuid, password);
         if (!Boolean.TRUE.equals(link.getAllowComment())) {
             throw BusinessException.forbidden("comment_disabled", "该链接未开放评论");
         }
@@ -191,8 +191,8 @@ public class SharePublicServiceImpl implements SharePublicService {
     }
 
     @Override
-    public Map<String, Object> react(String shareUuid, ShareReactionDTO request) {
-        ShareLink link = requireValidLink(shareUuid);
+    public Map<String, Object> react(String shareUuid, ShareReactionDTO request, String password) {
+        ShareLink link = requireValidLink(shareUuid, password);
         String targetType = ShareReactionStore.TARGET_LINK.equals(request.getTargetType())
                 ? ShareReactionStore.TARGET_LINK
                 : ShareReactionStore.TARGET_COMMENT.equals(request.getTargetType())
@@ -261,14 +261,18 @@ public class SharePublicServiceImpl implements SharePublicService {
     }
 
     /**
-     * 校验链接有效性：存在、公开、启用且在有效期内（startAt/endAt 为空表示不限）。
+     * 校验链接有效性：存在、启用且在有效期内（startAt/endAt 为空表示不限）；
+     * 未公开链接还要求访问密码与会话中提交的密码一致（区分大小写）。
      *
      * <p>执行流程：先查 Redis 门禁状态缓存——命中非 ok 状态直接拒绝；
      * 未命中时回源数据库评估并回写缓存；状态为 ok 后继续进入数据库
      * 查询步骤读取链接与投递内容。创建者修改/关闭链接会立即清缓存。</p>
+     *
+     * <p>密码校验不写入缓存：同一链接的公开状态与有效期是共享的，
+     * 但密码是否匹配取决于每次请求携带的参数。</p>
      */
-    private ShareLink requireValidLink(String shareUuid) {
-        // 第一步：Redis 门禁检查（存在、有效期、公开方式、可见性）。
+    private ShareLink requireValidLink(String shareUuid, String password) {
+        // 第一步：Redis 门禁检查（存在、有效期、启用状态）。
         String cachedState = stateCache.get(shareUuid);
         if (cachedState != null && !ShareLinkStateCache.STATE_OK.equals(cachedState)) {
             throw stateException(cachedState);
@@ -280,7 +284,7 @@ public class SharePublicServiceImpl implements SharePublicService {
         String state;
         if (link == null) {
             state = ShareLinkStateCache.STATE_MISSING;
-        } else if (!Boolean.TRUE.equals(link.getEnabled()) || !Boolean.TRUE.equals(link.getIsPublic())) {
+        } else if (!Boolean.TRUE.equals(link.getEnabled())) {
             state = ShareLinkStateCache.STATE_DISABLED;
         } else {
             LocalDateTime now = LocalDateTime.now();
@@ -301,6 +305,20 @@ public class SharePublicServiceImpl implements SharePublicService {
         }
         if (!ShareLinkStateCache.STATE_OK.equals(state)) {
             throw stateException(state);
+        }
+        // 第三步：未公开链接校验访问密码（明文比较，区分大小写）。
+        if (!Boolean.TRUE.equals(link.getIsPublic())) {
+            String expected = link.getPassword();
+            if (expected == null || expected.isBlank()) {
+                // 历史数据缺少密码时按不可访问处理，避免未公开内容被绕过。
+                throw BusinessException.forbidden("share_password_required", "该分享链接需要访问密码");
+            }
+            if (password == null || password.isEmpty()) {
+                throw BusinessException.unauthorized("share_password_required", "请输入访问密码");
+            }
+            if (!expected.equals(password)) {
+                throw BusinessException.forbidden("share_password_incorrect", "访问密码不正确");
+            }
         }
         return link;
     }

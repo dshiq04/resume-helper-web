@@ -165,6 +165,31 @@
   margin: 0 auto;
   padding: 28px 20px 60px;
 }
+/* 未公开链接的密码校验 / 禁止访问卡片。 */
+.share-gate {
+  display: grid;
+  gap: 12px;
+  max-width: 420px;
+  margin: 10vh auto 0;
+  padding: 30px 28px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-elev);
+  text-align: center;
+  .share-gate-icon {
+    font-size: 26px;
+    color: var(--muted);
+  }
+  h1 {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: 22px;
+  }
+  p {
+    margin: 0;
+    line-height: 1.7;
+  }
+}
 .share-head {
   margin-bottom: 18px;
   .share-eyebrow {

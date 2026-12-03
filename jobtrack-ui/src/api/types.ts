@@ -501,6 +501,8 @@ export interface ShareLink {
   applicationId: number;
   shareUuid: string;
   isPublic: boolean;
+  /** 未公开链接的访问密码（仅本人端返回）。 */
+  password?: string | null;
   allowComment: boolean;
   allowAnonymousComment: boolean;
   enabled: boolean;

@@ -1,6 +1,7 @@
 package com.jobtrack.application.pojo.po;
 
 import com.baomidou.mybatisplus.annotation.FieldFill;
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
@@ -34,9 +35,13 @@ public class ShareLink {
     @TableField("application_id")
     private Long applicationId;
 
-    /** 是否公开可见；未公开时外部访问直接拒绝。 */
+    /** 是否公开可见；未公开时必须设置访问密码。 */
     @TableField("is_public")
     private Boolean isPublic;
+
+    /** 未公开链接的访问密码：明文保存，最多 6 位，区分大小写。 */
+    @TableField(value = "access_password", updateStrategy = FieldStrategy.ALWAYS)
+    private String password;
 
     @TableField("allow_comment")
     private Boolean allowComment;

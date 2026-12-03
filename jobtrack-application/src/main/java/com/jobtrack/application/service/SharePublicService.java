@@ -14,14 +14,14 @@ import java.util.Map;
  */
 public interface SharePublicService {
 
-    /** 通过 share_uuid 读取投递完整内容与时间线；visitorId 用于识别匿名访客已赞/踩状态。 */
-    SharedApplicationViewVO view(String shareUuid, String visitorId);
+    /** 通过 share_uuid 读取投递完整内容与时间线；未公开链接需提供访问密码。 */
+    SharedApplicationViewVO view(String shareUuid, String visitorId, String password);
 
     /** 分享页评论树（含最新赞/踩计数与当前访客的已赞/踩状态）。 */
-    List<SharedCommentVO> comments(String shareUuid, String visitorId);
+    List<SharedCommentVO> comments(String shareUuid, String visitorId, String password);
 
     /** 发表评论：匿名需提供昵称，非匿名需登录。返回带最新计数的评论视图。 */
-    SharedCommentVO addComment(String shareUuid, ShareCommentDTO request);
+    SharedCommentVO addComment(String shareUuid, ShareCommentDTO request, String password);
 
     /** 评论者头像（按评论序号读取，避免暴露评论者用户 ID）。 */
     AvatarService.AvatarData commentAvatar(Long commentId);
@@ -31,5 +31,5 @@ public interface SharePublicService {
      * action=add 增加并自动撤回另一方向，action=remove 取消；
      * 返回目标最新计数与当前操作者方向（mine）。
      */
-    Map<String, Object> react(String shareUuid, ShareReactionDTO request);
+    Map<String, Object> react(String shareUuid, ShareReactionDTO request, String password);
 }

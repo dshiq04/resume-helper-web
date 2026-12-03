@@ -53,21 +53,51 @@ export const shareApi = {
   },
 };
 
+/** 拼接公开分享接口的查询参数；password 仅未公开链接需要。 */
+function shareQuery(params: Record<string, string | undefined>): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== "") {
+      search.set(key, value);
+    }
+  }
+  const text = search.toString();
+  return text ? `?${text}` : "";
+}
+
+/**
+ * 对外分享地址：始终不带密码参数，访客首次进入时需自行输入密码。
+ * 校验成功后由分享页把密码写入 URL，刷新时再直接向后端校验。
+ */
+export function sharePageUrl(shareUuid: string) {
+  return `${window.location.origin}/resume-detail/${shareUuid}`;
+}
+
 /** 分享页公开接口（无需登录），对应后端 SharePublicController。 */
 export const sharePublicApi = {
-  /** visitorId 用于后端识别匿名访客当前的赞/踩状态。 */
-  view(uuid: string, visitor?: string) {
-    const query = visitor ? `?visitorId=${encodeURIComponent(visitor)}` : "";
-    return request<SharedApplicationView>(`/share/${uuid}${query}`);
+  /**
+   * visitorId 用于后端识别匿名访客当前的赞/踩状态。
+   * 未公开链接必须携带 password；公开链接会忽略该参数。
+   */
+  view(uuid: string, visitor?: string, password?: string) {
+    const query = shareQuery({ visitorId: visitor, password });
+    // 密码错误 / 缺少密码的 401 属于分享页门禁，不能触发全局登录失效。
+    return request<SharedApplicationView>(`/share/${uuid}${query}`, {
+      handleUnauthorized: false,
+    });
   },
-  comments(uuid: string, visitor?: string) {
-    const query = visitor ? `?visitorId=${encodeURIComponent(visitor)}` : "";
-    return request<SharedComment[]>(`/share/${uuid}/comments${query}`);
+  comments(uuid: string, visitor?: string, password?: string) {
+    const query = shareQuery({ visitorId: visitor, password });
+    return request<SharedComment[]>(`/share/${uuid}/comments${query}`, {
+      handleUnauthorized: false,
+    });
   },
-  addComment(uuid: string, input: SharedCommentInput) {
-    return request<SharedComment>(`/share/${uuid}/comments`, {
+  addComment(uuid: string, input: SharedCommentInput, password?: string) {
+    const query = shareQuery({ password });
+    return request<SharedComment>(`/share/${uuid}/comments${query}`, {
       method: "POST",
       data: input,
+      handleUnauthorized: false,
     });
   },
   /**
@@ -81,8 +111,10 @@ export const sharePublicApi = {
     targetId: number,
     reaction: "like" | "dislike",
     action: "add" | "remove",
+    password?: string,
   ) {
-    return request<ShareReactionResult>(`/share/${uuid}/reactions`, {
+    const query = shareQuery({ password });
+    return request<ShareReactionResult>(`/share/${uuid}/reactions${query}`, {
       method: "POST",
       data: {
         targetType,
@@ -91,6 +123,7 @@ export const sharePublicApi = {
         action,
         visitorId: visitorId(),
       },
+      handleUnauthorized: false,
     });
   },
 };
@@ -99,15 +132,18 @@ export interface ShareLinkInput {
   startAt?: string | null;
   endAt?: string | null;
   isPublic: boolean;
+  /** 未公开链接必填，最多 6 位，区分大小写。 */
+  password?: string;
   allowComment: boolean;
   allowAnonymousComment: boolean;
 }
 
-/** 修改分享链接：全部字段可选，null/未提供表示保持原值。 */
+/** 修改分享链接：全部字段可选，null/未提供表示保持原值，空字符串表示清除密码。 */
 export interface ShareLinkUpdateInput {
   startAt?: string | null;
   endAt?: string | null;
   isPublic?: boolean;
+  password?: string | null;
   allowComment?: boolean;
   allowAnonymousComment?: boolean;
   enabled?: boolean;

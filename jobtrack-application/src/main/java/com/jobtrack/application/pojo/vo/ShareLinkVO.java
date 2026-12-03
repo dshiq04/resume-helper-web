@@ -15,6 +15,8 @@ public class ShareLinkVO {
     private Long applicationId;
     private String shareUuid;
     private Boolean isPublic;
+    /** 未公开链接的访问密码（仅本人端返回，用于编辑与复制带密码的链接）。 */
+    private String password;
     private Boolean allowComment;
     private Boolean allowAnonymousComment;
     private Boolean enabled;
@@ -30,6 +32,7 @@ public class ShareLinkVO {
         vo.setApplicationId(link.getApplicationId());
         vo.setShareUuid(link.getShareUuid());
         vo.setIsPublic(link.getIsPublic());
+        vo.setPassword(link.getPassword());
         vo.setAllowComment(link.getAllowComment());
         vo.setAllowAnonymousComment(link.getAllowAnonymousComment());
         vo.setEnabled(link.getEnabled());

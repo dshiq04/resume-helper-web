@@ -1,6 +1,7 @@
 package com.jobtrack.application.pojo.dto;
 
 import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 import java.time.LocalDateTime;
@@ -20,6 +21,10 @@ public class ShareLinkUpdateDTO {
 
     /** 是否公开可见。 */
     private Boolean isPublic;
+
+    /** 访问密码：null 保持原值；空字符串表示清除；未公开时不能为空。 */
+    @Size(max = 6, message = "密码最多 6 位")
+    private String password;
 
     /** 是否支持评论。 */
     private Boolean allowComment;

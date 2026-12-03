@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
-import { App as AntdApp, Button, Empty, Spin } from "antd";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { App as AntdApp, Button, Empty, Input, Spin } from "antd";
 import {
   DislikeFilled,
   DislikeOutlined,
   LikeFilled,
   LikeOutlined,
+  LockOutlined,
 } from "@ant-design/icons";
+import { ApiError } from "../api/client";
 import { sharePublicApi, visitorId } from "../api/share";
 import type { SharedApplicationView, SharedComment } from "../api/types";
 import { ShareCommentSection } from "../components/ShareCommentSection";
@@ -15,39 +17,107 @@ import { useI18n } from "../i18n";
 import { errorMessage } from "../utils/errors";
 import { formatDate, openExternalLink } from "../utils/format";
 
+type SharePhase = "loading" | "password" | "content" | "denied";
+
 /**
  * 分享页（只读）：/resume-detail/{uuid}。
  *
  * <p>访客通过分享链接查看投递完整内容（与本人端详情一致），
  * 但不提供编辑、删除按钮；链接开放评论时下方展示评论区。</p>
+ *
+ * <p>未公开链接需要访问密码：首次进入展示密码校验页，校验成功后把密码
+ * 写入 URL 查询参数（?password=…），刷新时直接带参数向后端校验；
+ * 参数缺失或校验失败均禁止进入。</p>
  */
 export function SharedApplicationPage() {
   const { t } = useI18n();
   const { message } = AntdApp.useApp();
   const uuid = window.location.pathname.split("/").pop() ?? "";
+  const initialPassword = useMemo(
+    () => new URLSearchParams(window.location.search).get("password") ?? "",
+    [],
+  );
   const [view, setView] = useState<SharedApplicationView | null>(null);
   const [comments, setComments] = useState<SharedComment[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [phase, setPhase] = useState<SharePhase>("loading");
+  const [gateError, setGateError] = useState("");
+  const [password, setPassword] = useState(initialPassword);
+  const [passwordInput, setPasswordInput] = useState("");
+  const [verifying, setVerifying] = useState(false);
   const [reacting, setReacting] = useState(false);
 
-  const load = useCallback(async () => {
-    try {
-      const [data, commentList] = await Promise.all([
-        sharePublicApi.view(uuid, visitorId()),
-        sharePublicApi.comments(uuid, visitorId()),
-      ]);
-      setView(data);
-      setComments(commentList);
-    } catch (error) {
-      message.error(errorMessage(error));
-    } finally {
-      setLoading(false);
+  /** 把已校验通过的密码写回地址栏，刷新时继续携带该参数。 */
+  const syncPasswordToUrl = useCallback((value: string) => {
+    if (!value) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("password") !== value) {
+      url.searchParams.set("password", value);
+      window.history.replaceState(null, "", url.toString());
     }
-  }, [message, uuid]);
+  }, []);
+
+  const load = useCallback(
+    async (pwd: string) => {
+      setPhase("loading");
+      setGateError("");
+      try {
+        const data = await sharePublicApi.view(uuid, visitorId(), pwd || undefined);
+        const commentList = await sharePublicApi.comments(
+          uuid,
+          visitorId(),
+          pwd || undefined,
+        );
+        setView(data);
+        setComments(commentList);
+        setPassword(pwd);
+        setPhase("content");
+        syncPasswordToUrl(pwd);
+      } catch (error) {
+        // 未公开链接未携带密码：进入密码校验页，而不是直接判为失效。
+        if (!pwd && error instanceof ApiError && error.status === 401) {
+          setPhase("password");
+          return;
+        }
+        // URL 携带的密码校验失败（或链接本身失效）：禁止进入。
+        setPhase("denied");
+        setGateError(errorMessage(error));
+      }
+    },
+    [syncPasswordToUrl, uuid],
+  );
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    void load(initialPassword);
+  }, [initialPassword, load]);
+
+  const submitPassword = async () => {
+    if (!passwordInput) {
+      message.warning(t("share.passwordPlaceholder"));
+      return;
+    }
+    setVerifying(true);
+    try {
+      const data = await sharePublicApi.view(uuid, visitorId(), passwordInput);
+      const commentList = await sharePublicApi.comments(
+        uuid,
+        visitorId(),
+        passwordInput,
+      );
+      setView(data);
+      setComments(commentList);
+      setPassword(passwordInput);
+      setPhase("content");
+      syncPasswordToUrl(passwordInput);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 403) {
+        message.error(t("share.passwordIncorrect"));
+      } else {
+        message.error(errorMessage(error));
+      }
+    } finally {
+      setVerifying(false);
+    }
+  };
 
   const reactLink = async (reaction: "like" | "dislike") => {
     if (!view || reacting) return;
@@ -55,8 +125,15 @@ export function SharedApplicationPage() {
     try {
       // 增加/减少模式：已赞/踩时再次点击为取消；反应目标为链接序号 linkId。
       const active = reaction === "like" ? view.liked : view.disliked;
-      await sharePublicApi.react(uuid, "link", view.linkId, reaction, active ? "remove" : "add");
-      await load();
+      await sharePublicApi.react(
+        uuid,
+        "link",
+        view.linkId,
+        reaction,
+        active ? "remove" : "add",
+        password || undefined,
+      );
+      await load(password);
     } catch (error) {
       message.error(errorMessage(error));
     } finally {
@@ -64,10 +141,48 @@ export function SharedApplicationPage() {
     }
   };
 
-  if (loading) {
+  if (phase === "loading") {
     return (
       <div className="page-loading">
         <Spin size="large" />
+      </div>
+    );
+  }
+
+  if (phase === "password") {
+    return (
+      <div className="share-page">
+        <div className="share-gate">
+          <LockOutlined className="share-gate-icon" />
+          <h1>{t("share.passwordGateTitle")}</h1>
+          <p className="muted">{t("share.passwordGateDesc")}</p>
+          <Input.Password
+            value={passwordInput}
+            maxLength={6}
+            autoFocus
+            placeholder={t("share.passwordPlaceholder")}
+            onChange={(event) => setPasswordInput(event.target.value)}
+            onPressEnter={() => void submitPassword()}
+          />
+          <Button type="primary" block loading={verifying} onClick={() => void submitPassword()}>
+            {t("share.passwordEnter")}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (phase === "denied") {
+    return (
+      <div className="share-page">
+        <div className="share-gate">
+          <LockOutlined className="share-gate-icon" />
+          <h1>{t("share.passwordDenied")}</h1>
+          <p className="muted">{gateError || t("share.passwordDeniedDesc")}</p>
+          <Button href="/" type="primary">
+            {t("share.goHome")}
+          </Button>
+        </div>
       </div>
     );
   }
@@ -165,9 +280,10 @@ export function SharedApplicationPage() {
       {view.allowComment && (
         <ShareCommentSection
           shareUuid={uuid}
+          password={password || undefined}
           allowAnonymous={Boolean(view.allowAnonymousComment)}
           comments={comments}
-          onChanged={() => void load()}
+          onChanged={() => void load(password)}
         />
       )}
     </div>

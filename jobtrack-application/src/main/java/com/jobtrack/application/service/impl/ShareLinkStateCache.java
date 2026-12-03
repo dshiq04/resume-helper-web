@@ -15,10 +15,11 @@ import java.time.Duration;
  * 分享链接门禁状态的 Redis 缓存。
  *
  * <p>前端访问 /resume-detail/{uuid} 时，后端先查 Redis 里缓存的链接状态
- * （存在与否、是否在有效期、公开方式、是否可见），命中非 ok 状态直接拒绝；
- * 状态为 ok（或缓存未命中时回源数据库评估）后才进入数据库查询步骤读取投递。</p>
+ * （存在与否、是否在有效期、是否启用），命中非 ok 状态直接拒绝；
+ * 状态为 ok（或缓存未命中时回源数据库评估）后再读取投递，
+ * 未公开链接还会在请求中校验访问密码（密码不进入缓存）。</p>
  *
- * <p>状态值：ok / missing / disabled（未启用或未公开）/ not_started / expired。
+ * <p>状态值：ok / missing / disabled（未启用）/ not_started / expired。
  * 缓存带 TTL 兜底，创建者修改或关闭链接时立即清除，避免旧状态滞后。</p>
  */
 @Slf4j
@@ -40,7 +41,8 @@ public class ShareLinkStateCache {
     private String key(String shareUuid) {
         String prefix = redisSettings.getKeyPrefix() == null || redisSettings.getKeyPrefix().isBlank()
                 ? "" : redisSettings.getKeyPrefix();
-        return prefix + "share:link:state:" + shareUuid;
+        // v2：未公开链接不再作为 disabled 缓存，旧键前缀升级避免沿用历史状态。
+        return prefix + "share:link:state:v2:" + shareUuid;
     }
 
     /** 读取缓存的门禁状态；Redis 不可用或未缓存时返回 null（回源数据库）。 */
