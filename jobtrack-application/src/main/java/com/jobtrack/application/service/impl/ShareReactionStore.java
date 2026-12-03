@@ -17,7 +17,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -210,20 +209,6 @@ public class ShareReactionStore {
             }
         }
         return actorKeys.size() + extra;
-    }
-
-    /** 操作者明细（合并视图），本人端用它展示「谁点了赞/踩」。 */
-    public Set<String> actors(String targetType, Long targetId, String reaction) {
-        Set<String> actorKeys = new HashSet<>(databaseActorKeys(targetType, targetId, reaction));
-        RSet<String> members = set(targetType, targetId, reaction);
-        if (members != null) {
-            try {
-                actorKeys.addAll(members.readAll());
-            } catch (RuntimeException ignored) {
-                // 忽略 Redis 故障，明细以数据库为准。
-            }
-        }
-        return actorKeys;
     }
 
     private List<String> databaseActorKeys(String targetType, Long targetId, String reaction) {

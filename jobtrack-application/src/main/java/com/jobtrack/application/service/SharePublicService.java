@@ -4,6 +4,7 @@ import com.jobtrack.application.pojo.dto.ShareCommentDTO;
 import com.jobtrack.application.pojo.dto.ShareReactionDTO;
 import com.jobtrack.application.pojo.vo.SharedApplicationViewVO;
 import com.jobtrack.application.pojo.vo.SharedCommentVO;
+import com.jobtrack.system.service.AvatarService;
 
 import java.util.List;
 import java.util.Map;
@@ -21,6 +22,9 @@ public interface SharePublicService {
 
     /** 发表评论：匿名需提供昵称，非匿名需登录。返回带最新计数的评论视图。 */
     SharedCommentVO addComment(String shareUuid, ShareCommentDTO request);
+
+    /** 评论者头像（按评论序号读取，避免暴露评论者用户 ID）。 */
+    AvatarService.AvatarData commentAvatar(Long commentId);
 
     /**
      * 点赞/踩（增加/减少模式，按目标序号定位）：

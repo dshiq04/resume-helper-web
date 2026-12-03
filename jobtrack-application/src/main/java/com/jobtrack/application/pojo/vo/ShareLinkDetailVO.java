@@ -6,7 +6,7 @@ import lombok.EqualsAndHashCode;
 import java.util.List;
 
 /**
- * 本人端分享链接详情：链接信息 + 评论树（含点赞/踩人员名单）。
+ * 本人端分享链接详情：链接信息 + 评论树（含赞/踩数量与匿名联系方式）。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)

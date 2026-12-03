@@ -10,8 +10,8 @@ import java.util.List;
 /**
  * 分享页评论视图。
  *
- * <p>对外（公开接口）只暴露展示字段；本人端详情额外返回
- * likedUserIds / dislikedUserIds（登录用户的点赞/踩人员名单）与匿名联系方式。</p>
+ * <p>对外只暴露展示字段：昵称、头像、内容、时间、赞/踩数量、匿名标记；
+ * 不返回任何点赞/踩用户 ID，本人端详情额外返回匿名联系方式。</p>
  */
 @Data
 public class SharedCommentVO {
@@ -28,12 +28,6 @@ public class SharedCommentVO {
 
     /** 登录评论者的头像地址；匿名评论或未设置头像时为 null（前端显示占位头像）。 */
     private String avatarUrl;
-
-    /** 本人端：登录用户的点赞人 ID 列表。 */
-    private List<Long> likedUserIds;
-
-    /** 本人端：登录用户的点踩人 ID 列表。 */
-    private List<Long> dislikedUserIds;
 
     /** 分享页：当前访问者已点赞（true 时按钮高亮，再次点击为取消）。 */
     private Boolean liked;

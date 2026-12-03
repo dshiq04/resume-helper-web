@@ -260,7 +260,7 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         List<ShareComment> comments = commentMapper.selectList(Wrappers.<ShareComment>lambdaQuery()
                 .eq(ShareComment::getShareLinkId, link.getId())
                 .orderByAsc(ShareComment::getCreatedAt));
-        Map<Long, String> avatars = avatarResolver.resolve(comments.stream()
+        Set<Long> avatarUserIds = avatarResolver.usersWithAvatar(comments.stream()
                 .map(ShareComment::getUserId)
                 .filter(Objects::nonNull)
                 .toList());
@@ -268,19 +268,13 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         List<SharedCommentVO> roots = new ArrayList<>();
         for (ShareComment comment : comments) {
             SharedCommentVO item = SharedCommentVO.of(comment);
-            if (comment.getUserId() != null) {
-                item.setAvatarUrl(avatars.get(comment.getUserId()));
+            if (comment.getUserId() != null && avatarUserIds.contains(comment.getUserId())) {
+                item.setAvatarUrl(CommentAvatarResolver.avatarUrl(comment.getId()));
             }
             item.setLikes(reactionStore.count(ShareReactionStore.TARGET_COMMENT,
                     comment.getId(), ShareReactionStore.REACTION_LIKE));
             item.setDislikes(reactionStore.count(ShareReactionStore.TARGET_COMMENT,
                     comment.getId(), ShareReactionStore.REACTION_DISLIKE));
-            Set<String> likes = reactionStore.actors(ShareReactionStore.TARGET_COMMENT,
-                    comment.getId(), ShareReactionStore.REACTION_LIKE);
-            Set<String> dislikes = reactionStore.actors(ShareReactionStore.TARGET_COMMENT,
-                    comment.getId(), ShareReactionStore.REACTION_DISLIKE);
-            item.setLikedUserIds(userIds(likes));
-            item.setDislikedUserIds(userIds(dislikes));
             item.setContact(comment.getContact());
             byId.put(comment.getId(), item);
         }
@@ -297,17 +291,6 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         }
         vo.setComments(roots);
         return vo;
-    }
-
-    private List<Long> userIds(Set<String> actorKeys) {
-        Set<Long> ids = new HashSet<>();
-        for (String actorKey : actorKeys) {
-            Long userId = ShareReactionStore.parseUserId(actorKey);
-            if (userId != null) {
-                ids.add(userId);
-            }
-        }
-        return new ArrayList<>(ids);
     }
 
     private void copyLink(ShareLink link, ShareLinkVO vo) {

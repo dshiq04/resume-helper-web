@@ -19,6 +19,7 @@ import com.jobtrack.common.context.TenantContext;
 import com.jobtrack.common.exception.BusinessException;
 import com.jobtrack.system.security.AuthPrincipal;
 import com.jobtrack.system.security.SecurityUtils;
+import com.jobtrack.system.service.AvatarService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,6 +31,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * 分享页公开实现。
@@ -48,6 +50,7 @@ public class SharePublicServiceImpl implements SharePublicService {
     private final ShareReactionStore reactionStore;
     private final ShareLinkStateCache stateCache;
     private final CommentAvatarResolver avatarResolver;
+    private final AvatarService avatarService;
 
     @Override
     public SharedApplicationViewVO view(String shareUuid, String visitorId) {
@@ -319,7 +322,11 @@ public class SharePublicServiceImpl implements SharePublicService {
     /** 评论按 parentId 组装为回复树；includeContact 仅本人端详情使用。 */
     private List<SharedCommentVO> buildTree(List<ShareComment> comments, boolean includeContact,
                                             String actorKey) {
-        Map<Long, String> avatars = avatarUrls(comments);
+        // 只取「有头像的用户 ID」用于判断，不把用户 ID 写进响应。
+        Set<Long> avatarUserIds = avatarResolver.usersWithAvatar(comments.stream()
+                .map(ShareComment::getUserId)
+                .filter(Objects::nonNull)
+                .toList());
         Map<Long, SharedCommentVO> byId = new LinkedHashMap<>();
         for (ShareComment comment : comments) {
             SharedCommentVO item = SharedCommentVO.of(comment);
@@ -328,8 +335,9 @@ public class SharePublicServiceImpl implements SharePublicService {
             item.setDislikes(reactionStore.count(ShareReactionStore.TARGET_COMMENT,
                     comment.getId(), ShareReactionStore.REACTION_DISLIKE));
             // 登录评论者显示本人头像；匿名评论使用默认占位头像。
-            if (comment.getUserId() != null) {
-                item.setAvatarUrl(avatars.get(comment.getUserId()));
+            // 头像地址按评论序号读取，避免把评论者用户 ID 暴露给前端。
+            if (comment.getUserId() != null && avatarUserIds.contains(comment.getUserId())) {
+                item.setAvatarUrl(commentAvatarUrl(comment.getId()));
             }
             // 当前访问者在该评论（按评论序号定位）上的反应方向。
             if (actorKey != null) {
@@ -359,13 +367,21 @@ public class SharePublicServiceImpl implements SharePublicService {
     }
 
     /**
-     * 批量解析登录评论者的头像地址：一次性按用户 ID 查 user_profile，
-     * 再通过 AvatarService 转成可访问的 URL；匿名评论（userId 为空）不处理。
+     * 评论头像地址：公开接口按评论序号读取，避免把评论者用户 ID 暴露给前端。
      */
-    private Map<Long, String> avatarUrls(List<ShareComment> comments) {
-        return avatarResolver.resolve(comments.stream()
-                .map(ShareComment::getUserId)
-                .filter(Objects::nonNull)
-                .toList());
+    private String commentAvatarUrl(Long commentId) {
+        return CommentAvatarResolver.avatarUrl(commentId);
+    }
+
+    @Override
+    public AvatarService.AvatarData commentAvatar(Long commentId) {
+        ShareComment comment = commentMapper.selectById(commentId);
+        if (comment == null || !Boolean.TRUE.equals(comment.getEnabled())) {
+            throw BusinessException.notFound("comment_not_found", "评论不存在");
+        }
+        if (comment.getUserId() == null) {
+            throw BusinessException.notFound("avatar_missing", "未设置头像");
+        }
+        return avatarService.read(comment.getUserId());
     }
 }

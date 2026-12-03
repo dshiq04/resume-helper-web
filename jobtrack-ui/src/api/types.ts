@@ -522,8 +522,6 @@ export interface SharedComment {
   anonymous: boolean;
   /** 登录评论者的头像地址；匿名评论或未设置头像时为空。 */
   avatarUrl?: string | null;
-  likedUserIds?: number[];
-  dislikedUserIds?: number[];
   /** 当前访客已点赞（true 时按钮高亮，再次点击为取消）。 */
   liked?: boolean;
   /** 当前访客已点踩。 */

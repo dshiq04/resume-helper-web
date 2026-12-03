@@ -440,23 +440,9 @@ function ShareCommentsPanel({ detail }: { detail: ShareLinkDetail }) {
       <div className="share-manage-reactions">
         <span>
           {t("share.like")} {comment.likes}
-          {comment.likedUserIds && comment.likedUserIds.length > 0 && (
-            <span className="muted">
-              {" "}
-              ({t("share.manage.people", { people: comment.likedUserIds.length })}：ID{" "}
-              {comment.likedUserIds.join(", ")})
-            </span>
-          )}
         </span>
         <span>
           {t("share.dislike")} {comment.dislikes}
-          {comment.dislikedUserIds && comment.dislikedUserIds.length > 0 && (
-            <span className="muted">
-              {" "}
-              ({t("share.manage.people", { people: comment.dislikedUserIds.length })}：ID{" "}
-              {comment.dislikedUserIds.join(", ")})
-            </span>
-          )}
         </span>
       </div>
     </div>

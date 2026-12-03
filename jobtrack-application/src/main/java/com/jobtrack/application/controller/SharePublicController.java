@@ -6,8 +6,11 @@ import com.jobtrack.application.pojo.vo.SharedApplicationViewVO;
 import com.jobtrack.application.pojo.vo.SharedCommentVO;
 import com.jobtrack.application.service.SharePublicService;
 import com.jobtrack.common.api.Result;
+import com.jobtrack.system.service.AvatarService;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -16,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 
@@ -52,5 +56,19 @@ public class SharePublicController {
     public Result<Map<String, Object>> react(@PathVariable String uuid,
                                              @Valid @RequestBody ShareReactionDTO request) {
         return Result.success(sharePublicService.react(uuid, request));
+    }
+
+    /**
+     * 评论者头像：按评论序号读取，避免在评论数据中暴露评论者用户 ID。
+     * 与公开分享接口同域 permitAll，便于 &lt;img&gt; 直接展示。
+     */
+    @GetMapping("/comments/{commentId}/avatar")
+    public void commentAvatar(@PathVariable Long commentId, HttpServletResponse response)
+            throws IOException {
+        AvatarService.AvatarData data = sharePublicService.commentAvatar(commentId);
+        response.setContentType(data.contentType());
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "max-age=600, public");
+        response.setContentLength(data.data().length);
+        response.getOutputStream().write(data.data());
     }
 }

@@ -8,17 +8,17 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
- * 评论区头像解析：按评论者用户 ID 批量读取 user_profile，
- * 再通过 AvatarService 转成可访问的头像地址。
+ * 评论区头像解析：按评论者用户 ID 批量判断是否设置了头像。
  *
- * <p>分享页对未登录访客开放，查询时没有租户上下文，这里按用户 ID
- * 直接查询（绕过租户拦截器）；匿名评论（userId 为空）不解析。</p>
+ * <p>这里只返回「有头像的用户 ID 集合」，不会把用户 ID 发给前端：
+ * 评论视图中的头像地址统一使用按评论序号读取的
+ * {@code /api/share/comments/{commentId}/avatar}，避免泄漏评论者用户 ID。</p>
  */
 @Slf4j
 @Component
@@ -28,28 +28,32 @@ public class CommentAvatarResolver {
     private final UserProfileMapper profileMapper;
     private final AvatarService avatarService;
 
-    public Map<Long, String> resolve(List<Long> userIds) {
-        List<Long> distinct = userIds.stream()
+    /** 评论头像的公开地址：按评论序号读取，不暴露评论者用户 ID。 */
+    public static String avatarUrl(Long commentId) {
+        return "/api/share/comments/" + commentId + "/avatar";
+    }
+
+    /** 返回这些用户中确实可读取到头像的用户 ID 集合。 */
+    public Set<Long> usersWithAvatar(List<Long> userIds) {        List<Long> distinct = userIds.stream()
                 .filter(Objects::nonNull)
                 .distinct()
                 .toList();
         if (distinct.isEmpty()) {
-            return Map.of();
+            return Set.of();
         }
-        Map<Long, String> avatars = new HashMap<>();
+        Set<Long> result = new HashSet<>();
         try {
             List<UserProfile> profiles = profileMapper.selectAvatarsIgnoreTenant(
                     new ArrayList<>(distinct));
             for (UserProfile profile : profiles) {
-                String url = avatarService.url(profile.getUserId(), profile.getAvatarUrl());
-                if (url != null) {
-                    avatars.put(profile.getUserId(), url);
+                if (avatarService.url(profile.getUserId(), profile.getAvatarUrl()) != null) {
+                    result.add(profile.getUserId());
                 }
             }
         } catch (RuntimeException exception) {
             // 头像解析失败不影响评论本身展示，前端回退到占位头像。
             log.warn("评论区头像解析失败: {}", exception.getMessage());
         }
-        return avatars;
+        return result;
     }
 }
