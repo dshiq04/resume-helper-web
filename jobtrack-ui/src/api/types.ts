@@ -560,6 +560,18 @@ export interface SharedApplicationView {
   history: HistoryResponse;
 }
 
+/** 分享操作弹窗信息：分享记录 ID 校验通过后返回。 */
+export interface ShareInfo {
+  id: number;
+  applicationId: number;
+  shareUuid: string;
+  isPublic: boolean;
+  /** 未公开链接的访问密码；公开链接为空。 */
+  password?: string | null;
+  companyName?: string | null;
+  position?: string | null;
+}
+
 export interface ShareLinkDetail extends ShareLink {
   comments: SharedComment[];
 }

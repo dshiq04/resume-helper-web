@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.jobtrack.application.mapper.ApplicationRecordMapper;
 import com.jobtrack.application.mapper.ShareCommentMapper;
 import com.jobtrack.application.mapper.ShareLinkMapper;
+import com.jobtrack.application.pojo.dto.ShareAccessVerifyDTO;
 import com.jobtrack.application.pojo.dto.ShareCommentDTO;
 import com.jobtrack.application.pojo.dto.ShareReactionDTO;
 import com.jobtrack.application.pojo.po.ApplicationRecord;
@@ -20,6 +21,7 @@ import com.jobtrack.common.exception.BusinessException;
 import com.jobtrack.system.security.AuthPrincipal;
 import com.jobtrack.system.security.SecurityUtils;
 import com.jobtrack.system.service.AvatarService;
+import com.jobtrack.system.service.CaptchaService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -51,6 +53,17 @@ public class SharePublicServiceImpl implements SharePublicService {
     private final ShareLinkStateCache stateCache;
     private final CommentAvatarResolver avatarResolver;
     private final AvatarService avatarService;
+    private final CaptchaService captchaService;
+
+    /**
+     * 未公开链接首次进入：先校验一次性图形验证码，再校验访问密码。
+     * 验证码先校验可以避免绕过验证码反复猜测密码。
+     */
+    @Override
+    public void verifyAccess(String shareUuid, ShareAccessVerifyDTO request) {
+        captchaService.verify(request.getCaptchaId(), request.getCaptchaCode());
+        requireValidLink(shareUuid, request.getPassword());
+    }
 
     @Override
     public SharedApplicationViewVO view(String shareUuid, String visitorId, String password) {

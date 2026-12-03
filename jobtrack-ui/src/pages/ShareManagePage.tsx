@@ -23,14 +23,16 @@ import {
   EditOutlined,
   EyeOutlined,
   MessageOutlined,
+  QrcodeOutlined,
   ReloadOutlined,
   StopOutlined,
   UserOutlined,
 } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
 import { shareApi, sharePageUrl } from "../api/share";
-import type { ShareLinkDetail, ShareLinkManage } from "../api/types";
+import type { ShareInfo, ShareLinkDetail, ShareLinkManage } from "../api/types";
 import { PageHeader } from "../components/PageHeader";
+import { ShareInfoModal } from "../components/ShareInfoModal";
 import { StatusChip } from "../components/StatusChip";
 import { useI18n } from "../i18n";
 import { errorMessage } from "../utils/errors";
@@ -49,6 +51,8 @@ export function ShareManagePage() {
   const [editing, setEditing] = useState<ShareLinkManage | null>(null);
   const [detail, setDetail] = useState<ShareLinkDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [shareInfo, setShareInfo] = useState<ShareInfo | null>(null);
+  const [sharingId, setSharingId] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -73,6 +77,21 @@ export function ShareManagePage() {
       message.error(errorMessage(error));
     } finally {
       setDetailLoading(false);
+    }
+  };
+
+  /**
+   * 分享操作：按分享记录 ID 请求后端校验（分享记录 → 投递记录 → 未公开密码），
+   * 全部通过后弹窗展示二维码、分享链接与访问密码。
+   */
+  const openShare = async (link: ShareLinkManage) => {
+    setSharingId(link.id);
+    try {
+      setShareInfo(await shareApi.info(link.id));
+    } catch (error) {
+      message.error(errorMessage(error));
+    } finally {
+      setSharingId(null);
     }
   };
 
@@ -191,6 +210,15 @@ export function ShareManagePage() {
           >
             {t("share.manage.viewComments")}
           </Button>
+          <Button
+            size="small"
+            type="text"
+            icon={<QrcodeOutlined />}
+            loading={sharingId === link.id}
+            onClick={() => void openShare(link)}
+          >
+            {t("share.manage.share")}
+          </Button>
           <Button size="small" type="text" icon={<EditOutlined />} onClick={() => setEditing(link)}>
             {t("common.edit")}
           </Button>
@@ -279,6 +307,8 @@ export function ShareManagePage() {
           }}
         />
       )}
+
+      <ShareInfoModal info={shareInfo} onClose={() => setShareInfo(null)} />
 
       <Modal
         open={detail !== null}

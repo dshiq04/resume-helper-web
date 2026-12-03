@@ -3,6 +3,7 @@ package com.jobtrack.application.service;
 import com.jobtrack.application.pojo.dto.ShareLinkCreateDTO;
 import com.jobtrack.application.pojo.dto.ShareLinkUpdateDTO;
 import com.jobtrack.application.pojo.vo.ShareLinkDetailVO;
+import com.jobtrack.application.pojo.vo.ShareLinkInfoVO;
 import com.jobtrack.application.pojo.vo.ShareLinkManageVO;
 import com.jobtrack.application.pojo.vo.ShareLinkVO;
 
@@ -40,4 +41,10 @@ public interface ShareLinkService {
 
     /** 链接详情：评论树（含赞/踩人数与登录用户 ID 名单）。 */
     ShareLinkDetailVO detail(String shareUuid);
+
+    /**
+     * 分享操作弹窗信息：按分享记录 ID 校验分享记录、投递记录与未公开密码，
+     * 全部通过后返回前端生成二维码/分享地址所需内容。
+     */
+    ShareLinkInfoVO info(Long id);
 }

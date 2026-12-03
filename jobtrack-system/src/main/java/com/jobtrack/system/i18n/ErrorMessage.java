@@ -113,6 +113,7 @@ public final class ErrorMessage {
     // region 分享链接
     public static final String SHARE_PASSWORD_REQUIRED = "SHARE_PASSWORD_REQUIRED";
     public static final String SHARE_PASSWORD_INCORRECT = "SHARE_PASSWORD_INCORRECT";
+    public static final String SHARE_PASSWORD_TOO_LONG = "SHARE_PASSWORD_TOO_LONG";
     // endregion
 
     // region 管理员与权限

@@ -6,10 +6,13 @@ import {
   LikeFilled,
   LikeOutlined,
   LockOutlined,
+  ReloadOutlined,
 } from "@ant-design/icons";
+import { authApi } from "../api/auth";
 import { ApiError } from "../api/client";
+import { configApi } from "../api/config";
 import { sharePublicApi, visitorId } from "../api/share";
-import type { SharedApplicationView, SharedComment } from "../api/types";
+import type { CaptchaResponse, SharedApplicationView, SharedComment } from "../api/types";
 import { ShareCommentSection } from "../components/ShareCommentSection";
 import { PriorityChip, StatusChip } from "../components/StatusChip";
 import { StatusTimeline } from "../components/StatusTimeline";
@@ -43,8 +46,39 @@ export function SharedApplicationPage() {
   const [gateError, setGateError] = useState("");
   const [password, setPassword] = useState(initialPassword);
   const [passwordInput, setPasswordInput] = useState("");
+  const [captchaEnabled, setCaptchaEnabled] = useState(false);
+  const [captcha, setCaptcha] = useState<CaptchaResponse | null>(null);
+  const [captchaCode, setCaptchaCode] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [reacting, setReacting] = useState(false);
+
+  const loadCaptcha = useCallback(async () => {
+    try {
+      setCaptcha(await authApi.captcha());
+    } catch {
+      setCaptcha(null);
+    }
+  }, []);
+
+  // 公共配置决定是否展示验证码；开启时立即拉取一张验证码图片。
+  useEffect(() => {
+    let active = true;
+    void configApi
+      .get()
+      .then((config) => {
+        if (!active) return;
+        setCaptchaEnabled(config.captchaEnabled);
+        if (config.captchaEnabled) {
+          void loadCaptcha();
+        }
+      })
+      .catch(() => {
+        if (active) setCaptchaEnabled(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [loadCaptcha]);
 
   /** 把已校验通过的密码写回地址栏，刷新时继续携带该参数。 */
   const syncPasswordToUrl = useCallback((value: string) => {
@@ -90,13 +124,31 @@ export function SharedApplicationPage() {
     void load(initialPassword);
   }, [initialPassword, load]);
 
+  const canSubmit = Boolean(passwordInput.trim())
+    && (!captchaEnabled || (Boolean(captchaCode.trim()) && captcha !== null));
+
   const submitPassword = async () => {
-    if (!passwordInput) {
+    // 前端先校验必填项，再交给后端校验验证码与密码。
+    if (!passwordInput.trim()) {
       message.warning(t("share.passwordPlaceholder"));
+      return;
+    }
+    if (captchaEnabled && !captchaCode.trim()) {
+      message.warning(t("auth.captchaPlaceholder"));
+      return;
+    }
+    if (captchaEnabled && !captcha) {
+      message.warning(t("auth.captchaRefresh"));
+      void loadCaptcha();
       return;
     }
     setVerifying(true);
     try {
+      await sharePublicApi.verify(uuid, {
+        password: passwordInput,
+        captchaId: captchaEnabled ? captcha?.captchaId : undefined,
+        captchaCode: captchaEnabled ? captchaCode : undefined,
+      });
       const data = await sharePublicApi.view(uuid, visitorId(), passwordInput);
       const commentList = await sharePublicApi.comments(
         uuid,
@@ -109,6 +161,11 @@ export function SharedApplicationPage() {
       setPhase("content");
       syncPasswordToUrl(passwordInput);
     } catch (error) {
+      // 验证码为一次性使用，失败后统一刷新，避免用户反复提交同一张图。
+      if (captchaEnabled) {
+        setCaptchaCode("");
+        void loadCaptcha();
+      }
       if (error instanceof ApiError && error.status === 403) {
         message.error(t("share.passwordIncorrect"));
       } else {
@@ -157,6 +214,7 @@ export function SharedApplicationPage() {
           <h1>{t("share.passwordGateTitle")}</h1>
           <p className="muted">{t("share.passwordGateDesc")}</p>
           <Input.Password
+            size="large"
             value={passwordInput}
             maxLength={6}
             autoFocus
@@ -164,7 +222,39 @@ export function SharedApplicationPage() {
             onChange={(event) => setPasswordInput(event.target.value)}
             onPressEnter={() => void submitPassword()}
           />
-          <Button type="primary" block loading={verifying} onClick={() => void submitPassword()}>
+          {captchaEnabled && (
+            <div className="captcha-row share-gate-captcha">
+              <Input
+                size="large"
+                value={captchaCode}
+                maxLength={8}
+                placeholder={t("auth.captchaPlaceholder")}
+                onChange={(event) => setCaptchaCode(event.target.value)}
+                onPressEnter={() => void submitPassword()}
+              />
+              <button
+                type="button"
+                className="captcha-image"
+                onClick={() => void loadCaptcha()}
+                title={t("auth.captchaRefresh")}
+              >
+                {captcha ? (
+                  <img src={captcha.image} alt={t("auth.captcha")} />
+                ) : (
+                  <ReloadOutlined />
+                )}
+              </button>
+            </div>
+          )}
+          <Button
+            type="primary"
+            size="large"
+            block
+            loading={verifying}
+            disabled={!canSubmit}
+            className="share-gate-submit"
+            onClick={() => void submitPassword()}
+          >
             {t("share.passwordEnter")}
           </Button>
         </div>

@@ -1,5 +1,6 @@
 package com.jobtrack.application.controller;
 
+import com.jobtrack.application.pojo.dto.ShareAccessVerifyDTO;
 import com.jobtrack.application.pojo.dto.ShareCommentDTO;
 import com.jobtrack.application.pojo.dto.ShareReactionDTO;
 import com.jobtrack.application.pojo.vo.SharedApplicationViewVO;
@@ -33,6 +34,14 @@ import java.util.Map;
 public class SharePublicController {
 
     private final SharePublicService sharePublicService;
+
+    /** 未公开链接首次进入：校验一次性图形验证码与访问密码。 */
+    @PostMapping("/{uuid}/verify")
+    public Result<Map<String, Object>> verifyAccess(@PathVariable String uuid,
+                                                    @Valid @RequestBody ShareAccessVerifyDTO request) {
+        sharePublicService.verifyAccess(uuid, request);
+        return Result.success(Map.of("verified", true));
+    }
 
     @GetMapping("/{uuid}")
     public Result<SharedApplicationViewVO> view(@PathVariable String uuid,

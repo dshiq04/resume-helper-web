@@ -12,6 +12,7 @@ import com.jobtrack.application.pojo.po.ShareComment;
 import com.jobtrack.application.pojo.po.ShareLink;
 import com.jobtrack.application.pojo.po.ShareReaction;
 import com.jobtrack.application.pojo.vo.ShareLinkDetailVO;
+import com.jobtrack.application.pojo.vo.ShareLinkInfoVO;
 import com.jobtrack.application.pojo.vo.ShareLinkManageVO;
 import com.jobtrack.application.pojo.vo.SharedCommentVO;
 import com.jobtrack.application.pojo.vo.ShareLinkVO;
@@ -307,6 +308,35 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         }
         vo.setComments(roots);
         return vo;
+    }
+
+    /**
+     * 分享操作弹窗信息：严格按「分享记录 → 投递记录 → 未公开密码」顺序校验，
+     * 任一步不通过立即抛异常，由前端提示对应原因。
+     */
+    @Override
+    public ShareLinkInfoVO info(Long id) {
+        // ① 分享记录存在且属于当前租户。
+        ShareLink link = linkMapper.selectById(id);
+        if (link == null || TenantContext.require() != link.getTenantId()) {
+            throw BusinessException.notFound("not_found", "分享链接不存在");
+        }
+        // ② 关联的公司投递记录存在。
+        ApplicationRecord record = applicationMapper.selectById(link.getApplicationId());
+        if (record == null) {
+            throw BusinessException.notFound("not_found", "投递记录不存在");
+        }
+        // ③ 未公开状态必须有密码且不超过 6 位。
+        if (!Boolean.TRUE.equals(link.getIsPublic())) {
+            String password = normalizePassword(link.getPassword());
+            if (password == null) {
+                throw BusinessException.badRequest("share_password_required", "该分享链接未设置访问密码");
+            }
+            if (password.length() > 6) {
+                throw BusinessException.badRequest("share_password_too_long", "访问密码最多 6 位");
+            }
+        }
+        return ShareLinkInfoVO.of(link, record);
     }
 
     private void copyLink(ShareLink link, ShareLinkVO vo) {

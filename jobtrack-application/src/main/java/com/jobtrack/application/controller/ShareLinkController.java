@@ -3,6 +3,7 @@ package com.jobtrack.application.controller;
 import com.jobtrack.application.pojo.dto.ShareLinkCreateDTO;
 import com.jobtrack.application.pojo.dto.ShareLinkUpdateDTO;
 import com.jobtrack.application.pojo.vo.ShareLinkDetailVO;
+import com.jobtrack.application.pojo.vo.ShareLinkInfoVO;
 import com.jobtrack.application.pojo.vo.ShareLinkManageVO;
 import com.jobtrack.application.pojo.vo.ShareLinkVO;
 import com.jobtrack.application.service.ShareLinkService;
@@ -79,5 +80,14 @@ public class ShareLinkController {
     @GetMapping("/share-links/{uuid}")
     public Result<ShareLinkDetailVO> detail(@PathVariable String uuid) {
         return Result.success(shareLinkService.detail(uuid));
+    }
+
+    /**
+     * 分享操作弹窗：按分享记录 ID 校验分享记录、投递记录与未公开密码，
+     * 通过后返回前端生成二维码/分享地址所需内容。
+     */
+    @GetMapping("/share-links/{id}/share-info")
+    public Result<ShareLinkInfoVO> shareInfo(@PathVariable Long id) {
+        return Result.success(shareLinkService.info(id));
     }
 }

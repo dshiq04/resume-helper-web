@@ -1,5 +1,6 @@
 import { request } from "./client";
 import type {
+  ShareInfo,
   ShareLink,
   ShareLinkDetail,
   ShareLinkManage,
@@ -51,6 +52,13 @@ export const shareApi = {
   detail(uuid: string) {
     return request<ShareLinkDetail>(`/share-links/${uuid}`);
   },
+  /**
+   * 分享操作弹窗信息：后端按分享记录 ID 校验分享记录 → 投递记录 → 未公开密码，
+   * 任一不通过抛异常；通过后返回前端生成分享地址所需内容。
+   */
+  info(id: number) {
+    return request<ShareInfo>(`/share-links/${id}/share-info`);
+  },
 };
 
 /** 拼接公开分享接口的查询参数；password 仅未公开链接需要。 */
@@ -75,6 +83,17 @@ export function sharePageUrl(shareUuid: string) {
 
 /** 分享页公开接口（无需登录），对应后端 SharePublicController。 */
 export const sharePublicApi = {
+  /** 未公开链接首次进入：服务端校验一次性图形验证码与访问密码。 */
+  verify(
+    uuid: string,
+    input: { password?: string; captchaId?: string; captchaCode?: string },
+  ) {
+    return request<{ verified: boolean }>(`/share/${uuid}/verify`, {
+      method: "POST",
+      data: input,
+      handleUnauthorized: false,
+    });
+  },
   /**
    * visitorId 用于后端识别匿名访客当前的赞/踩状态。
    * 未公开链接必须携带 password；公开链接会忽略该参数。
