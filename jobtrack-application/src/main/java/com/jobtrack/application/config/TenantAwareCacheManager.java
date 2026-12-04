@@ -23,7 +23,7 @@ public class TenantAwareCacheManager implements CacheManager {
 
     @Override
     public Cache getCache(String name) {
-        Long tenantId = TenantContext.get();
+        String tenantId = TenantContext.get();
         String scopedName = tenantId == null ? name : name + "@tenant:" + tenantId;
         return delegate.getCache(scopedName);
     }

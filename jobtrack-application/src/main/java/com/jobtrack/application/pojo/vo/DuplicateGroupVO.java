@@ -19,7 +19,7 @@ public class DuplicateGroupVO {
 
     @Data
     public static class DuplicateItem {
-        private Long id;
+        private String id;
         private String companyName;
         private String position;
         private String status;

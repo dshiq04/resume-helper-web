@@ -17,7 +17,7 @@ import { useI18n } from "../../i18n";
 import { errorMessage } from "../../utils/errors";
 
 interface GrantValues {
-  userId: number;
+  userId: string;
   code: string;
 }
 

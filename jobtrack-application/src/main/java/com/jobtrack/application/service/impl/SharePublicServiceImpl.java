@@ -195,7 +195,7 @@ public class SharePublicServiceImpl implements SharePublicService {
     }
 
     /** 当前访问者对目标（按序号定位）的反应方向：like / dislike / null。 */
-    private String myReaction(String targetType, Long targetId, String visitorId) {
+    private String myReaction(String targetType, String targetId, String visitorId) {
         String actorKey = myVisitorKey(visitorId);
         if (actorKey == null) {
             return null;
@@ -235,7 +235,7 @@ public class SharePublicServiceImpl implements SharePublicService {
 
         AuthPrincipal principal = SecurityUtils.authenticated() ? SecurityUtils.current() : null;
         String actorKey;
-        Long actorUserId;
+        String actorUserId;
         if (principal != null) {
             actorKey = "user:" + principal.id();
             actorUserId = principal.id();
@@ -354,11 +354,11 @@ public class SharePublicServiceImpl implements SharePublicService {
     private List<SharedCommentVO> buildTree(List<ShareComment> comments, boolean includeContact,
                                             String actorKey) {
         // 只取「有头像的用户 ID」用于判断，不把用户 ID 写进响应。
-        Set<Long> avatarUserIds = avatarResolver.usersWithAvatar(comments.stream()
+        Set<String> avatarUserIds = avatarResolver.usersWithAvatar(comments.stream()
                 .map(ShareComment::getUserId)
                 .filter(Objects::nonNull)
                 .toList());
-        Map<Long, SharedCommentVO> byId = new LinkedHashMap<>();
+        Map<String, SharedCommentVO> byId = new LinkedHashMap<>();
         for (ShareComment comment : comments) {
             SharedCommentVO item = SharedCommentVO.of(comment);
             item.setLikes(reactionStore.count(ShareReactionStore.TARGET_COMMENT,
@@ -400,12 +400,12 @@ public class SharePublicServiceImpl implements SharePublicService {
     /**
      * 评论头像地址：公开接口按评论序号读取，避免把评论者用户 ID 暴露给前端。
      */
-    private String commentAvatarUrl(Long commentId) {
+    private String commentAvatarUrl(String commentId) {
         return CommentAvatarResolver.avatarUrl(commentId);
     }
 
     @Override
-    public AvatarService.AvatarData commentAvatar(Long commentId) {
+    public AvatarService.AvatarData commentAvatar(String commentId) {
         ShareComment comment = commentMapper.selectById(commentId);
         if (comment == null || !Boolean.TRUE.equals(comment.getEnabled())) {
             throw BusinessException.notFound("comment_not_found", "评论不存在");

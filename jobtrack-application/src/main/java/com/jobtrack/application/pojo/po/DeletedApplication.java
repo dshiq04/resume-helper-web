@@ -17,13 +17,13 @@ import java.time.LocalDateTime;
 @TableName("deleted_applications")
 public class DeletedApplication {
 
-    @TableId(type = IdType.AUTO)
-    private Long id;
+    @TableId(type = IdType.ASSIGN_ID)
+    private String id;
 
     @JsonIgnore
-    private Long tenantId;
+    private String tenantId;
 
-    private Long originalId;
+    private String originalId;
 
     private String companyName;
 

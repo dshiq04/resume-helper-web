@@ -20,7 +20,7 @@ public class PermissionServiceImpl implements PermissionService {
     private final SysPermissionMapper permissionMapper;
     private final SysUserPermissionMapper userPermissionMapper;
 
-    public List<String> permissionsOf(Long userId) {
+    public List<String> permissionsOf(String userId) {
         if (userId == null) {
             return List.of();
         }
@@ -34,7 +34,7 @@ public class PermissionServiceImpl implements PermissionService {
     }
 
     @Transactional
-    public void grant(Long userId, String code) {
+    public void grant(String userId, String code) {
         SysPermission permission = permissionMapper.selectByCodeIgnoreTenant(code);
         if (permission == null) {
             throw BusinessException.internal("permission_missing", "权限不存在: " + code);
@@ -49,7 +49,7 @@ public class PermissionServiceImpl implements PermissionService {
     }
 
     @Transactional
-    public void revoke(Long userId, String code) {
+    public void revoke(String userId, String code) {
         SysPermission permission = permissionMapper.selectByCodeIgnoreTenant(code);
         if (permission == null) {
             throw BusinessException.notFound("permission_missing", "权限不存在: " + code);
@@ -59,11 +59,11 @@ public class PermissionServiceImpl implements PermissionService {
                 .eq(SysUserPermission::getPermissionId, permission.getId()));
     }
 
-    public boolean has(Long userId, String code) {
+    public boolean has(String userId, String code) {
         return userId != null && userPermissionMapper.countByUserAndCode(userId, code) > 0;
     }
 
-    public boolean hasElevated(Long userId) {
+    public boolean hasElevated(String userId) {
         List<String> codes = permissionsOf(userId);
         return codes.stream().anyMatch(code -> !"USER".equalsIgnoreCase(code));
     }
@@ -83,7 +83,7 @@ public class PermissionServiceImpl implements PermissionService {
     }
 
     /** 用户当前权限数量，迁移判断用。 */
-    public long countUserPermissions(Long userId) {
+    public long countUserPermissions(String userId) {
         return userPermissionMapper.selectCount(Wrappers.<SysUserPermission>lambdaQuery()
                 .eq(SysUserPermission::getUserId, userId));
     }

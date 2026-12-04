@@ -8,7 +8,7 @@ import java.time.LocalDateTime;
 @Data
 public class UserActivityVO {
 
-    private Long userId;
+    private String userId;
     private LocalDateTime lastOperationAt;
     private LocalDateTime lastLoginAt;
 }

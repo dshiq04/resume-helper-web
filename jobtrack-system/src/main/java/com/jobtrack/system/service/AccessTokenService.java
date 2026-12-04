@@ -17,16 +17,16 @@ public interface AccessTokenService {
     /** 授权码可授权的数据范围，与 ApiResource 的鉴权路径一一对应。 */
     List<String> ALL_RESOURCES = List.of("applications", "resumes", "statistics", "profile");
 
-    List<AccessTokenVO> list(Long userId);
+    List<AccessTokenVO> list(String userId);
 
     /** 删除指定用户授权码在 Redis 中的缓存，用于级联删除用户。 */
-    void evictUserCache(Long userId);
+    void evictUserCache(String userId);
 
-    AccessTokenVO create(Long tenantId, Long userId, AccessTokenCreateDTO request);
+    AccessTokenVO create(String tenantId, String userId, AccessTokenCreateDTO request);
 
-    void delete(Long userId, Long id);
+    void delete(String userId, String id);
 
-    AccessTokenVO setEnabled(Long userId, Long id, boolean enabled);
+    AccessTokenVO setEnabled(String userId, String id, boolean enabled);
 
     TokenValidationVO validate(String rawCode, String ip, String userAgent);
 
@@ -35,7 +35,7 @@ public interface AccessTokenService {
     /** 解析授权码保存的数据范围（已过滤非法值，空值回退为全部范围）。 */
     List<String> resources(AccessToken token);
 
-    AccessTokenLogPageVO logs(Long userId, int page, int pageSize, String name, String result);
+    AccessTokenLogPageVO logs(String userId, int page, int pageSize, String name, String result);
 
     void warmCache();
 

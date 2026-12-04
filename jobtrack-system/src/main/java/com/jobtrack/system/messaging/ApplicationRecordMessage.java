@@ -20,7 +20,7 @@ public class ApplicationRecordMessage {
     private String requestId;
 
     /** 事项所属租户，消费端线程没有登录上下文，需要显式携带。 */
-    private Long tenantId;
+    private String tenantId;
 
     private String category;
 

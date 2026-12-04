@@ -14,8 +14,8 @@ import java.util.List;
 @NoArgsConstructor
 public class SessionInfo {
 
-    private Long userId;
-    private Long tenantId;
+    private String userId;
+    private String tenantId;
     private String username;
     private String displayName;
     private String role;
@@ -24,12 +24,12 @@ public class SessionInfo {
     /** 会话创建时间；用于在撤销墓碑生效后区分旧会话与新登录。 */
     private Instant createdAt;
 
-    public SessionInfo(Long userId, Long tenantId, String username,
+    public SessionInfo(String userId, String tenantId, String username,
                        String displayName, String role) {
         this(userId, tenantId, username, displayName, role, List.of());
     }
 
-    public SessionInfo(Long userId, Long tenantId, String username,
+    public SessionInfo(String userId, String tenantId, String username,
                        String displayName, String role, List<String> permissions) {
         this.userId = userId;
         this.tenantId = tenantId;

@@ -21,12 +21,12 @@ import java.time.LocalDateTime;
 @TableName("access_token")
 public class AccessToken {
 
-    @TableId(type = IdType.AUTO)
-    private Long id;
+    @TableId(type = IdType.ASSIGN_ID)
+    private String id;
 
-    private Long tenantId;
+    private String tenantId;
 
-    private Long userId;
+    private String userId;
 
     private String name;
 

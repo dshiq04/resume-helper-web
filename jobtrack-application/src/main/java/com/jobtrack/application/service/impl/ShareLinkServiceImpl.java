@@ -54,7 +54,7 @@ public class ShareLinkServiceImpl implements ShareLinkService {
 
     @Override
     @Transactional
-    public ShareLinkVO create(Long applicationId, ShareLinkCreateDTO request) {
+    public ShareLinkVO create(String applicationId, ShareLinkCreateDTO request) {
         ApplicationRecord record = applicationMapper.selectById(applicationId);
         if (record == null) {
             throw BusinessException.notFound("not_found", "投递记录不存在");
@@ -86,7 +86,7 @@ public class ShareLinkServiceImpl implements ShareLinkService {
     }
 
     @Override
-    public List<ShareLinkVO> list(Long applicationId) {
+    public List<ShareLinkVO> list(String applicationId) {
         List<ShareLink> links = linkMapper.selectList(Wrappers.<ShareLink>lambdaQuery()
                 .eq(ShareLink::getTenantId, TenantContext.require())
                 .eq(ShareLink::getApplicationId, applicationId)
@@ -111,16 +111,16 @@ public class ShareLinkServiceImpl implements ShareLinkService {
             return List.of();
         }
 
-        Set<Long> applicationIds = new HashSet<>();
+        Set<String> applicationIds = new HashSet<>();
         for (ShareLink link : links) {
             applicationIds.add(link.getApplicationId());
         }
-        Map<Long, ApplicationRecord> applications = new HashMap<>();
+        Map<String, ApplicationRecord> applications = new HashMap<>();
         for (ApplicationRecord record : applicationMapper.selectByIds(applicationIds)) {
             applications.put(record.getId(), record);
         }
         // 评论计数：按 share_link_id 分组统计未删除的评论。
-        Map<Long, Long> commentCounts = new HashMap<>();
+        Map<String, Long> commentCounts = new HashMap<>();
         for (ShareComment comment : commentMapper.selectList(Wrappers.<ShareComment>lambdaQuery()
                 .eq(ShareComment::getEnabled, true)
                 .select(ShareComment::getShareLinkId))) {
@@ -277,11 +277,11 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         List<ShareComment> comments = commentMapper.selectList(Wrappers.<ShareComment>lambdaQuery()
                 .eq(ShareComment::getShareLinkId, link.getId())
                 .orderByAsc(ShareComment::getCreatedAt));
-        Set<Long> avatarUserIds = avatarResolver.usersWithAvatar(comments.stream()
+        Set<String> avatarUserIds = avatarResolver.usersWithAvatar(comments.stream()
                 .map(ShareComment::getUserId)
                 .filter(Objects::nonNull)
                 .toList());
-        Map<Long, SharedCommentVO> byId = new LinkedHashMap<>();
+        Map<String, SharedCommentVO> byId = new LinkedHashMap<>();
         List<SharedCommentVO> roots = new ArrayList<>();
         for (ShareComment comment : comments) {
             SharedCommentVO item = SharedCommentVO.of(comment);
@@ -315,10 +315,10 @@ public class ShareLinkServiceImpl implements ShareLinkService {
      * 任一步不通过立即抛异常，由前端提示对应原因。
      */
     @Override
-    public ShareLinkInfoVO info(Long id) {
+    public ShareLinkInfoVO info(String id) {
         // ① 分享记录存在且属于当前租户。
         ShareLink link = linkMapper.selectById(id);
-        if (link == null || TenantContext.require() != link.getTenantId()) {
+        if (link == null || !TenantContext.require().equals(link.getTenantId())) {
             throw BusinessException.notFound("not_found", "分享链接不存在");
         }
         // ② 关联的公司投递记录存在。
@@ -364,9 +364,8 @@ public class ShareLinkServiceImpl implements ShareLinkService {
     private ShareLink requireOwnedLink(String shareUuid) {
         ShareLink link = linkMapper.selectOne(Wrappers.<ShareLink>lambdaQuery()
                 .eq(ShareLink::getShareUuid, shareUuid));
-        // share_link 不参与租户拦截，这里显式校验归属（require() 返回 long 原始类型，
-        // 与 Long 比较会自动拆箱）。
-        if (link == null || TenantContext.require() != link.getTenantId()) {
+        // share_link 不参与租户拦截，这里显式校验归属。
+        if (link == null || !TenantContext.require().equals(link.getTenantId())) {
             throw BusinessException.notFound("not_found", "分享链接不存在");
         }
         return link;

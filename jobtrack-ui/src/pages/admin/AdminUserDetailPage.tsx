@@ -68,8 +68,7 @@ export function AdminUserDetailPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab");
-  const parsed = Number(params.id);
-  const userId = Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  const userId = params.id && /^[0-9]{1,50}$/.test(params.id) ? params.id : null;
   const [accountForm] = Form.useForm<AccountValues>();
   const [contactForm] = Form.useForm<ContactValues>();
   const [profileForm] = Form.useForm<ProfileValues>();

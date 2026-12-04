@@ -24,24 +24,24 @@ import java.time.LocalDateTime;
 @TableName("share_reaction")
 public class ShareReaction {
 
-    @TableId(type = IdType.AUTO)
-    private Long id;
+    @TableId(type = IdType.ASSIGN_ID)
+    private String id;
 
     @JsonIgnore
-    private Long tenantId;
+    private String tenantId;
 
     /** 反应目标类型：link（分享链接）或 comment（评论）。 */
     private String targetType;
 
     /** 目标 ID：link 类型存 share_link.id，comment 类型存 share_comment.id。 */
     @TableField("target_id")
-    private Long targetId;
+    private String targetId;
 
     @TableField("actor_key")
     private String actorKey;
 
     @TableField("actor_user_id")
-    private Long actorUserId;
+    private String actorUserId;
 
     /** 反应类型：like / dislike。 */
     private String reaction;

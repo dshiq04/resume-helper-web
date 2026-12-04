@@ -46,23 +46,23 @@ public class ResumeController {
     }
 
     @GetMapping("/resume/{id}")
-    public Result<ResumeVO> get(@PathVariable Long id) {
+    public Result<ResumeVO> get(@PathVariable String id) {
         return Result.success(resumeService.get(id));
     }
 
     @PutMapping("/resume/{id}")
-    public Result<ResumeVO> update(@PathVariable Long id, @RequestBody ResumeUpdateDTO request) {
+    public Result<ResumeVO> update(@PathVariable String id, @RequestBody ResumeUpdateDTO request) {
         return Result.success(resumeService.update(id, request));
     }
 
     @DeleteMapping("/resume/{id}")
-    public Result<Map<String, Object>> delete(@PathVariable Long id) {
+    public Result<Map<String, Object>> delete(@PathVariable String id) {
         resumeService.delete(id);
         return Result.success(Map.of("deleted", 1));
     }
 
     @GetMapping("/resume/{id}/file")
-    public void download(@PathVariable Long id,
+    public void download(@PathVariable String id,
                          @RequestParam(defaultValue = "0") String download,
                          HttpServletResponse response) throws IOException {
         Resume resume = resumeService.entity(id);

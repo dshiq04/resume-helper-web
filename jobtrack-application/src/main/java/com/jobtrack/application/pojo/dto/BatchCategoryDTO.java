@@ -12,7 +12,7 @@ import java.util.List;
 public class BatchCategoryDTO {
 
     @NotEmpty(message = "请至少选择一条记录")
-    private List<Long> ids;
+    private List<String> ids;
 
     @NotBlank(message = "请选择投递类型")
     @Pattern(regexp = DomainConstants.CATEGORY_PATTERN, message = "投递类型不存在")

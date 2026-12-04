@@ -16,10 +16,10 @@ import java.time.LocalDateTime;
 @TableName("tenant_setting")
 public class TenantSetting {
 
-    @TableId(type = IdType.AUTO)
-    private Long id;
+    @TableId(type = IdType.ASSIGN_ID)
+    private String id;
 
-    private Long tenantId;
+    private String tenantId;
 
     private String settingKey;
 

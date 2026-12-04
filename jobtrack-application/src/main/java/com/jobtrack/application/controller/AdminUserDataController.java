@@ -56,7 +56,7 @@ public class AdminUserDataController {
 
     @GetMapping("/applications")
     public Result<PageResult<ApplicationRecord>> applications(
-            @PathVariable Long userId,
+            @PathVariable String userId,
             @RequestParam(required = false) String search,
             @RequestParam(required = false) String category,
             @RequestParam(required = false) String status,
@@ -74,7 +74,7 @@ public class AdminUserDataController {
 
     /** 管理员代目标用户新增投递，复用普通用户的创建逻辑。 */
     @PostMapping("/applications")
-    public Result<ApplicationRecord> createApplication(@PathVariable Long userId,
+    public Result<ApplicationRecord> createApplication(@PathVariable String userId,
                                                @Valid @RequestBody ApplicationDTO request) {
         SysUser user = requireUser(userId);
         return Result.success(inTenant(user.getTenantId(), () -> applicationService.create(request)));
@@ -82,24 +82,24 @@ public class AdminUserDataController {
 
     /** 管理员查看目标用户的单条投递详情。 */
     @GetMapping("/applications/{applicationId}")
-    public Result<ApplicationRecord> application(@PathVariable Long userId,
-                                         @PathVariable Long applicationId) {
+    public Result<ApplicationRecord> application(@PathVariable String userId,
+                                         @PathVariable String applicationId) {
         SysUser user = requireUser(userId);
         return Result.success(inTenant(user.getTenantId(), () -> applicationService.get(applicationId)));
     }
 
     /** 管理员查看目标用户投递的状态时间线。 */
     @GetMapping("/applications/{applicationId}/history")
-    public Result<HistoryVO> applicationHistory(@PathVariable Long userId,
-                                        @PathVariable Long applicationId) {
+    public Result<HistoryVO> applicationHistory(@PathVariable String userId,
+                                        @PathVariable String applicationId) {
         SysUser user = requireUser(userId);
         return Result.success(inTenant(user.getTenantId(), () -> applicationService.history(applicationId)));
     }
 
     /** 管理员代目标用户补全状态时间线。 */
     @PostMapping("/applications/{applicationId}/history")
-    public Result<Map<String, Object>> appendApplicationHistory(@PathVariable Long userId,
-                                                        @PathVariable Long applicationId,
+    public Result<Map<String, Object>> appendApplicationHistory(@PathVariable String userId,
+                                                        @PathVariable String applicationId,
                                                         @RequestBody Map<String, String> body) {
         SysUser user = requireUser(userId);
         return Result.success(inTenant(user.getTenantId(), () -> {
@@ -112,8 +112,8 @@ public class AdminUserDataController {
 
     /** 管理员代目标用户修改投递。 */
     @PutMapping("/applications/{applicationId}")
-    public Result<ApplicationRecord> updateApplication(@PathVariable Long userId,
-                                               @PathVariable Long applicationId,
+    public Result<ApplicationRecord> updateApplication(@PathVariable String userId,
+                                               @PathVariable String applicationId,
                                                @Valid @RequestBody ApplicationUpdateDTO request) {
         SysUser user = requireUser(userId);
         return Result.success(inTenant(user.getTenantId(), () -> applicationService.update(applicationId, request)));
@@ -121,8 +121,8 @@ public class AdminUserDataController {
 
     /** 管理员代目标用户删除投递（与普通用户一致，进入目标用户的回收站）。 */
     @DeleteMapping("/applications/{applicationId}")
-    public Result<Map<String, Object>> deleteApplication(@PathVariable Long userId,
-                                                 @PathVariable Long applicationId) {
+    public Result<Map<String, Object>> deleteApplication(@PathVariable String userId,
+                                                 @PathVariable String applicationId) {
         SysUser user = requireUser(userId);
         return Result.success(inTenant(user.getTenantId(), () -> {
             applicationService.delete(applicationId);
@@ -131,7 +131,7 @@ public class AdminUserDataController {
     }
 
     @GetMapping("/resumes")
-    public Result<ResumeListVO> resumes(@PathVariable Long userId,
+    public Result<ResumeListVO> resumes(@PathVariable String userId,
                                 @RequestParam(required = false) String search) {
         SysUser user = requireUser(userId);
         return Result.success(inTenant(user.getTenantId(), () -> resumeService.list(search)));
@@ -139,7 +139,7 @@ public class AdminUserDataController {
 
     /** 管理员代目标用户编辑投递时，使用该用户历史公司名作为补全建议。 */
     @GetMapping("/applications/companies")
-    public Result<Map<String, Object>> applicationCompanies(@PathVariable Long userId,
+    public Result<Map<String, Object>> applicationCompanies(@PathVariable String userId,
                                                     @RequestParam(required = false) String search) {
         SysUser user = requireUser(userId);
         return Result.success(inTenant(user.getTenantId(),
@@ -148,7 +148,7 @@ public class AdminUserDataController {
 
     /** 管理员代目标用户上传简历。 */
     @PostMapping("/resumes")
-    public Result<ResumeVO> createResume(@PathVariable Long userId,
+    public Result<ResumeVO> createResume(@PathVariable String userId,
                                  @RequestParam(required = false) String name,
                                  @RequestParam(required = false) String tags,
                                  @RequestParam("file") MultipartFile file) {
@@ -158,8 +158,8 @@ public class AdminUserDataController {
 
     /** 管理员代目标用户修改简历名称、标签或置顶状态。 */
     @PutMapping("/resumes/{resumeId}")
-    public Result<ResumeVO> updateResume(@PathVariable Long userId,
-                                 @PathVariable Long resumeId,
+    public Result<ResumeVO> updateResume(@PathVariable String userId,
+                                 @PathVariable String resumeId,
                                  @RequestBody ResumeUpdateDTO request) {
         SysUser user = requireUser(userId);
         return Result.success(inTenant(user.getTenantId(), () -> resumeService.update(resumeId, request)));
@@ -167,8 +167,8 @@ public class AdminUserDataController {
 
     /** 管理员代目标用户删除简历。 */
     @DeleteMapping("/resumes/{resumeId}")
-    public Result<Map<String, Object>> deleteResume(@PathVariable Long userId,
-                                            @PathVariable Long resumeId) {
+    public Result<Map<String, Object>> deleteResume(@PathVariable String userId,
+                                            @PathVariable String resumeId) {
         SysUser user = requireUser(userId);
         return Result.success(inTenant(user.getTenantId(), () -> {
             resumeService.delete(resumeId);
@@ -177,8 +177,8 @@ public class AdminUserDataController {
     }
 
     @GetMapping("/resumes/{resumeId}/file")
-    public void resumeFile(@PathVariable Long userId,
-                           @PathVariable Long resumeId,
+    public void resumeFile(@PathVariable String userId,
+                           @PathVariable String resumeId,
                            HttpServletResponse response) throws IOException {
         SysUser user = requireUser(userId);
         ResumeDownload file = inTenant(user.getTenantId(), () -> {
@@ -197,7 +197,7 @@ public class AdminUserDataController {
     private record ResumeDownload(String fileName, String contentType, byte[] content) {
     }
 
-    private SysUser requireUser(Long userId) {
+    private SysUser requireUser(String userId) {
         SysUser user = userMapper.selectById(userId);
         if (user == null) {
             throw BusinessException.notFound("user_not_found", "用户不存在");
@@ -205,8 +205,8 @@ public class AdminUserDataController {
         return user;
     }
 
-    private <T> T inTenant(Long tenantId, Supplier<T> action) {
-        Long previous = TenantContext.get();
+    private <T> T inTenant(String tenantId, Supplier<T> action) {
+        String previous = TenantContext.get();
         TenantContext.set(tenantId);
         try {
             return action.get();

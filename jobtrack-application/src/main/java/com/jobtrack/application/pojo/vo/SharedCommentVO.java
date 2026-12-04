@@ -16,8 +16,8 @@ import java.util.List;
 @Data
 public class SharedCommentVO {
 
-    private Long id;
-    private Long parentId;
+    private String id;
+    private String parentId;
     private String nickname;
     private String content;
     private LocalDateTime createdAt;

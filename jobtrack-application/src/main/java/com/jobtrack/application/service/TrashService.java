@@ -13,9 +13,9 @@ public interface TrashService {
 
     TrashListVO list();
 
-    ApplicationRecord restore(Long trashId);
+    ApplicationRecord restore(String trashId);
 
-    int delete(Long trashId);
+    int delete(String trashId);
 
     int empty();
 }

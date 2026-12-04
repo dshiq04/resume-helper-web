@@ -28,7 +28,7 @@ public interface PermissionService {
     }
 
     /** 用户拥有的全部权限编码，如 [USER] 或 [USER, ADMIN]。 */
-    List<String> permissionsOf(Long userId);
+    List<String> permissionsOf(String userId);
 
     /** 权限字典中的全部权限。 */
     List<SysPermission> listPermissions();
@@ -37,16 +37,16 @@ public interface PermissionService {
     SysPermission ensurePermission(String code, String name, String description);
 
     /** 授予用户一个权限（幂等）。 */
-    void grant(Long userId, String code);
+    void grant(String userId, String code);
 
     /** 收回用户的一个权限（幂等）。 */
-    void revoke(Long userId, String code);
+    void revoke(String userId, String code);
 
     /** 用户是否拥有指定权限。 */
-    boolean has(Long userId, String code);
+    boolean has(String userId, String code);
 
     /** 用户是否拥有普通用户以外的权限。 */
-    boolean hasElevated(Long userId);
+    boolean hasElevated(String userId);
 
     /** 根据权限列表推导角色：只有 ADMIN 是超级管理员，细分控制台权限仍保持 USER 角色。 */
     static String roleOf(List<String> permissions) {

@@ -22,12 +22,12 @@ import java.time.LocalDateTime;
 @TableName("user_profile")
 public class UserProfile {
 
-    @TableId(type = IdType.AUTO)
-    private Long id;
+    @TableId(type = IdType.ASSIGN_ID)
+    private String id;
 
-    private Long tenantId;
+    private String tenantId;
 
-    private Long userId;
+    private String userId;
 
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String realName;

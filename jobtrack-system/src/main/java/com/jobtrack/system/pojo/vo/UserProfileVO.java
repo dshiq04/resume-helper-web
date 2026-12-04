@@ -8,7 +8,7 @@ import java.time.LocalDateTime;
 @Data
 public class UserProfileVO {
 
-    private Long userId;
+    private String userId;
     private String realName;
     private String gender;
     private LocalDate birthday;

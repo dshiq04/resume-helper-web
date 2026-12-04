@@ -15,7 +15,7 @@ public class ShareReactionDTO {
     @NotBlank(message = "请指定反应目标")
     private String targetType;
 
-    private Long targetId;
+    private String targetId;
 
     /** like / dislike。 */
     @NotBlank(message = "请指定反应类型")

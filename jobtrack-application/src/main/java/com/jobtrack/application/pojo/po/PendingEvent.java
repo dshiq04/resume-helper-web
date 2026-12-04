@@ -26,11 +26,11 @@ import java.time.LocalDateTime;
 @TableName("pending_events")
 public class PendingEvent {
 
-    @TableId(type = IdType.AUTO)
-    private Long id;
+    @TableId(type = IdType.ASSIGN_ID)
+    private String id;
 
     @JsonIgnore
-    private Long tenantId;
+    private String tenantId;
 
     /** 前端生成的唯一请求标识（UUID），数据库唯一索引，防止连续提交重复插入。 */
     @TableField("request_id")
@@ -54,7 +54,7 @@ public class PendingEvent {
 
     /** 关联的投递记录编号：公司搜索选中投递时写入，纯手工输入为空。 */
     @TableField("application_id")
-    private Long applicationId;
+    private String applicationId;
 
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createdAt;

@@ -17,14 +17,14 @@ public interface PendingEventService {
     PendingEventVO create(PendingEventDTO request);
 
     /** 修改事项（不涉及 requestId）。 */
-    PendingEventVO update(Long id, PendingEventUpdateDTO request);
+    PendingEventVO update(String id, PendingEventUpdateDTO request);
 
     /** 事项详情。 */
-    PendingEventVO get(Long id);
+    PendingEventVO get(String id);
 
     /** 删除事项（清理测试数据或取消日程）。 */
-    void delete(Long id);
+    void delete(String id);
 
     /** 加载原始记录（含租户校验），供内部使用。 */
-    PendingEvent load(Long id);
+    PendingEvent load(String id);
 }

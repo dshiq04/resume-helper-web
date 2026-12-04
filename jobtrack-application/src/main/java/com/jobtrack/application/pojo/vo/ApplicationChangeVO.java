@@ -9,8 +9,8 @@ import lombok.Data;
 @Data
 public class ApplicationChangeVO {
 
-    private Long id;
-    private Long applicationId;
+    private String id;
+    private String applicationId;
     private String status;
     private String changedAt;
     private Integer daysSincePrevious;

@@ -63,7 +63,7 @@ public class AccessTokenServiceImpl implements AccessTokenService {
     private final AccessTokenLogWriter logWriter;
     private final BanService banService;
 
-    public List<AccessTokenVO> list(Long userId) {
+    public List<AccessTokenVO> list(String userId) {
         return tokenMapper.selectList(Wrappers.<AccessToken>lambdaQuery()
                         .eq(AccessToken::getUserId, userId)
                         .orderByDesc(AccessToken::getCreatedAt))
@@ -72,7 +72,7 @@ public class AccessTokenServiceImpl implements AccessTokenService {
                 .toList();
     }
 
-    public void evictUserCache(Long userId) {
+    public void evictUserCache(String userId) {
         if (userId == null || !cacheEnabled()) {
             return;
         }
@@ -86,7 +86,7 @@ public class AccessTokenServiceImpl implements AccessTokenService {
     }
 
     @Transactional
-    public AccessTokenVO create(Long tenantId, Long userId, AccessTokenCreateDTO request) {
+    public AccessTokenVO create(String tenantId, String userId, AccessTokenCreateDTO request) {
         String scope = request.getScope() == null
                 ? "" : request.getScope().trim().toLowerCase(Locale.ROOT);
         if (!SCOPES.contains(scope)) {
@@ -113,7 +113,7 @@ public class AccessTokenServiceImpl implements AccessTokenService {
     }
 
     @Transactional
-    public void delete(Long userId, Long id) {
+    public void delete(String userId, String id) {
         AccessToken token = tokenMapper.selectById(id);
         if (token == null || !userId.equals(token.getUserId())) {
             throw BusinessException.notFound("token_not_found", "授权码不存在或已删除");
@@ -124,7 +124,7 @@ public class AccessTokenServiceImpl implements AccessTokenService {
     }
 
     @Transactional
-    public AccessTokenVO setEnabled(Long userId, Long id, boolean enabled) {
+    public AccessTokenVO setEnabled(String userId, String id, boolean enabled) {
         AccessToken token = tokenMapper.selectById(id);
         if (token == null || !userId.equals(token.getUserId())) {
             throw BusinessException.notFound("token_not_found", "授权码不存在或已删除");
@@ -226,7 +226,7 @@ public class AccessTokenServiceImpl implements AccessTokenService {
         return splitResources(token == null ? null : token.getResources());
     }
 
-    public AccessTokenLogPageVO logs(Long userId, int page, int pageSize, String name, String result) {
+    public AccessTokenLogPageVO logs(String userId, int page, int pageSize, String name, String result) {
         int current = Math.max(1, page);
         int size = Math.min(100, Math.max(1, pageSize));
         String normalizedResult = result == null ? "" : result.trim().toLowerCase(Locale.ROOT);
@@ -331,9 +331,9 @@ public class AccessTokenServiceImpl implements AccessTokenService {
                 return null;
             }
             AccessToken token = new AccessToken();
-            token.setId(Long.valueOf(String.valueOf(fields.get("id"))));
-            token.setTenantId(Long.valueOf(String.valueOf(fields.get("tenantId"))));
-            token.setUserId(Long.valueOf(String.valueOf(fields.get("userId"))));
+            token.setId(String.valueOf(fields.get("id")));
+            token.setTenantId(String.valueOf(fields.get("tenantId")));
+            token.setUserId(String.valueOf(fields.get("userId")));
             token.setName(String.valueOf(fields.get("name")));
             token.setScope(String.valueOf(fields.get("scope")));
             token.setResources(String.valueOf(fields.get("resources")));
@@ -363,9 +363,9 @@ public class AccessTokenServiceImpl implements AccessTokenService {
 
     private void logUse(AccessToken token, SysUser user, String result,
                         String code, String ip, String userAgent) {
-        Long tenantId = null;
-        Long userId = null;
-        Long tokenId = null;
+        String tenantId = null;
+        String userId = null;
+        String tokenId = null;
         String tokenName = null;
         String scope = null;
         String resources = null;

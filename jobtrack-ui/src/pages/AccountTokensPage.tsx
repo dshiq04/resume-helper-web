@@ -160,7 +160,7 @@ export function AccountTokensPage() {
     }
   };
 
-  const deleteToken = async (id: number) => {
+  const deleteToken = async (id: string) => {
     try {
       await accountApi.deleteToken(id);
       setTokens((list) => list.filter((item) => item.id !== id));

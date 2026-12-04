@@ -26,11 +26,11 @@ import java.time.LocalDateTime;
 @TableName("applications")
 public class ApplicationRecord {
 
-    @TableId(type = IdType.AUTO)
-    private Long id;
+    @TableId(type = IdType.ASSIGN_ID)
+    private String id;
 
     @JsonIgnore
-    private Long tenantId;
+    private String tenantId;
 
     private String category;
 

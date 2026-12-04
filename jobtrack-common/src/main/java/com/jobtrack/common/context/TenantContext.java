@@ -9,21 +9,21 @@ package com.jobtrack.common.context;
  */
 public final class TenantContext {
 
-    private static final ThreadLocal<Long> HOLDER = new ThreadLocal<>();
+    private static final ThreadLocal<String> HOLDER = new ThreadLocal<>();
 
     private TenantContext() {
     }
 
-    public static void set(Long tenantId) {
+    public static void set(String tenantId) {
         HOLDER.set(tenantId);
     }
 
-    public static Long get() {
+    public static String get() {
         return HOLDER.get();
     }
 
-    public static long require() {
-        Long tenantId = HOLDER.get();
+    public static String require() {
+        String tenantId = HOLDER.get();
         if (tenantId == null) {
             throw new IllegalStateException("No tenant bound to the current request");
         }

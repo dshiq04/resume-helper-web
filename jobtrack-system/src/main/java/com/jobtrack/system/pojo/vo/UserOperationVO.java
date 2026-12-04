@@ -8,8 +8,8 @@ import java.time.LocalDateTime;
 @Data
 public class UserOperationVO {
 
-    private Long id;
-    private Long userId;
+    private String id;
+    private String userId;
     private String username;
     private String displayName;
     private String operationType;

@@ -57,7 +57,7 @@ const LOG_COLORS: Record<AccessTokenLog["result"] | string, string> = {
 
 const ALL_RESOURCES: TokenResource[] = ["applications", "resumes", "statistics", "profile"];
 
-export function AdminUserTokensPanel({ userId }: { userId: number }) {
+export function AdminUserTokensPanel({ userId }: { userId: string }) {
   const { t } = useI18n();
   const { message } = AntdApp.useApp();
   const [form] = Form.useForm<CreateValues>();
@@ -169,7 +169,7 @@ export function AdminUserTokensPanel({ userId }: { userId: number }) {
     }
   };
 
-  const deleteToken = async (id: number) => {
+  const deleteToken = async (id: string) => {
     try {
       await adminApi.deleteToken(userId, id);
       setTokens((list) => list.filter((item) => item.id !== id));

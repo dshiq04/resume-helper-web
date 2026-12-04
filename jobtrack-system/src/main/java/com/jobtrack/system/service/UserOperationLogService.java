@@ -43,7 +43,7 @@ public class UserOperationLogService {
         }
     }
 
-    public UserOperationPageVO page(Long userId, String type, LocalDateTime from,
+    public UserOperationPageVO page(String userId, String type, LocalDateTime from,
                                     LocalDateTime to, String keyword,
                                     int page, int pageSize) {
         int current = Math.max(1, page);
@@ -77,8 +77,8 @@ public class UserOperationLogService {
     }
 
     /** 批量查询最后一次操作与最后一次登录时间。 */
-    public Map<Long, UserActivityVO> lastActivity(List<Long> userIds) {
-        Map<Long, UserActivityVO> result = new HashMap<>();
+    public Map<String, UserActivityVO> lastActivity(List<String> userIds) {
+        Map<String, UserActivityVO> result = new HashMap<>();
         if (userIds == null || userIds.isEmpty()) {
             return result;
         }
@@ -90,7 +90,7 @@ public class UserOperationLogService {
         return result;
     }
 
-    public UserActivityVO activityOf(Long userId) {
+    public UserActivityVO activityOf(String userId) {
         if (userId == null) {
             return null;
         }

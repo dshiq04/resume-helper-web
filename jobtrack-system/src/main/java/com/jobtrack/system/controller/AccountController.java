@@ -73,13 +73,13 @@ public class AccountController {
     }
 
     @DeleteMapping("/tokens/{id}")
-    public Result<Map<String, Object>> deleteToken(@PathVariable Long id) {
+    public Result<Map<String, Object>> deleteToken(@PathVariable String id) {
         accessTokenService.delete(SecurityUtils.currentUserId(), id);
         return Result.success(Map.of("deleted", true));
     }
 
     @PutMapping("/tokens/{id}/enabled")
-    public Result<AccessTokenVO> updateTokenStatus(@PathVariable Long id,
+    public Result<AccessTokenVO> updateTokenStatus(@PathVariable String id,
                                              @Valid @RequestBody TokenStatusDTO request) {
         return Result.success(accessTokenService.setEnabled(SecurityUtils.currentUserId(), id, request.getEnabled()));
     }

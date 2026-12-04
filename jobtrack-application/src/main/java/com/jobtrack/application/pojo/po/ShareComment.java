@@ -20,22 +20,22 @@ import java.time.LocalDateTime;
 @TableName("share_comment")
 public class ShareComment {
 
-    @TableId(type = IdType.AUTO)
-    private Long id;
+    @TableId(type = IdType.ASSIGN_ID)
+    private String id;
 
     @JsonIgnore
-    private Long tenantId;
+    private String tenantId;
 
     @TableField("share_link_id")
-    private Long shareLinkId;
+    private String shareLinkId;
 
     /** 父评论 ID：为空表示顶级评论，非空表示对某条评论的回复。 */
     @TableField("parent_id")
-    private Long parentId;
+    private String parentId;
 
     /** 评论人用户 ID；匿名评论为 null。 */
     @TableField("user_id")
-    private Long userId;
+    private String userId;
 
     /** 展示昵称：登录用户用昵称/用户名，匿名评论由访问者填写。 */
     private String nickname;

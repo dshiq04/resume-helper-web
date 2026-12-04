@@ -17,11 +17,11 @@ public final class SecurityUtils {
         return principal;
     }
 
-    public static Long currentUserId() {
+    public static String currentUserId() {
         return current().id();
     }
 
-    public static Long currentTenantId() {
+    public static String currentTenantId() {
         return current().tenantId();
     }
 

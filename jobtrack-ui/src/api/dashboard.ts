@@ -28,16 +28,16 @@ export const pendingEventApi = {
       data: input,
     });
   },
-  update(id: number, input: Omit<PendingEventInput, "requestId">) {
+  update(id: string, input: Omit<PendingEventInput, "requestId">) {
     return request<PendingEvent>(`/applications/pending-events/${id}`, {
       method: "PUT",
       data: input,
     });
   },
-  get(id: number) {
+  get(id: string) {
     return request<PendingEvent>(`/applications/pending-events/${id}`);
   },
-  remove(id: number) {
+  remove(id: string) {
     return request<{ deleted: number }>(`/applications/pending-events/${id}`, {
       method: "DELETE",
     });

@@ -45,13 +45,13 @@ public class ShareReactionStore {
     private final RedisSettings redisSettings;
 
     /** 反应集合的 Redis key：{prefix}share:reaction:{target}:{id}:{reaction}。 */
-    private String key(String targetType, Long targetId, String reaction) {
+    private String key(String targetType, String targetId, String reaction) {
         String prefix = redisSettings.getKeyPrefix() == null || redisSettings.getKeyPrefix().isBlank()
                 ? "" : redisSettings.getKeyPrefix();
         return prefix + "share:reaction:" + targetType + ":" + targetId + ":" + reaction;
     }
 
-    private RSet<String> set(String targetType, Long targetId, String reaction) {
+    private RSet<String> set(String targetType, String targetId, String reaction) {
         RedissonClient redisson = redissonProvider.getIfAvailable();
         if (redisson == null) {
             return null;
@@ -73,8 +73,8 @@ public class ShareReactionStore {
      * 否则旧方向会在总数里重复计算。Redis 可用时记录进集合，月度任务
      * 统一合并；不可用时直接落库。</p>
      */
-    public void add(String targetType, Long targetId, String reaction,
-                    String actorKey, Long actorUserId) {
+    public void add(String targetType, String targetId, String reaction,
+                    String actorKey, String actorUserId) {
         RSet<String> target = set(targetType, targetId, reaction);
         RSet<String> opposite = set(targetType, targetId, other(reaction));
         if (target != null) {
@@ -96,7 +96,7 @@ public class ShareReactionStore {
      * 减少赞/踩（取消）：同时清理 Redis 集合成员与已落库明细；
      * 明细方向与本次不一致时不处理（例如明细是赞、本次取消踩）。
      */
-    public void remove(String targetType, Long targetId, String reaction, String actorKey) {
+    public void remove(String targetType, String targetId, String reaction, String actorKey) {
         RSet<String> target = set(targetType, targetId, reaction);
         if (target != null) {
             try {
@@ -109,7 +109,7 @@ public class ShareReactionStore {
     }
 
     /** 操作者对目标当前的反应方向：like / dislike / null（未反应）。 */
-    public String reactionOf(String targetType, Long targetId, String actorKey) {
+    public String reactionOf(String targetType, String targetId, String actorKey) {
         RSet<String> likeSet = set(targetType, targetId, REACTION_LIKE);
         if (likeSet != null) {
             try {
@@ -129,7 +129,7 @@ public class ShareReactionStore {
     }
 
     /** 清空目标（链接或评论）在 Redis 中的赞踩集合，删除分享链接时调用。 */
-    public void purge(String targetType, Long targetId) {
+    public void purge(String targetType, String targetId) {
         for (String reaction : List.of(REACTION_LIKE, REACTION_DISLIKE)) {
             RSet<String> members = set(targetType, targetId, reaction);
             if (members != null) {
@@ -146,7 +146,7 @@ public class ShareReactionStore {
         return REACTION_LIKE.equals(reaction) ? REACTION_DISLIKE : REACTION_LIKE;
     }
 
-    private ShareReaction selectRow(String targetType, Long targetId, String actorKey) {
+    private ShareReaction selectRow(String targetType, String targetId, String actorKey) {
         return reactionMapper.selectOne(Wrappers.<ShareReaction>lambdaQuery()
                 .eq(ShareReaction::getTargetType, targetType)
                 .eq(ShareReaction::getTargetId, targetId)
@@ -154,15 +154,15 @@ public class ShareReactionStore {
     }
 
     /** 删除该操作者在该目标上的全部落库明细（不分方向）。 */
-    private void clearDatabaseRow(String targetType, Long targetId, String actorKey) {
+    private void clearDatabaseRow(String targetType, String targetId, String actorKey) {
         ShareReaction existing = selectRow(targetType, targetId, actorKey);
         if (existing != null) {
             reactionMapper.deleteById(existing.getId());
         }
     }
 
-    private void addInDatabase(String targetType, Long targetId, String reaction,
-                               String actorKey, Long actorUserId) {
+    private void addInDatabase(String targetType, String targetId, String reaction,
+                               String actorKey, String actorUserId) {
         ShareReaction existing = selectRow(targetType, targetId, actorKey);
         if (existing != null) {
             if (reaction.equals(existing.getReaction())) {
@@ -185,7 +185,7 @@ public class ShareReactionStore {
         reactionMapper.insert(row);
     }
 
-    private void removeInDatabase(String targetType, Long targetId, String reaction, String actorKey) {
+    private void removeInDatabase(String targetType, String targetId, String reaction, String actorKey) {
         ShareReaction existing = selectRow(targetType, targetId, actorKey);
         if (existing != null && reaction.equals(existing.getReaction())) {
             reactionMapper.deleteById(existing.getId());
@@ -193,7 +193,7 @@ public class ShareReactionStore {
     }
 
     /** 总数 = MySQL 明细行 + Redis 未合并成员（按操作者去重）。 */
-    public long count(String targetType, Long targetId, String reaction) {
+    public long count(String targetType, String targetId, String reaction) {
         List<String> actorKeys = databaseActorKeys(targetType, targetId, reaction);
         long extra = 0;
         RSet<String> members = set(targetType, targetId, reaction);
@@ -211,7 +211,7 @@ public class ShareReactionStore {
         return actorKeys.size() + extra;
     }
 
-    private List<String> databaseActorKeys(String targetType, Long targetId, String reaction) {
+    private List<String> databaseActorKeys(String targetType, String targetId, String reaction) {
         List<ShareReaction> rows = reactionMapper.selectList(Wrappers.<ShareReaction>lambdaQuery()
                 .eq(ShareReaction::getTargetType, targetType)
                 .eq(ShareReaction::getTargetId, targetId)
@@ -229,7 +229,7 @@ public class ShareReactionStore {
      * share_reaction（归属 month），成功后清理对应 Redis key。
      * existingKeys 为「target:targetId:reaction:actorKey」的已存在集合。
      */
-    public void mergeTarget(String targetType, Long targetId, Long tenantId, String month,
+    public void mergeTarget(String targetType, String targetId, String tenantId, String month,
                             Set<String> existingKeys) {
         RSet<String> redisLike = set(targetType, targetId, REACTION_LIKE);
         RSet<String> redisDislike = set(targetType, targetId, REACTION_DISLIKE);
@@ -288,10 +288,10 @@ public class ShareReactionStore {
     }
 
     /** 从 actorKey 解析登录用户 ID：user:123 → 123，其余返回 null。 */
-    public static Long parseUserId(String actorKey) {
+    public static String parseUserId(String actorKey) {
         if (actorKey != null && actorKey.startsWith("user:")) {
             try {
-                return Long.parseLong(actorKey.substring("user:".length()));
+                return actorKey.substring("user:".length());
             } catch (NumberFormatException ignored) {
                 return null;
             }

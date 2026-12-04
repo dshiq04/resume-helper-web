@@ -8,8 +8,8 @@ import java.util.List;
 @Data
 public class AccessTokenLogVO {
 
-    private Long id;
-    private Long tokenId;
+    private String id;
+    private String tokenId;
     private String tokenName;
     private String codePrefix;
     private String scope;

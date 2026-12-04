@@ -9,7 +9,7 @@ import java.util.List;
 @Data
 public class AccessTokenVO {
 
-    private Long id;
+    private String id;
     private String name;
     /** 完整授权码仅在创建成功时返回一次；列表接口为 null。 */
     private String code;

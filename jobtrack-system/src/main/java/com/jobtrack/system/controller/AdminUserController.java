@@ -57,42 +57,42 @@ public class AdminUserController {
     }
 
     @GetMapping("/{id}")
-    public Result<AdminUserDetailVO> detail(@PathVariable Long id) {
+    public Result<AdminUserDetailVO> detail(@PathVariable String id) {
         return Result.success(adminService.detail(id));
     }
 
     /** 管理端查看用户协议签署记录与签署信息，用于展示与导出。 */
     @GetMapping("/{id}/agreement")
-    public Result<UserAgreementVO> agreement(@PathVariable Long id) {
+    public Result<UserAgreementVO> agreement(@PathVariable String id) {
         return Result.success(adminService.userAgreement(id));
     }
 
     @PutMapping("/{id}")
-    public Result<AdminUserVO> update(@PathVariable Long id,
+    public Result<AdminUserVO> update(@PathVariable String id,
                               @Valid @RequestBody AdminUserUpdateDTO request) {
         return Result.success(adminService.updateUser(id, request));
     }
 
     @PutMapping("/{id}/profile")
-    public Result<UserProfileVO> saveProfile(@PathVariable Long id,
+    public Result<UserProfileVO> saveProfile(@PathVariable String id,
                                      @Valid @RequestBody UserProfileDTO request) {
         return Result.success(adminService.saveProfile(id, request));
     }
 
     @PutMapping("/{id}/contact")
-    public Result<UserProfileVO> saveContact(@PathVariable Long id,
+    public Result<UserProfileVO> saveContact(@PathVariable String id,
                                      @Valid @RequestBody ContactUpdateDTO request) {
         return Result.success(adminService.saveContact(id, request));
     }
 
     @PostMapping("/{id}/avatar")
-    public Result<UserProfileVO> uploadAvatar(@PathVariable Long id,
+    public Result<UserProfileVO> uploadAvatar(@PathVariable String id,
                                       @RequestParam("file") MultipartFile file) {
         return Result.success(adminService.uploadAvatar(id, file));
     }
 
     @PostMapping("/{id}/password")
-    public Result<AdminUserVO> resetPassword(@PathVariable Long id,
+    public Result<AdminUserVO> resetPassword(@PathVariable String id,
                                      @Valid @RequestBody EncryptedFormDTO form) {
         // 管理员重置密码与登录/改密一致，密码通过 RSA 加密传输，不出现明文请求体。
         AdminPasswordDTO request = formCryptoService.decrypt(form, AdminPasswordDTO.class);
@@ -100,44 +100,44 @@ public class AdminUserController {
     }
 
     @PutMapping("/{id}/status")
-    public Result<AdminUserVO> updateStatus(@PathVariable Long id,
+    public Result<AdminUserVO> updateStatus(@PathVariable String id,
                                     @Valid @RequestBody AdminStatusDTO request) {
         return Result.success(adminService.updateStatus(SecurityUtils.currentUserId(), id, request));
     }
 
     @DeleteMapping("/{id}")
-    public Result<Map<String, Object>> delete(@PathVariable Long id) {
+    public Result<Map<String, Object>> delete(@PathVariable String id) {
         adminService.deleteUser(SecurityUtils.currentUserId(), id);
         return Result.success(Map.of("deleted", true));
     }
 
     @GetMapping("/{id}/tokens")
-    public Result<List<AccessTokenVO>> tokens(@PathVariable Long id) {
+    public Result<List<AccessTokenVO>> tokens(@PathVariable String id) {
         return Result.success(adminService.tokens(id));
     }
 
     @PostMapping("/{id}/tokens")
-    public Result<AccessTokenVO> createToken(@PathVariable Long id,
+    public Result<AccessTokenVO> createToken(@PathVariable String id,
                                      @Valid @RequestBody AccessTokenCreateDTO request) {
         return Result.success(adminService.createToken(id, request));
     }
 
     @PutMapping("/{id}/tokens/{tokenId}/enabled")
-    public Result<AccessTokenVO> updateTokenStatus(@PathVariable Long id,
-                                           @PathVariable Long tokenId,
+    public Result<AccessTokenVO> updateTokenStatus(@PathVariable String id,
+                                           @PathVariable String tokenId,
                                            @Valid @RequestBody TokenStatusDTO request) {
         return Result.success(adminService.setTokenEnabled(id, tokenId, request.getEnabled()));
     }
 
     @DeleteMapping("/{id}/tokens/{tokenId}")
-    public Result<Map<String, Object>> deleteToken(@PathVariable Long id, @PathVariable Long tokenId) {
+    public Result<Map<String, Object>> deleteToken(@PathVariable String id, @PathVariable String tokenId) {
         adminService.deleteToken(id, tokenId);
         return Result.success(Map.of("deleted", true));
     }
 
     @GetMapping("/{id}/tokens/logs")
     public Result<AccessTokenLogPageVO> tokenLogs(
-            @PathVariable Long id,
+            @PathVariable String id,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "10") int pageSize,
             @RequestParam(required = false) String name,

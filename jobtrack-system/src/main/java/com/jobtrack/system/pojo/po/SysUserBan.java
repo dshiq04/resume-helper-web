@@ -17,12 +17,12 @@ import java.time.LocalDateTime;
 @TableName("sys_user_ban")
 public class SysUserBan {
 
-    @TableId(type = IdType.AUTO)
-    private Long id;
+    @TableId(type = IdType.ASSIGN_ID)
+    private String id;
 
-    private Long tenantId;
+    private String tenantId;
 
-    private Long userId;
+    private String userId;
 
     /** PERMANENT 永久 / TEMPORARY 暂时。 */
     private String banType;
@@ -39,7 +39,7 @@ public class SysUserBan {
     private LocalDateTime unbannedAt;
 
     /** 执行封禁的管理员 ID。 */
-    private Long operatorId;
+    private String operatorId;
 
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createdAt;

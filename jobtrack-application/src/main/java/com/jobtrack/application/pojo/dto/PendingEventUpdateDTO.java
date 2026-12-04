@@ -3,7 +3,6 @@ package com.jobtrack.application.pojo.dto;
 import com.jobtrack.common.constant.DomainConstants;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
@@ -21,8 +20,7 @@ public class PendingEventUpdateDTO {
      * （手工修改公司名时前端提交 applicationId: null）；
      * Optional.of(id) 表示关联到指定投递。
      */
-    @Positive(message = "投递记录编号不正确")
-    private Optional<Long> applicationId;
+    private Optional<String> applicationId;
 
     @NotBlank(message = "请输入公司名称")
     @Size(max = 255, message = "公司名称不能超过 255 个字符")

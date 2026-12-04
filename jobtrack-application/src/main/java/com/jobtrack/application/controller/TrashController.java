@@ -28,12 +28,12 @@ public class TrashController {
     }
 
     @PostMapping("/{id}/restore")
-    public Result<ApplicationRecord> restore(@PathVariable Long id) {
+    public Result<ApplicationRecord> restore(@PathVariable String id) {
         return Result.success(trashService.restore(id));
     }
 
     @DeleteMapping("/{id}")
-    public Result<Map<String, Object>> delete(@PathVariable Long id) {
+    public Result<Map<String, Object>> delete(@PathVariable String id) {
         return Result.success(Map.of("deleted", trashService.delete(id)));
     }
 

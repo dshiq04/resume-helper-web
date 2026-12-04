@@ -52,7 +52,7 @@ export function ShareManagePage() {
   const [detail, setDetail] = useState<ShareLinkDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [shareInfo, setShareInfo] = useState<ShareInfo | null>(null);
-  const [sharingId, setSharingId] = useState<number | null>(null);
+  const [sharingId, setSharingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -442,13 +442,13 @@ function ShareEditModal({
 /** 评论查看面板：回复拍平同级展示（注明谁回复谁），二级默认收起。 */
 function ShareCommentsPanel({ detail }: { detail: ShareLinkDetail }) {
   const { t } = useI18n();
-  const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   if (detail.comments.length === 0) {
     return <Empty description={t("share.noComments")} />;
   }
 
-  const toggle = (rootId: number) => {
+  const toggle = (rootId: string) => {
     setExpanded((previous) => {
       const next = new Set(previous);
       if (next.has(rootId)) {

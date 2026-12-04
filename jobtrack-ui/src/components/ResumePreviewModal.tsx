@@ -18,7 +18,7 @@ export function ResumePreviewModal({
   resume: Resume | null;
   onClose: () => void;
   /** 管理员预览指定用户的简历时传入用户 ID。 */
-  userId?: number;
+  userId?: string;
 }) {
   const { t } = useI18n();
   const { message } = AntdApp.useApp();

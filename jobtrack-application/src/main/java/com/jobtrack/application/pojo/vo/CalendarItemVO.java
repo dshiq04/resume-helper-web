@@ -15,7 +15,7 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class CalendarItemVO {
 
-    private Long id;
+    private String id;
 
     private String companyName;
 

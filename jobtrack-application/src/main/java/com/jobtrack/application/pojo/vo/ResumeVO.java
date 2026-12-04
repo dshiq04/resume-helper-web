@@ -8,7 +8,7 @@ import java.util.List;
 @Data
 public class ResumeVO {
 
-    private Long id;
+    private String id;
     private String name;
     private List<String> tags;
     private String fileName;

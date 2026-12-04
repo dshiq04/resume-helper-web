@@ -19,8 +19,8 @@ public class TokenValidationVO {
     private String scope;
     private List<String> resources;
     private LocalDate expiresOn;
-    private Long userId;
-    private Long tenantId;
+    private String userId;
+    private String tenantId;
     private String username;
     private String displayName;
 

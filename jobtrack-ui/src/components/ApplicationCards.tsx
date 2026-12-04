@@ -14,8 +14,8 @@ import { StatusChip } from "./StatusChip";
 interface Props {
   items: Application[];
   loading: boolean;
-  selectedKeys: number[];
-  onToggleSelect: (id: number) => void;
+  selectedKeys: string[];
+  onToggleSelect: (id: string) => void;
   onView: (record: Application) => void;
   onEdit: (record: Application) => void;
   onDelete: (record: Application) => void;

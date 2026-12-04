@@ -5,9 +5,9 @@ package com.jobtrack.system.service;
  */
 public interface AvatarService {
 
-    String url(Long userId, String key);
+    String url(String userId, String key);
 
-    AvatarData read(Long userId);
+    AvatarData read(String userId);
 
     record AvatarData(byte[] data, String contentType) {
     }

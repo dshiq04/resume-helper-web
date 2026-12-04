@@ -17,12 +17,12 @@ import java.time.LocalDateTime;
 @TableName("sys_user_permission")
 public class SysUserPermission {
 
-    @TableId(type = IdType.AUTO)
-    private Long id;
+    @TableId(type = IdType.ASSIGN_ID)
+    private String id;
 
-    private Long userId;
+    private String userId;
 
-    private Long permissionId;
+    private String permissionId;
 
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createdAt;

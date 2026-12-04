@@ -11,7 +11,7 @@ import java.time.LocalDateTime;
 public class UserAgreementVO {
 
     private boolean signed;
-    private Long userId;
+    private String userId;
     private String username;
     private String displayName;
     private String tenantName;

@@ -11,8 +11,8 @@ import java.time.LocalDateTime;
 @Data
 public class ShareLinkVO {
 
-    private Long id;
-    private Long applicationId;
+    private String id;
+    private String applicationId;
     private String shareUuid;
     private Boolean isPublic;
     /** 未公开链接的访问密码（仅本人端返回，用于编辑与复制带密码的链接）。 */

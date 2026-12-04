@@ -29,19 +29,20 @@ public class CommentAvatarResolver {
     private final AvatarService avatarService;
 
     /** 评论头像的公开地址：按评论序号读取，不暴露评论者用户 ID。 */
-    public static String avatarUrl(Long commentId) {
+    public static String avatarUrl(String commentId) {
         return "/api/share/comments/" + commentId + "/avatar";
     }
 
     /** 返回这些用户中确实可读取到头像的用户 ID 集合。 */
-    public Set<Long> usersWithAvatar(List<Long> userIds) {        List<Long> distinct = userIds.stream()
+    public Set<String> usersWithAvatar(List<String> userIds) {
+        List<String> distinct = userIds.stream()
                 .filter(Objects::nonNull)
                 .distinct()
                 .toList();
         if (distinct.isEmpty()) {
             return Set.of();
         }
-        Set<Long> result = new HashSet<>();
+        Set<String> result = new HashSet<>();
         try {
             List<UserProfile> profiles = profileMapper.selectAvatarsIgnoreTenant(
                     new ArrayList<>(distinct));

@@ -116,18 +116,18 @@ public class ApplicationController {
     }
 
     @GetMapping("/application/{id}")
-    public Result<ApplicationRecord> get(@PathVariable Long id) {
+    public Result<ApplicationRecord> get(@PathVariable String id) {
         return Result.success(applicationService.get(id));
     }
 
     @PutMapping("/application/{id}")
-    public Result<ApplicationRecord> update(@PathVariable Long id,
+    public Result<ApplicationRecord> update(@PathVariable String id,
                                     @Valid @RequestBody ApplicationUpdateDTO request) {
         return Result.success(applicationService.update(id, request));
     }
 
     @DeleteMapping("/application/{id}")
-    public Result<Map<String, Object>> delete(@PathVariable Long id) {
+    public Result<Map<String, Object>> delete(@PathVariable String id) {
         applicationService.delete(id);
         return Result.success(Map.of("deleted", 1));
     }
@@ -162,12 +162,12 @@ public class ApplicationController {
     }
 
     @GetMapping("/application/{id}/history")
-    public Result<HistoryVO> history(@PathVariable Long id) {
+    public Result<HistoryVO> history(@PathVariable String id) {
         return Result.success(applicationService.history(id));
     }
 
     @PostMapping("/application/{id}/history")
-    public Result<Map<String, Object>> appendHistory(@PathVariable Long id,
+    public Result<Map<String, Object>> appendHistory(@PathVariable String id,
                                              @RequestBody Map<String, String> body) {
         List<ApplicationChangeVO> items = applicationService.appendHistory(
                 id, body.get("status"), body.get("changedAt"));

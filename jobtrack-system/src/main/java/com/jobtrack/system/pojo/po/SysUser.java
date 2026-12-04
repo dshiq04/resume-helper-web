@@ -19,10 +19,10 @@ import java.time.LocalDateTime;
 @TableName("sys_user")
 public class SysUser {
 
-    @TableId(type = IdType.AUTO)
-    private Long id;
+    @TableId(type = IdType.ASSIGN_ID)
+    private String id;
 
-    private Long tenantId;
+    private String tenantId;
 
     private String username;
 

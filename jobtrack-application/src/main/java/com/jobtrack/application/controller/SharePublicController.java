@@ -76,7 +76,7 @@ public class SharePublicController {
      * 与公开分享接口同域 permitAll，便于 &lt;img&gt; 直接展示。
      */
     @GetMapping("/comments/{commentId}/avatar")
-    public void commentAvatar(@PathVariable Long commentId, HttpServletResponse response)
+    public void commentAvatar(@PathVariable String commentId, HttpServletResponse response)
             throws IOException {
         AvatarService.AvatarData data = sharePublicService.commentAvatar(commentId);
         response.setContentType(data.contentType());

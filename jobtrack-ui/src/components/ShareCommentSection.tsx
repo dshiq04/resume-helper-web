@@ -47,7 +47,7 @@ export function ShareCommentSection({
   const [contact, setContact] = useState("");
   const [posting, setPosting] = useState(false);
   // 收起的回复线程：默认全部收起，只显示「N 条回复，点击展开」。
-  const [expandedThreads, setExpandedThreads] = useState<Set<number>>(new Set());
+  const [expandedThreads, setExpandedThreads] = useState<Set<string>>(new Set());
 
   // 登录态确认后初始化匿名开关：登录身份变化（登录/退出）时重新初始化，
   // 同一身份下保留用户手动选择。不允许匿名时强制实名。
@@ -77,7 +77,7 @@ export function ShareCommentSection({
     }
   };
 
-  const toggleThread = (rootId: number) => {
+  const toggleThread = (rootId: string) => {
     setExpandedThreads((previous) => {
       const next = new Set(previous);
       if (next.has(rootId)) {

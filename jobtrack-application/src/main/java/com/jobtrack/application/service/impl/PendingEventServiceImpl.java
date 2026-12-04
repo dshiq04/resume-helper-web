@@ -109,7 +109,7 @@ public class PendingEventServiceImpl implements PendingEventService {
      * 新增事项时的状态同步：仅笔试/面试且携带投递编号时触发，
      * 事项状态优先级高于投递当前状态才提升（见 ApplicationService.syncEventStatus）。
      */
-    private boolean syncEventStatus(Long applicationId, String eventType) {
+    private boolean syncEventStatus(String applicationId, String eventType) {
         if (applicationId == null || DomainConstants.EVENT_PENDING.equals(eventType)) {
             return false;
         }
@@ -147,7 +147,7 @@ public class PendingEventServiceImpl implements PendingEventService {
     @Transactional
     @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY},
             allEntries = true)
-    public PendingEventVO update(Long id, PendingEventUpdateDTO request) {
+    public PendingEventVO update(String id, PendingEventUpdateDTO request) {
         PendingEvent event = pendingEventMapper.selectById(id);
         if (event == null) {
             throw BusinessException.notFound("not_found", "待处理事项不存在");
@@ -161,7 +161,7 @@ public class PendingEventServiceImpl implements PendingEventService {
         String companyName = requireText(request.getCompanyName(), "company_required", "请输入公司名称");
         // 关联投递按请求处理：Optional.empty 表示前端显式清空（手工修改公司名时解除关联），
         // 字段缺失（null）时保持原关联不变，兼容旧客户端。
-        Long previousApplicationId = event.getApplicationId();
+        String previousApplicationId = event.getApplicationId();
         String previousEventType = event.getEventType();
         if (request.getApplicationId() != null) {
             event.setApplicationId(request.getApplicationId().orElse(null));
@@ -193,7 +193,7 @@ public class PendingEventServiceImpl implements PendingEventService {
      * 否则不操作，防止误回退其他事项支撑的状态（见
      * ApplicationService.syncEventStatusOnUpdate）。
      */
-    private boolean syncEventStatusOnUpdate(Long applicationId, String eventType) {
+    private boolean syncEventStatusOnUpdate(String applicationId, String eventType) {
         if (applicationId == null) {
             return false;
         }
@@ -201,7 +201,7 @@ public class PendingEventServiceImpl implements PendingEventService {
     }
 
     @Override
-    public PendingEventVO get(Long id) {
+    public PendingEventVO get(String id) {
         return PendingEventVO.of(load(id), LocalDateTime.now());
     }
 
@@ -209,7 +209,7 @@ public class PendingEventServiceImpl implements PendingEventService {
     @Transactional
     @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY},
             allEntries = true)
-    public void delete(Long id) {
+    public void delete(String id) {
         PendingEvent event = load(id);
         int affected = pendingEventMapper.deleteById(event.getId());
         if (affected != 1) {
@@ -231,8 +231,8 @@ public class PendingEventServiceImpl implements PendingEventService {
     }
 
     @Override
-    public PendingEvent load(Long id) {
-        if (id == null || id <= 0) {
+    public PendingEvent load(String id) {
+        if (id == null || id.isBlank()) {
             throw BusinessException.badRequest("invalid_id", "事项编号不正确");
         }
         PendingEvent event = pendingEventMapper.selectById(id);

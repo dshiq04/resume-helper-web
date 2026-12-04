@@ -22,18 +22,18 @@ import java.time.LocalDateTime;
 @TableName("share_link")
 public class ShareLink {
 
-    @TableId(type = IdType.AUTO)
-    private Long id;
+    @TableId(type = IdType.ASSIGN_ID)
+    private String id;
 
     @JsonIgnore
-    private Long tenantId;
+    private String tenantId;
 
     /** 对外唯一标识：前端路由 /resume-detail/{uuid}，查询投递 ID 的钥匙。 */
     @TableField("share_uuid")
     private String shareUuid;
 
     @TableField("application_id")
-    private Long applicationId;
+    private String applicationId;
 
     /** 是否公开可见；未公开时必须设置访问密码。 */
     @TableField("is_public")

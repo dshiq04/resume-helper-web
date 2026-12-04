@@ -15,7 +15,7 @@ public interface UserProfileMapper extends BaseMapper<UserProfile> {
     /** 头像读取接口可能未登录，需要绕过租户拦截器。 */
     @InterceptorIgnore(tenantLine = "true")
     @Select("SELECT * FROM user_profile WHERE user_id = #{userId} LIMIT 1")
-    UserProfile selectByUserIdIgnoreTenant(@Param("userId") Long userId);
+    UserProfile selectByUserIdIgnoreTenant(@Param("userId") String userId);
 
     /** 注册时检查手机号/邮箱是否已被其他账号使用。 */
     @InterceptorIgnore(tenantLine = "true")
@@ -35,5 +35,5 @@ public interface UserProfileMapper extends BaseMapper<UserProfile> {
     @Select("<script>SELECT tenant_id, user_id, avatar_url FROM user_profile WHERE user_id IN "
             + "<foreach collection='userIds' item='id' open='(' separator=',' close=')'>#{id}</foreach>"
             + "</script>")
-    List<UserProfile> selectAvatarsIgnoreTenant(@Param("userIds") List<Long> userIds);
+    List<UserProfile> selectAvatarsIgnoreTenant(@Param("userIds") List<String> userIds);
 }

@@ -21,7 +21,7 @@ import { useI18n } from "../i18n";
 import { errorMessage } from "../utils/errors";
 import { formatDate, notifyDataChanged, openExternalLink } from "../utils/format";
 
-export function ApplicationDetailPage({ adminUserId }: { adminUserId?: number } = {}) {
+export function ApplicationDetailPage({ adminUserId }: { adminUserId?: string } = {}) {
   const { id } = useParams();
   const { t } = useI18n();
   const { message } = AntdApp.useApp();
@@ -42,7 +42,7 @@ export function ApplicationDetailPage({ adminUserId }: { adminUserId?: number } 
     if (!id) return;
     setLoading(true);
     try {
-      const applicationId = Number(id);
+      const applicationId = id;
       const [application, timeline] = adminUserId
         ? await Promise.all([
             adminApi.application(adminUserId, applicationId),

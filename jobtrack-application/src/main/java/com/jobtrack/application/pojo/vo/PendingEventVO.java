@@ -25,7 +25,7 @@ public class PendingEventVO {
     /** 已结束：当前时间晚于终止时间。 */
     public static final String STATE_ENDED = "ended";
 
-    private Long id;
+    private String id;
 
     private String companyName;
 
@@ -46,7 +46,7 @@ public class PendingEventVO {
     private Boolean applicationSynced;
 
     /** 事项关联的投递记录编号（新增/修改时携带时写入 pending_events.application_id）。 */
-    private Long applicationId;
+    private String applicationId;
 
     public static PendingEventVO of(PendingEvent event, LocalDateTime now) {
         PendingEventVO vo = new PendingEventVO();

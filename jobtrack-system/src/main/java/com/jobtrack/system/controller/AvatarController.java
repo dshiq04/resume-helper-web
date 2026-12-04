@@ -23,7 +23,7 @@ public class AvatarController {
     private final AvatarService avatarService;
 
     @GetMapping("/{userId}")
-    public void avatar(@PathVariable Long userId, HttpServletResponse response) throws IOException {
+    public void avatar(@PathVariable String userId, HttpServletResponse response) throws IOException {
         AvatarService.AvatarData data = avatarService.read(userId);
         response.setContentType(data.contentType());
         response.setHeader(HttpHeaders.CACHE_CONTROL, "max-age=600, public");

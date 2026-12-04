@@ -11,8 +11,8 @@ import java.util.List;
 @Data
 public class AdminUserVO {
 
-    private Long id;
-    private Long tenantId;
+    private String id;
+    private String tenantId;
     private String username;
     private String displayName;
     private String role;

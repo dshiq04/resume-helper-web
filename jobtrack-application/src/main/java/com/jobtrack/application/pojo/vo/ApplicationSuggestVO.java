@@ -12,7 +12,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 public class ApplicationSuggestVO {
 
-    private Long id;
+    private String id;
 
     private String companyName;
 

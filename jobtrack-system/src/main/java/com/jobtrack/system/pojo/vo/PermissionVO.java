@@ -12,7 +12,7 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class PermissionVO {
 
-    private Long id;
+    private String id;
     private String code;
     private String name;
     private String description;

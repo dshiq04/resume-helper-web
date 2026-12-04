@@ -26,7 +26,7 @@ public class AdminOperationController {
 
     @GetMapping
     public Result<UserOperationPageVO> list(
-            @RequestParam(required = false) Long userId,
+            @RequestParam(required = false) String userId,
             @RequestParam(required = false) String type,
             @RequestParam(required = false) String from,
             @RequestParam(required = false) String to,

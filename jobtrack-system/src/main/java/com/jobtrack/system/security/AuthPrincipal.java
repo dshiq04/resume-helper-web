@@ -5,8 +5,8 @@ package com.jobtrack.system.security;
  * sessionId 对应 SessionService 中的在线会话。
  */
 public record AuthPrincipal(
-        Long id,
-        Long tenantId,
+        String id,
+        String tenantId,
         String username,
         String displayName,
         String role,

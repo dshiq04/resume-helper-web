@@ -33,7 +33,7 @@ public class UserAgreementServiceImpl implements UserAgreementService {
     private final UserProfileMapper profileMapper;
 
     @Override
-    public void recordRegistration(Long tenantId, Long userId, String signerName,
+    public void recordRegistration(String tenantId, String userId, String signerName,
                                    String language, String timezone) {
         agreementMapper.insertIgnoreTenant(tenantId, userId, LocalDateTime.now(),
                 normalizeLanguage(language, null), trimToNull(signerName),
@@ -82,7 +82,7 @@ public class UserAgreementServiceImpl implements UserAgreementService {
     }
 
     @Override
-    public UserAgreementVO find(Long userId) {
+    public UserAgreementVO find(String userId) {
         SysUser user = userMapper.selectById(userId);
         UserAgreement agreement = agreementMapper.selectByUserIdIgnoreTenant(userId);
         UserAgreementVO view = new UserAgreementVO();

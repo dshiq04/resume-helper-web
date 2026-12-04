@@ -15,10 +15,10 @@ import java.util.List;
 public interface ShareLinkService {
 
     /** 为指定投递生成分享链接；投递必须属于当前租户。 */
-    ShareLinkVO create(Long applicationId, ShareLinkCreateDTO request);
+    ShareLinkVO create(String applicationId, ShareLinkCreateDTO request);
 
     /** 指定投递的全部分享链接。 */
-    List<ShareLinkVO> list(Long applicationId);
+    List<ShareLinkVO> list(String applicationId);
 
     /** 当前租户创建、管理的全部分享链接（含投递摘要与赞/踩/评论计数）。 */
     List<ShareLinkManageVO> listAll();
@@ -46,5 +46,5 @@ public interface ShareLinkService {
      * 分享操作弹窗信息：按分享记录 ID 校验分享记录、投递记录与未公开密码，
      * 全部通过后返回前端生成二维码/分享地址所需内容。
      */
-    ShareLinkInfoVO info(Long id);
+    ShareLinkInfoVO info(String id);
 }

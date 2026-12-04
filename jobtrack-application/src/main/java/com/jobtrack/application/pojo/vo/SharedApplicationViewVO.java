@@ -14,7 +14,7 @@ public class SharedApplicationViewVO {
     private String shareUuid;
 
     /** 分享链接序号（share_link.id），前端点赞/踩时作为反应目标序号回传。 */
-    private Long linkId;
+    private String linkId;
 
     private Boolean allowComment;
     private Boolean allowAnonymousComment;

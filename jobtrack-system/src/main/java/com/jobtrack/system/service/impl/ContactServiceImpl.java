@@ -16,7 +16,7 @@ public class ContactServiceImpl implements ContactService {
 
     private final UserProfileMapper profileMapper;
 
-    public void ensureAvailable(Long selfUserId, String phone, String email) {
+    public void ensureAvailable(String selfUserId, String phone, String email) {
         String cleanPhone = phone == null ? "" : phone.trim();
         String cleanEmail = email == null ? "" : email.trim();
         for (UserProfile saved : profileMapper.selectActiveContactsIgnoreTenant()) {

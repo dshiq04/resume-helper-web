@@ -89,8 +89,8 @@ function LoginRedirect() {
 /** 管理员查看指定用户的投递详情，详情接口会切换到目标用户的工作区。 */
 function AdminApplicationDetailRoute() {
   const params = useParams();
-  const userId = Number(params.userId);
-  if (!Number.isFinite(userId) || userId <= 0) {
+  const userId = params.userId && /^[0-9]{1,50}$/.test(params.userId) ? params.userId : null;
+  if (!userId) {
     return <Navigate to="/admin/users" replace />;
   }
   return <ApplicationDetailPage adminUserId={userId} />;

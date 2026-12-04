@@ -47,19 +47,19 @@ public class AdminPermissionController {
     }
 
     @GetMapping("/users/{userId}/permissions")
-    public Result<List<String>> userPermissions(@PathVariable Long userId) {
+    public Result<List<String>> userPermissions(@PathVariable String userId) {
         return Result.success(adminService.userPermissions(userId));
     }
 
     @PostMapping("/users/{userId}/permissions")
-    public Result<AdminUserVO> grant(@PathVariable Long userId,
+    public Result<AdminUserVO> grant(@PathVariable String userId,
                              @Valid @RequestBody AdminPermissionDTO request) {
         return Result.success(adminService.grantPermission(
                 SecurityUtils.currentUserId(), userId, request.getCode()));
     }
 
     @DeleteMapping("/users/{userId}/permissions/{code}")
-    public Result<AdminUserVO> revoke(@PathVariable Long userId, @PathVariable String code) {
+    public Result<AdminUserVO> revoke(@PathVariable String userId, @PathVariable String code) {
         return Result.success(adminService.revokePermission(
                 SecurityUtils.currentUserId(), userId, code));
     }

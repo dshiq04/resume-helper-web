@@ -27,7 +27,7 @@ interface Props {
   editing: Application | null;
   defaultCategory?: Category;
   /** 管理员代指定用户编辑时传入用户 ID，请求会走管理员接口。 */
-  userId?: number;
+  userId?: string;
   onClose: () => void;
   onSaved: () => void;
 }

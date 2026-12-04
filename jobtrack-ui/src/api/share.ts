@@ -24,13 +24,13 @@ export function visitorId(): string {
 
 /** 本人端分享链接管理（需登录），对应后端 ShareLinkController。 */
 export const shareApi = {
-  create(applicationId: number, input: ShareLinkInput) {
+  create(applicationId: string, input: ShareLinkInput) {
     return request<ShareLink>(`/application/${applicationId}/share-links`, {
       method: "POST",
       data: input,
     });
   },
-  list(applicationId: number) {
+  list(applicationId: string) {
     return request<ShareLink[]>(`/application/${applicationId}/share-links`);
   },
   /** 管理页：当前工作区全部分享链接（含投递摘要与赞/踩/评论计数）。 */
@@ -56,7 +56,7 @@ export const shareApi = {
    * 分享操作弹窗信息：后端按分享记录 ID 校验分享记录 → 投递记录 → 未公开密码，
    * 任一不通过抛异常；通过后返回前端生成分享地址所需内容。
    */
-  info(id: number) {
+  info(id: string) {
     return request<ShareInfo>(`/share-links/${id}/share-info`);
   },
 };
@@ -127,7 +127,7 @@ export const sharePublicApi = {
   react(
     uuid: string,
     targetType: "link" | "comment",
-    targetId: number,
+    targetId: string,
     reaction: "like" | "dislike",
     action: "add" | "remove",
     password?: string,

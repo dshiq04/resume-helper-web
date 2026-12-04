@@ -111,7 +111,7 @@ public class AdminServiceImpl implements AdminService {
         }
         if (STATUSES.contains(normalizedStatus)) {
             // 封禁状态来自 sys_user_ban 记录表，而不是 sys_user.status。
-            List<Long> bannedIds = banService.activeBans().stream()
+            List<String> bannedIds = banService.activeBans().stream()
                     .map(ban -> ban.getUserId())
                     .filter(java.util.Objects::nonNull)
                     .distinct()
@@ -137,9 +137,9 @@ public class AdminServiceImpl implements AdminService {
         query.orderByDesc(SysUser::getId);
         Page<SysUser> result = userMapper.selectPage(new Page<>(current, size), query);
 
-        Map<Long, String> tenantNames = tenantNames();
-        Map<Long, Integer> online = onlineCounts();
-        Map<Long, UserActivityVO> activity = operationLogService.lastActivity(
+        Map<String, String> tenantNames = tenantNames();
+        Map<String, Integer> online = onlineCounts();
+        Map<String, UserActivityVO> activity = operationLogService.lastActivity(
                 result.getRecords().stream().map(SysUser::getId).toList());
         List<AdminUserVO> items = result.getRecords().stream()
                 .map(user -> view(user, tenantNames, online, activity))
@@ -147,19 +147,19 @@ public class AdminServiceImpl implements AdminService {
         return new AdminUserPageVO(items, result.getTotal(), current, size);
     }
 
-    public AdminUserDetailVO detail(Long userId) {
+    public AdminUserDetailVO detail(String userId) {
         SysUser user = requireUser(userId);
         UserProfile profile = profileMapper.selectByUserIdIgnoreTenant(userId);
         return new AdminUserDetailVO(view(user, tenantNames(), onlineCounts()), profileView(profile, userId));
     }
 
-    public UserAgreementVO userAgreement(Long userId) {
+    public UserAgreementVO userAgreement(String userId) {
         requireUser(userId);
         return agreementService.find(userId);
     }
 
     @Transactional
-    public AdminUserVO updateUser(Long userId, AdminUserUpdateDTO request) {
+    public AdminUserVO updateUser(String userId, AdminUserUpdateDTO request) {
         SysUser user = requireUser(userId);
         String username = clean(request.getUsername());
         if (!USERNAME_PATTERN.matcher(username).matches()) {
@@ -187,7 +187,7 @@ public class AdminServiceImpl implements AdminService {
     }
 
     @Transactional
-    public UserProfileVO saveProfile(Long userId, UserProfileDTO request) {
+    public UserProfileVO saveProfile(String userId, UserProfileDTO request) {
         SysUser user = requireUser(userId);
         UserProfile profile = inTenant(user.getTenantId(), () ->
                 profileMapper.selectOne(Wrappers.<UserProfile>lambdaQuery()
@@ -214,7 +214,7 @@ public class AdminServiceImpl implements AdminService {
     }
 
     @Transactional
-    public UserProfileVO saveContact(Long userId, ContactUpdateDTO request) {
+    public UserProfileVO saveContact(String userId, ContactUpdateDTO request) {
         SysUser user = requireUser(userId);
         String phone = clean(request.getPhone());
         String email = clean(request.getEmail());
@@ -258,7 +258,7 @@ public class AdminServiceImpl implements AdminService {
     }
 
     @Transactional
-    public UserProfileVO uploadAvatar(Long userId, MultipartFile file) {
+    public UserProfileVO uploadAvatar(String userId, MultipartFile file) {
         SysUser user = requireUser(userId);
         if (file == null || file.isEmpty()) {
             throw BusinessException.badRequest("file_required", "请选择头像图片");
@@ -311,7 +311,7 @@ public class AdminServiceImpl implements AdminService {
     }
 
     @Transactional
-    public AdminUserVO resetPassword(Long userId, AdminPasswordDTO request) {
+    public AdminUserVO resetPassword(String userId, AdminPasswordDTO request) {
         SysUser user = requireUser(userId);
         user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
         userMapper.updateById(user);
@@ -321,7 +321,7 @@ public class AdminServiceImpl implements AdminService {
     }
 
     @Transactional
-    public AdminUserVO updateStatus(Long operatorId, Long userId, AdminStatusDTO request) {
+    public AdminUserVO updateStatus(String operatorId, String userId, AdminStatusDTO request) {
         SysUser user = requireUser(userId);
         String status = clean(request.getStatus()).toUpperCase(Locale.ROOT);
         if (!STATUSES.contains(status)) {
@@ -375,7 +375,7 @@ public class AdminServiceImpl implements AdminService {
     }
 
     @Transactional
-    public void deleteUser(Long operatorId, Long userId) {
+    public void deleteUser(String operatorId, String userId) {
         SysUser user = requireUser(userId);
         if (operatorId != null && operatorId.equals(userId)) {
             throw BusinessException.badRequest("cannot_delete_self", "不能删除当前登录的管理员账号");
@@ -384,7 +384,7 @@ public class AdminServiceImpl implements AdminService {
             throw BusinessException.badRequest("last_admin", "系统至少需要保留一个管理员控制台账号");
         }
 
-        Long tenantId = user.getTenantId();
+        String tenantId = user.getTenantId();
         UserProfile profile = profileMapper.selectByUserIdIgnoreTenant(userId);
         List<String> fileKeys = new ArrayList<>();
         if (profile != null && profile.getAvatarUrl() != null && !profile.getAvatarUrl().isBlank()) {
@@ -427,37 +427,37 @@ public class AdminServiceImpl implements AdminService {
         log.info("管理员已删除用户 {}（租户 {}），清理文件 {} 个", userId, tenantId, fileKeys.size());
     }
 
-    public List<AccessTokenVO> tokens(Long userId) {
+    public List<AccessTokenVO> tokens(String userId) {
         requireUser(userId);
         return accessTokenService.list(userId);
     }
 
     @Transactional
-    public AccessTokenVO createToken(Long userId, AccessTokenCreateDTO request) {
+    public AccessTokenVO createToken(String userId, AccessTokenCreateDTO request) {
         SysUser user = requireUser(userId);
         return accessTokenService.create(user.getTenantId(), userId, request);
     }
 
     @Transactional
-    public AccessTokenVO setTokenEnabled(Long userId, Long tokenId, boolean enabled) {
+    public AccessTokenVO setTokenEnabled(String userId, String tokenId, boolean enabled) {
         requireUser(userId);
         return accessTokenService.setEnabled(userId, tokenId, enabled);
     }
 
     @Transactional
-    public void deleteToken(Long userId, Long tokenId) {
+    public void deleteToken(String userId, String tokenId) {
         requireUser(userId);
         accessTokenService.delete(userId, tokenId);
     }
 
-    public AccessTokenLogPageVO tokenLogs(Long userId, int page, int pageSize,
+    public AccessTokenLogPageVO tokenLogs(String userId, int page, int pageSize,
                                           String name, String result) {
         requireUser(userId);
         return accessTokenService.logs(userId, page, pageSize, name, result);
     }
 
     public List<OnlineUserVO> onlineUsers() {
-        Map<Long, List<SessionService.OnlineSession>> grouped = new LinkedHashMap<>();
+        Map<String, List<SessionService.OnlineSession>> grouped = new LinkedHashMap<>();
         for (SessionService.OnlineSession session : sessionService.listSessions()) {
             if (session.info() == null || session.info().getUserId() == null) {
                 continue;
@@ -465,7 +465,7 @@ public class AdminServiceImpl implements AdminService {
             grouped.computeIfAbsent(session.info().getUserId(), key -> new ArrayList<>())
                     .add(session);
         }
-        Map<Long, String> tenantNames = tenantNames();
+        Map<String, String> tenantNames = tenantNames();
         List<OnlineUserVO> result = new ArrayList<>();
         grouped.forEach((userId, sessions) -> {
             SysUser user = userMapper.selectById(userId);
@@ -498,7 +498,7 @@ public class AdminServiceImpl implements AdminService {
         return result;
     }
 
-    public int kick(Long operatorId, Long userId) {
+    public int kick(String operatorId, String userId) {
         SysUser user = requireUser(userId);
         if (operatorId != null && operatorId.equals(userId)) {
             throw BusinessException.badRequest("cannot_kick_self", "不能踢出当前登录的管理员账号");
@@ -518,13 +518,13 @@ public class AdminServiceImpl implements AdminService {
                 .toList();
     }
 
-    public List<String> userPermissions(Long userId) {
+    public List<String> userPermissions(String userId) {
         requireUser(userId);
         return permissionService.permissionsOf(userId);
     }
 
     @Transactional
-    public AdminUserVO grantPermission(Long operatorId, Long userId, String code) {
+    public AdminUserVO grantPermission(String operatorId, String userId, String code) {
         SysUser user = requireUser(userId);
         permissionService.grant(userId, clean(code));
         invalidatePermissionSessions(userId, user.getTenantId());
@@ -532,7 +532,7 @@ public class AdminServiceImpl implements AdminService {
     }
 
     @Transactional
-    public AdminUserVO revokePermission(Long operatorId, Long userId, String code) {
+    public AdminUserVO revokePermission(String operatorId, String userId, String code) {
         SysUser user = requireUser(userId);
         String normalized = clean(code);
         if (PermissionService.adminConsolePermissions().stream()
@@ -551,13 +551,13 @@ public class AdminServiceImpl implements AdminService {
      * 在线会话、会话中保存的旧权限快照、在线人数集合、授权码缓存全部删除，
      * 目标用户必须重新登录才能获得新的权限。
      */
-    private void invalidatePermissionSessions(Long userId, Long tenantId) {
+    private void invalidatePermissionSessions(String userId, String tenantId) {
         sessionService.deleteByUser(userId, tenantId);
         accessTokenService.evictUserCache(userId);
         log.info("权限变更，已清除用户 {} 的在线状态、权限快照与令牌缓存", userId);
     }
 
-    private boolean isLastConsoleHolder(Long userId) {
+    private boolean isLastConsoleHolder(String userId) {
         return PermissionService.adminConsolePermissions().stream()
                 .anyMatch(code -> permissionService.has(userId, code)
                         && countPermissionHolders(code) <= 1);
@@ -571,7 +571,7 @@ public class AdminServiceImpl implements AdminService {
         return count == null ? 0 : count;
     }
 
-    private SysUser requireUser(Long userId) {
+    private SysUser requireUser(String userId) {
         if (userId == null) {
             throw BusinessException.badRequest("user_required", "请选择用户");
         }
@@ -582,14 +582,14 @@ public class AdminServiceImpl implements AdminService {
         return user;
     }
 
-    private AdminUserVO view(SysUser user, Map<Long, String> tenantNames,
-                             Map<Long, Integer> online) {
+    private AdminUserVO view(SysUser user, Map<String, String> tenantNames,
+                             Map<String, Integer> online) {
         return view(user, tenantNames, online, null);
     }
 
-    private AdminUserVO view(SysUser user, Map<Long, String> tenantNames,
-                             Map<Long, Integer> online,
-                             Map<Long, UserActivityVO> activity) {
+    private AdminUserVO view(SysUser user, Map<String, String> tenantNames,
+                             Map<String, Integer> online,
+                             Map<String, UserActivityVO> activity) {
         List<String> permissions = permissionService.permissionsOf(user.getId());
         UserProfile profile = profileMapper.selectByUserIdIgnoreTenant(user.getId());
         // 封禁状态、时间与原因统一从封禁记录表读取。
@@ -623,7 +623,7 @@ public class AdminServiceImpl implements AdminService {
         return view;
     }
 
-    private UserProfileVO profileView(UserProfile profile, Long userId) {
+    private UserProfileVO profileView(UserProfile profile, String userId) {
         if (profile == null) {
             UserProfileVO empty = new UserProfileVO();
             empty.setUserId(userId);
@@ -635,16 +635,16 @@ public class AdminServiceImpl implements AdminService {
         return view;
     }
 
-    private Map<Long, String> tenantNames() {
-        Map<Long, String> names = new HashMap<>();
+    private Map<String, String> tenantNames() {
+        Map<String, String> names = new HashMap<>();
         for (SysTenant tenant : tenantMapper.selectList(null)) {
             names.put(tenant.getId(), tenant.getName());
         }
         return names;
     }
 
-    private Map<Long, Integer> onlineCounts() {
-        Map<Long, Integer> counts = new HashMap<>();
+    private Map<String, Integer> onlineCounts() {
+        Map<String, Integer> counts = new HashMap<>();
         for (SessionService.OnlineSession session : sessionService.listSessions()) {
             if (session.info() != null && session.info().getUserId() != null) {
                 counts.merge(session.info().getUserId(), 1, Integer::sum);
@@ -653,8 +653,8 @@ public class AdminServiceImpl implements AdminService {
         return counts;
     }
 
-    private <T> T inTenant(Long tenantId, Supplier<T> action) {
-        Long previous = TenantContext.get();
+    private <T> T inTenant(String tenantId, Supplier<T> action) {
+        String previous = TenantContext.get();
         TenantContext.set(tenantId);
         try {
             return action.get();

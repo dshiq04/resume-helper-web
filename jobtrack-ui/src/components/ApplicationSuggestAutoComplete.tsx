@@ -6,7 +6,7 @@ import { useI18n } from "../i18n";
 
 /** 选中联想项时回传给表单：编号随表单提交，链接用于预填。 */
 export interface SelectedApplication {
-  id: number;
+  id: string;
   companyName: string;
   link: string;
 }

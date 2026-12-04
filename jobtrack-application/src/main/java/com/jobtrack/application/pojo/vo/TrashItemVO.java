@@ -9,8 +9,8 @@ import java.util.List;
 @Data
 public class TrashItemVO {
 
-    private Long id;
-    private Long originalId;
+    private String id;
+    private String originalId;
     private String companyName;
     private String category;
     private String status;

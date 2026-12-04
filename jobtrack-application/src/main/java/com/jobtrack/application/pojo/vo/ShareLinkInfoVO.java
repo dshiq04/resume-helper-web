@@ -11,8 +11,8 @@ import lombok.Data;
 @Data
 public class ShareLinkInfoVO {
 
-    private Long id;
-    private Long applicationId;
+    private String id;
+    private String applicationId;
     private String shareUuid;
     private Boolean isPublic;
     private String password;

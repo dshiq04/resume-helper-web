@@ -10,8 +10,8 @@ import java.util.List;
 @Data
 public class OnlineUserVO {
 
-    private Long userId;
-    private Long tenantId;
+    private String userId;
+    private String tenantId;
     private String username;
     private String displayName;
     private String tenantName;

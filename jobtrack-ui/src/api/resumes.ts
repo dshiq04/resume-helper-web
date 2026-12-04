@@ -15,13 +15,13 @@ export const resumeApi = {
     data.append("file", file);
     return request<Resume>("/resumes", { method: "POST", data, timeout: 120_000 });
   },
-  update(id: number, input: { name?: string; tags?: string[]; pinned?: boolean }) {
+  update(id: string, input: { name?: string; tags?: string[]; pinned?: boolean }) {
     return request<Resume>(`/resume/${id}`, { method: "PUT", data: input });
   },
-  remove(id: number) {
+  remove(id: string) {
     return request<DeleteResult>(`/resume/${id}`, { method: "DELETE" });
   },
-  fetchFile(id: number) {
+  fetchFile(id: string) {
     return request<Blob>(`/resume/${id}/file`, { responseType: "blob", timeout: 120_000 });
   },
 };

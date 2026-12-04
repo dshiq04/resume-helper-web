@@ -2,7 +2,7 @@ import { useI18n } from "../../i18n";
 import { OperationLogTable } from "./OperationLogTable";
 
 /** 用户详情 · 操作记录 tab。 */
-export function AdminUserOperationsPanel({ userId }: { userId: number }) {
+export function AdminUserOperationsPanel({ userId }: { userId: string }) {
   const { t } = useI18n();
   return (
     <section className="admin-detail-card admin-user-operations">

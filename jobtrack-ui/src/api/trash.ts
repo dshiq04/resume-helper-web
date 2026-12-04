@@ -6,10 +6,10 @@ export const trashApi = {
   list() {
     return request<TrashList>("/trash");
   },
-  restore(id: number) {
+  restore(id: string) {
     return request<Application>(`/trash/${id}/restore`, { method: "POST" });
   },
-  remove(id: number) {
+  remove(id: string) {
     return request<DeleteResult>(`/trash/${id}`, { method: "DELETE" });
   },
   empty() {

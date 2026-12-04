@@ -22,8 +22,8 @@ public interface UserAgreementMapper extends BaseMapper<UserAgreement> {
             + "signer_name, location, timezone, signed_ip) "
             + "VALUES (#{tenantId}, #{userId}, #{acceptedAt}, #{language}, "
             + "#{signerName}, #{location}, #{timezone}, #{signedIp})")
-    int insertIgnoreTenant(@Param("tenantId") Long tenantId,
-                           @Param("userId") Long userId,
+    int insertIgnoreTenant(@Param("tenantId") String tenantId,
+                           @Param("userId") String userId,
                            @Param("acceptedAt") LocalDateTime acceptedAt,
                            @Param("language") String language,
                            @Param("signerName") String signerName,
@@ -36,13 +36,13 @@ public interface UserAgreementMapper extends BaseMapper<UserAgreement> {
      */
     @InterceptorIgnore(tenantLine = "true")
     @Select("SELECT * FROM user_agreement WHERE user_id = #{userId} ORDER BY id DESC LIMIT 1")
-    UserAgreement selectByUserIdIgnoreTenant(@Param("userId") Long userId);
+    UserAgreement selectByUserIdIgnoreTenant(@Param("userId") String userId);
 
     @InterceptorIgnore(tenantLine = "true")
     @Update("UPDATE user_agreement SET accepted_at = #{acceptedAt}, language = #{language}, "
             + "signer_name = #{signerName}, location = #{location}, timezone = #{timezone}, "
             + "signed_ip = #{signedIp} WHERE user_id = #{userId}")
-    int updateByUserIdIgnoreTenant(@Param("userId") Long userId,
+    int updateByUserIdIgnoreTenant(@Param("userId") String userId,
                                    @Param("acceptedAt") LocalDateTime acceptedAt,
                                    @Param("language") String language,
                                    @Param("signerName") String signerName,

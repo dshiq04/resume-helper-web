@@ -73,7 +73,7 @@ public class ResumeServiceImpl implements ResumeService {
         return new ResumeListVO(items, items.size());
     }
 
-    public ResumeVO get(Long id) {
+    public ResumeVO get(String id) {
         return view(entity(id));
     }
 
@@ -120,7 +120,7 @@ public class ResumeServiceImpl implements ResumeService {
             throw BusinessException.badRequest("file_empty", "文件大小为 0，禁止上传");
         }
 
-        long tenantId = TenantContext.get() == null ? 0L : TenantContext.require();
+        String tenantId = TenantContext.get() == null ? "0" : TenantContext.require();
         String storedName = "resumes/" + tenantId + "/" + generateStoredName();
         objectStorage.put(storedName, fileCrypto.encrypt(content), "application/octet-stream");
         // 数据库写入或事务提交失败时删除刚上传的孤儿文件。
@@ -141,7 +141,7 @@ public class ResumeServiceImpl implements ResumeService {
 
     @Transactional
     @CacheEvict(cacheNames = {CacheNames.RESUMES, CacheNames.STATS}, allEntries = true)
-    public ResumeVO update(Long id, ResumeUpdateDTO request) {
+    public ResumeVO update(String id, ResumeUpdateDTO request) {
         Resume resume = entity(id);
         if (request.getName() != null) {
             String name = request.getName().trim();
@@ -165,14 +165,14 @@ public class ResumeServiceImpl implements ResumeService {
 
     @Transactional
     @CacheEvict(cacheNames = {CacheNames.RESUMES, CacheNames.STATS}, allEntries = true)
-    public void delete(Long id) {
+    public void delete(String id) {
         Resume resume = entity(id);
         resumeMapper.deleteById(id);
         // 事务提交成功后才删除对象存储中的文件，回滚时保留文件。
         fileCleanupScheduler.deleteAfterCommit(resume.getStoredName());
     }
 
-    public Resume entity(Long id) {
+    public Resume entity(String id) {
         Resume resume = resumeMapper.selectById(id);
         if (resume == null) {
             throw BusinessException.notFound("not_found", "简历不存在");

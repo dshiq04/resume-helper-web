@@ -26,43 +26,43 @@ public interface AdminService {
 
     AdminUserPageVO listUsers(String search, String status, int page, int pageSize);
 
-    AdminUserDetailVO detail(Long userId);
+    AdminUserDetailVO detail(String userId);
 
-    UserAgreementVO userAgreement(Long userId);
+    UserAgreementVO userAgreement(String userId);
 
-    AdminUserVO updateUser(Long userId, AdminUserUpdateDTO request);
+    AdminUserVO updateUser(String userId, AdminUserUpdateDTO request);
 
-    UserProfileVO saveProfile(Long userId, UserProfileDTO request);
+    UserProfileVO saveProfile(String userId, UserProfileDTO request);
 
-    UserProfileVO saveContact(Long userId, ContactUpdateDTO request);
+    UserProfileVO saveContact(String userId, ContactUpdateDTO request);
 
-    UserProfileVO uploadAvatar(Long userId, MultipartFile file);
+    UserProfileVO uploadAvatar(String userId, MultipartFile file);
 
-    AdminUserVO resetPassword(Long userId, AdminPasswordDTO request);
+    AdminUserVO resetPassword(String userId, AdminPasswordDTO request);
 
-    AdminUserVO updateStatus(Long operatorId, Long userId, AdminStatusDTO request);
+    AdminUserVO updateStatus(String operatorId, String userId, AdminStatusDTO request);
 
-    void deleteUser(Long operatorId, Long userId);
+    void deleteUser(String operatorId, String userId);
 
-    List<AccessTokenVO> tokens(Long userId);
+    List<AccessTokenVO> tokens(String userId);
 
-    AccessTokenVO createToken(Long userId, AccessTokenCreateDTO request);
+    AccessTokenVO createToken(String userId, AccessTokenCreateDTO request);
 
-    AccessTokenVO setTokenEnabled(Long userId, Long tokenId, boolean enabled);
+    AccessTokenVO setTokenEnabled(String userId, String tokenId, boolean enabled);
 
-    void deleteToken(Long userId, Long tokenId);
+    void deleteToken(String userId, String tokenId);
 
-    AccessTokenLogPageVO tokenLogs(Long userId, int page, int pageSize, String name, String result);
+    AccessTokenLogPageVO tokenLogs(String userId, int page, int pageSize, String name, String result);
 
     List<OnlineUserVO> onlineUsers();
 
-    int kick(Long operatorId, Long userId);
+    int kick(String operatorId, String userId);
 
     List<PermissionVO> permissions();
 
-    List<String> userPermissions(Long userId);
+    List<String> userPermissions(String userId);
 
-    AdminUserVO grantPermission(Long operatorId, Long userId, String code);
+    AdminUserVO grantPermission(String operatorId, String userId, String code);
 
-    AdminUserVO revokePermission(Long operatorId, Long userId, String code);
+    AdminUserVO revokePermission(String operatorId, String userId, String code);
 }

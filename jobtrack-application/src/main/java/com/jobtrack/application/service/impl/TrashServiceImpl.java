@@ -102,7 +102,7 @@ public class TrashServiceImpl implements TrashService {
             CacheNames.APPLICATION_YEARS, CacheNames.STATS, CacheNames.DAILY_STATS,
             CacheNames.FUNNEL, CacheNames.DASHBOARD, CacheNames.CALENDAR,
             CacheNames.DASHBOARD_DAY}, allEntries = true)
-    public ApplicationRecord restore(Long trashId) {
+    public ApplicationRecord restore(String trashId) {
         DeletedApplication trash = deletedMapper.selectById(trashId);
         if (trash == null) {
             throw BusinessException.notFound("not_found", "回收站记录不存在");
@@ -140,7 +140,7 @@ public class TrashServiceImpl implements TrashService {
     }
 
     @CacheEvict(cacheNames = CacheNames.TRASH, allEntries = true)
-    public int delete(Long trashId) {
+    public int delete(String trashId) {
         return deletedMapper.deleteById(trashId);
     }
 

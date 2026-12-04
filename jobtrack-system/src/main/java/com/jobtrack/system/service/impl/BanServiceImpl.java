@@ -39,7 +39,7 @@ public class BanServiceImpl implements BanService {
     private final StringRedisTemplate redisTemplate;
     private final SysUserBanMapper banMapper;
 
-    private final Map<Long, Long> memory = new ConcurrentHashMap<>();
+    private final Map<String, Long> memory = new ConcurrentHashMap<>();
     private final AtomicLong redisFailures = new AtomicLong();
     private volatile boolean redisEnabled;
     private volatile long redisRetryAt;
@@ -50,7 +50,7 @@ public class BanServiceImpl implements BanService {
         log.info("封禁集合存储: {}", redisEnabled ? "Redis" : "进程内");
     }
 
-    public SysUserBan activeBan(Long userId) {
+    public SysUserBan activeBan(String userId) {
         if (userId == null) {
             return null;
         }
@@ -71,7 +71,7 @@ public class BanServiceImpl implements BanService {
         }
     }
 
-    public boolean isBanned(Long userId) {
+    public boolean isBanned(String userId) {
         if (userId == null) {
             return false;
         }
@@ -113,7 +113,7 @@ public class BanServiceImpl implements BanService {
         return activeBan(user.getId()) != null || isBanned(user.getId());
     }
 
-    public String message(Long userId) {
+    public String message(String userId) {
         SysUserBan ban = activeBan(userId);
         if (ban != null) {
             return describe(ban);
@@ -129,7 +129,7 @@ public class BanServiceImpl implements BanService {
     }
 
     @Transactional
-    public SysUserBan ban(Long userId, Long tenantId, Long operatorId,
+    public SysUserBan ban(String userId, String tenantId, String operatorId,
                           String banType, LocalDateTime banUntil, String reason) {
         LocalDateTime now = LocalDateTime.now();
         // 同一个用户同时只保留一条有效封禁记录，旧的自动标记为已解除。
@@ -148,12 +148,12 @@ public class BanServiceImpl implements BanService {
     }
 
     @Transactional
-    public void unban(Long userId) {
+    public void unban(String userId) {
         banMapper.revokeActive(userId, LocalDateTime.now());
         apply(userId, false, null);
     }
 
-    public void apply(Long userId, boolean banned, LocalDateTime until) {
+    public void apply(String userId, boolean banned, LocalDateTime until) {
         if (userId == null) {
             return;
         }

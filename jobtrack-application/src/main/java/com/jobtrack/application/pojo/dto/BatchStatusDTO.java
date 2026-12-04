@@ -12,7 +12,7 @@ import java.util.List;
 public class BatchStatusDTO {
 
     @NotEmpty(message = "请至少选择一条记录")
-    private List<Long> ids;
+    private List<String> ids;
 
     @NotBlank(message = "请选择状态")
     @Pattern(regexp = DomainConstants.STATUS_PATTERN, message = "投递状态不存在")

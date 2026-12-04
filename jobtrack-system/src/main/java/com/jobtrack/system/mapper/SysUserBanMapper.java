@@ -24,7 +24,7 @@ public interface SysUserBanMapper extends BaseMapper<SysUserBan> {
             + "WHERE user_id = #{userId} AND unbanned_at IS NULL "
             + "AND (ban_until IS NULL OR ban_until > #{now}) "
             + "ORDER BY banned_at DESC, id DESC LIMIT 1")
-    SysUserBan selectActiveByUserId(@Param("userId") Long userId,
+    SysUserBan selectActiveByUserId(@Param("userId") String userId,
                                     @Param("now") LocalDateTime now);
 
     /** 全部当前有效的封禁记录，用于启动时同步 Redis 集合。 */
@@ -38,6 +38,6 @@ public interface SysUserBanMapper extends BaseMapper<SysUserBan> {
     @InterceptorIgnore(tenantLine = "true")
     @Update("UPDATE sys_user_ban SET unbanned_at = #{unbannedAt} "
             + "WHERE user_id = #{userId} AND unbanned_at IS NULL")
-    int revokeActive(@Param("userId") Long userId,
+    int revokeActive(@Param("userId") String userId,
                      @Param("unbannedAt") LocalDateTime unbannedAt);
 }

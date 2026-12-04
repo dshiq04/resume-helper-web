@@ -74,8 +74,8 @@ public class StatsServiceImpl implements StatsService {
      */
     public EnhancedStatsVO enhanced(String from, String to, Integer year) {
         List<ApplicationRecord> applications = applications(range(from, to, normalizeYear(year)));
-        List<Long> ids = applications.stream().map(ApplicationRecord::getId).toList();
-        Map<Long, List<ApplicationChange>> changes = historyService.loadChanges(ids);
+        List<String> ids = applications.stream().map(ApplicationRecord::getId).toList();
+        Map<String, List<ApplicationChange>> changes = historyService.loadChanges(ids);
 
         Map<String, EnhancedStatsVO.ChannelStat> channels = new HashMap<>();
         Map<String, Long> byCity = new HashMap<>();
@@ -231,8 +231,8 @@ public class StatsServiceImpl implements StatsService {
 
     private StatsVO computeStats(Range range) {
         List<ApplicationRecord> applications = applications(range);
-        List<Long> ids = applications.stream().map(ApplicationRecord::getId).toList();
-        Map<Long, List<ApplicationChange>> changes = historyService.loadChanges(ids);
+        List<String> ids = applications.stream().map(ApplicationRecord::getId).toList();
+        Map<String, List<ApplicationChange>> changes = historyService.loadChanges(ids);
 
         Map<String, Long> byCategory = new LinkedHashMap<>();
         Map<String, Long> byStatus = new LinkedHashMap<>();
@@ -321,8 +321,8 @@ public class StatsServiceImpl implements StatsService {
 
     private FunnelVO computeFunnel(Range range) {
         List<ApplicationRecord> applications = applications(range);
-        List<Long> ids = applications.stream().map(ApplicationRecord::getId).toList();
-        Map<Long, List<ApplicationChange>> changes = historyService.loadChanges(ids);
+        List<String> ids = applications.stream().map(ApplicationRecord::getId).toList();
+        Map<String, List<ApplicationChange>> changes = historyService.loadChanges(ids);
 
         Map<String, Long> reached = new HashMap<>();
         Map<String, CompanyStat> companies = new HashMap<>();

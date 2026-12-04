@@ -24,17 +24,17 @@ public interface ApplicationService {
 
     ApplicationRecord create(ApplicationDTO request);
 
-    ApplicationRecord get(Long id);
+    ApplicationRecord get(String id);
 
-    ApplicationRecord update(Long id, ApplicationUpdateDTO request);
+    ApplicationRecord update(String id, ApplicationUpdateDTO request);
 
-    void delete(Long id);
+    void delete(String id);
 
-    int batchDelete(List<Long> ids);
+    int batchDelete(List<String> ids);
 
-    int batchStatus(List<Long> ids, String status);
+    int batchStatus(List<String> ids, String status);
 
-    int batchCategory(List<Long> ids, String category);
+    int batchCategory(List<String> ids, String category);
 
     List<String> companySuggestions(String search);
 
@@ -56,7 +56,7 @@ public interface ApplicationService {
      * 投递记录表（application_changes）；低于或相同时不操作，防止误回退。
      * 返回投递状态是否被实际修改。
      */
-    boolean syncEventStatus(Long applicationId, String status);
+    boolean syncEventStatus(String applicationId, String status);
 
     /**
      * 待处理事项关联投递时同步状态（修改事项场景）：事项状态优先级高于
@@ -65,16 +65,16 @@ public interface ApplicationService {
      * 防止误回退），确认后才把状态调整到事项对应的状态。
      * 返回投递状态是否被实际修改。
      */
-    boolean syncEventStatusOnUpdate(Long applicationId, String status);
+    boolean syncEventStatusOnUpdate(String applicationId, String status);
 
     /**
      * 事项删除且不再有其他事项关联该投递时回退：删除投递记录表中该事项类型
      * 对应的状态记录，并在当前投递状态优先级不高于该状态时，把投递状态调整为
      * application_changes 中仍存在的上一级状态（待定 → 初筛 → 笔试 → 面试 → offer/淘汰）。
      */
-    void detachEventStatus(Long applicationId, String status);
+    void detachEventStatus(String applicationId, String status);
 
-    HistoryVO history(Long id);
+    HistoryVO history(String id);
 
-    List<ApplicationChangeVO> appendHistory(Long id, String status, String changedAt);
+    List<ApplicationChangeVO> appendHistory(String id, String status, String changedAt);
 }

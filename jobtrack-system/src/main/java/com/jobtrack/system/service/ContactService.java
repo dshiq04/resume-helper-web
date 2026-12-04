@@ -10,5 +10,5 @@ public interface ContactService {
      * 检查手机号或邮箱（OR 条件）是否已被其他未注销的账号占用；
      * 被占用时抛出 409 conflict。selfUserId 传入当前用户 ID 以排除自己，可为 null。
      */
-    void ensureAvailable(Long selfUserId, String phone, String email);
+    void ensureAvailable(String selfUserId, String phone, String email);
 }

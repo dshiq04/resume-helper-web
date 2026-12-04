@@ -3,7 +3,7 @@ package com.jobtrack.system.config;
 import com.baomidou.mybatisplus.extension.plugins.handler.TenantLineHandler;
 import com.jobtrack.common.context.TenantContext;
 import net.sf.jsqlparser.expression.Expression;
-import net.sf.jsqlparser.expression.LongValue;
+import net.sf.jsqlparser.expression.StringValue;
 
 /**
  * 多租户规则：所有业务表自动追加 tenant_id；账号与租户表本身不参与过滤，
@@ -13,7 +13,7 @@ public class JobTenantLineHandler implements TenantLineHandler {
 
     @Override
     public Expression getTenantId() {
-        return new LongValue(TenantContext.require());
+        return new StringValue(TenantContext.require());
     }
 
     @Override

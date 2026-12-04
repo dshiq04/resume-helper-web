@@ -86,18 +86,18 @@ public class DashboardController {
     }
 
     @GetMapping("/pending-events/{id}")
-    public Result<PendingEventVO> pendingEvent(@PathVariable Long id) {
+    public Result<PendingEventVO> pendingEvent(@PathVariable String id) {
         return Result.success(pendingEventService.get(id));
     }
 
     @PutMapping("/pending-events/{id}")
-    public Result<PendingEventVO> updatePendingEvent(@PathVariable Long id,
+    public Result<PendingEventVO> updatePendingEvent(@PathVariable String id,
                                              @Valid @RequestBody PendingEventUpdateDTO request) {
         return Result.success(pendingEventService.update(id, request));
     }
 
     @DeleteMapping("/pending-events/{id}")
-    public Result<Map<String, Object>> deletePendingEvent(@PathVariable Long id) {
+    public Result<Map<String, Object>> deletePendingEvent(@PathVariable String id) {
         pendingEventService.delete(id);
         return Result.success(Map.of("deleted", 1));
     }

@@ -31,7 +31,7 @@ public class AdminOnlineController {
     }
 
     @PostMapping("/{userId}/kick")
-    public Result<Map<String, Object>> kick(@PathVariable Long userId) {
+    public Result<Map<String, Object>> kick(@PathVariable String userId) {
         int sessions = adminService.kick(SecurityUtils.currentUserId(), userId);
         return Result.success(Map.of("kicked", true, "sessions", sessions));
     }

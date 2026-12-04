@@ -14,11 +14,11 @@ import java.time.LocalDateTime;
 @TableName("resumes")
 public class Resume {
 
-    @TableId(type = IdType.AUTO)
-    private Long id;
+    @TableId(type = IdType.ASSIGN_ID)
+    private String id;
 
     @JsonIgnore
-    private Long tenantId;
+    private String tenantId;
 
     private String name;
 

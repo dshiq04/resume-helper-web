@@ -12,8 +12,8 @@ import java.util.List;
 @AllArgsConstructor
 public class UserVO {
 
-    private Long id;
-    private Long tenantId;
+    private String id;
+    private String tenantId;
     private String username;
     private String displayName;
     private String role;
@@ -31,7 +31,7 @@ public class UserVO {
     private String banReason;
     private LocalDateTime createdAt;
 
-    public UserVO(Long id, Long tenantId, String username, String displayName,
+    public UserVO(String id, String tenantId, String username, String displayName,
                   String role, String status, String tenantName, String avatarUrl) {
         this(id, tenantId, username, displayName, role, status, tenantName, avatarUrl,
                 null, null, null, null, null, null, null);

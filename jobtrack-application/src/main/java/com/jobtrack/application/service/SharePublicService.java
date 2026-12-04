@@ -31,7 +31,7 @@ public interface SharePublicService {
     SharedCommentVO addComment(String shareUuid, ShareCommentDTO request, String password);
 
     /** 评论者头像（按评论序号读取，避免暴露评论者用户 ID）。 */
-    AvatarService.AvatarData commentAvatar(Long commentId);
+    AvatarService.AvatarData commentAvatar(String commentId);
 
     /**
      * 点赞/踩（增加/减少模式，按目标序号定位）：

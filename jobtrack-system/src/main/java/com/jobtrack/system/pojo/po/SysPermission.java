@@ -16,8 +16,8 @@ import java.time.LocalDateTime;
 @TableName("sys_permission")
 public class SysPermission {
 
-    @TableId(type = IdType.AUTO)
-    private Long id;
+    @TableId(type = IdType.ASSIGN_ID)
+    private String id;
 
     /** 权限编码，如 USER / ADMIN，唯一。 */
     private String code;

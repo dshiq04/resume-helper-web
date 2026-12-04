@@ -18,8 +18,8 @@ export const STATUSES: Status[] = [
 ];
 
 export interface User {
-  id: number;
-  tenantId: number;
+  id: string;
+  tenantId: string;
   username: string;
   displayName: string;
   role: string;
@@ -38,8 +38,8 @@ export interface User {
 }
 
 export interface AdminUser {
-  id: number;
-  tenantId: number;
+  id: string;
+  tenantId: string;
   username: string;
   displayName: string;
   role: string;
@@ -77,7 +77,7 @@ export interface AdminUserDetail {
 /** 用户协议签署记录。signed=false 表示尚未签署。 */
 export interface UserAgreementRecord {
   signed: boolean;
-  userId: number;
+  userId: string;
   username?: string;
   displayName?: string;
   tenantName?: string;
@@ -105,8 +105,8 @@ export type OperationType =
   | "OTHER";
 
 export interface UserOperationLog {
-  id: number;
-  userId: number;
+  id: string;
+  userId: string;
   username?: string | null;
   displayName?: string | null;
   operationType: OperationType | string;
@@ -127,15 +127,15 @@ export interface UserOperationPage {
 }
 
 export interface PermissionItem {
-  id: number;
+  id: string;
   code: string;
   name: string;
   description?: string | null;
 }
 
 export interface OnlineUser {
-  userId: number;
-  tenantId: number;
+  userId: string;
+  tenantId: string;
   username: string;
   displayName: string;
   tenantName: string;
@@ -152,7 +152,7 @@ export interface ImportResult {
 }
 
 export interface UserProfile {
-  userId: number;
+  userId: string;
   realName?: string | null;
   gender?: string | null;
   birthday?: string | null;
@@ -187,7 +187,7 @@ export type TokenScope = "read" | "write" | "readwrite";
 export type TokenResource = "applications" | "resumes" | "statistics" | "profile";
 
 export interface AccessToken {
-  id: number;
+  id: string;
   name: string;
   /** 完整授权码仅在创建成功时返回一次，列表中为 null。 */
   code?: string | null;
@@ -202,8 +202,8 @@ export interface AccessToken {
 }
 
 export interface AccessTokenLog {
-  id: number;
-  tokenId?: number | null;
+  id: string;
+  tokenId?: string | null;
   tokenName?: string | null;
   codePrefix?: string | null;
   scope?: TokenScope | null;
@@ -263,7 +263,7 @@ export interface PublicConfig {
 }
 
 export interface Application {
-  id: number;
+  id: string;
   category: Category;
   companyName: string;
   link: string;
@@ -331,8 +331,8 @@ export interface ListParams {
 }
 
 export interface HistoryItem {
-  id: number;
-  applicationId: number;
+  id: string;
+  applicationId: string;
   status: Status;
   changedAt: string;
   daysSincePrevious?: number;
@@ -347,8 +347,8 @@ export interface HistoryResponse {
 }
 
 export interface TrashItem {
-  id: number;
-  originalId: number;
+  id: string;
+  originalId: string;
   companyName: string;
   category: Category;
   status: Status;
@@ -365,7 +365,7 @@ export interface TrashList {
 }
 
 export interface Resume {
-  id: number;
+  id: string;
   name: string;
   tags: string[];
   fileName: string;
@@ -480,7 +480,7 @@ export interface EnhancedStats {
 
 /** 同公司同岗位重复投递分组。 */
 export interface DuplicateItem {
-  id: number;
+  id: string;
   companyName: string;
   position: string | null;
   status: Status;
@@ -497,8 +497,8 @@ export interface DuplicateGroup {
 
 /** 分享链接（本人端列表项）。 */
 export interface ShareLink {
-  id: number;
-  applicationId: number;
+  id: string;
+  applicationId: string;
   shareUuid: string;
   isPublic: boolean;
   /** 未公开链接的访问密码（仅本人端返回）。 */
@@ -514,8 +514,8 @@ export interface ShareLink {
 }
 
 export interface SharedComment {
-  id: number;
-  parentId: number | null;
+  id: string;
+  parentId: string | null;
   nickname: string;
   content: string;
   createdAt: string;
@@ -534,7 +534,7 @@ export interface SharedComment {
 
 export interface SharedCommentInput {
   content: string;
-  parentId?: number | null;
+  parentId?: string | null;
   anonymous: boolean;
   nickname?: string;
   contact?: string;
@@ -544,7 +544,7 @@ export interface SharedCommentInput {
 export interface SharedApplicationView {
   shareUuid: string;
   /** 分享链接序号（share_link.id），点赞/踩时作为反应目标序号。 */
-  linkId: number;
+  linkId: string;
   allowComment: boolean;
   allowAnonymousComment: boolean;
   allowReaction: boolean;
@@ -562,8 +562,8 @@ export interface SharedApplicationView {
 
 /** 分享操作弹窗信息：分享记录 ID 校验通过后返回。 */
 export interface ShareInfo {
-  id: number;
-  applicationId: number;
+  id: string;
+  applicationId: string;
   shareUuid: string;
   isPublic: boolean;
   /** 未公开链接的访问密码；公开链接为空。 */
@@ -664,7 +664,7 @@ export const PENDING_EVENT_TYPES: PendingEventType[] = ["pending", "written", "i
 export type PendingEventState = "notStarted" | "comingSoon" | "ongoing" | "ended";
 
 export interface PendingEvent {
-  id: number;
+  id: string;
   companyName: string;
   eventType: PendingEventType;
   state?: PendingEventState;
@@ -675,7 +675,7 @@ export interface PendingEvent {
   /** 携带投递编号且类型为笔试/面试时，后端已同步修改投递状态。 */
   applicationSynced?: boolean;
   /** 事项关联的投递记录编号，纯手工输入的事项为空。 */
-  applicationId?: number;
+  applicationId?: string;
 }
 
 export interface PendingEventInput {
@@ -684,7 +684,7 @@ export interface PendingEventInput {
    * 公司搜索选中的投递记录编号；纯手工输入时不传。
    * 显式传 null 表示解除关联（修改时前端清空联想选中后提交）。
    */
-  applicationId?: number | null;
+  applicationId?: string | null;
   companyName: string;
   eventType: PendingEventType;
   startAt: string;
@@ -695,7 +695,7 @@ export interface PendingEventInput {
 
 /** 事项表单公司搜索联想项（按年度降序）。 */
 export interface ApplicationSuggest {
-  id: number;
+  id: string;
   companyName: string;
   category: Category;
   year?: number;
@@ -717,7 +717,7 @@ export interface DashboardSummary {
 }
 
 export interface CalendarItem {
-  id: number;
+  id: string;
   companyName: string;
   eventType: PendingEventType;
   startAt: string;

@@ -18,13 +18,13 @@ import java.time.LocalDateTime;
 @TableName("application_changes")
 public class ApplicationChange {
 
-    @TableId(type = IdType.AUTO)
-    private Long id;
+    @TableId(type = IdType.ASSIGN_ID)
+    private String id;
 
     @JsonIgnore
-    private Long tenantId;
+    private String tenantId;
 
-    private Long applicationId;
+    private String applicationId;
 
     private String status;
 

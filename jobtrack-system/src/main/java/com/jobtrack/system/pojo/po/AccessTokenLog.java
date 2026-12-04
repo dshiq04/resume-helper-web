@@ -17,14 +17,14 @@ import java.time.LocalDateTime;
 @TableName("access_token_log")
 public class AccessTokenLog {
 
-    @TableId(type = IdType.AUTO)
-    private Long id;
+    @TableId(type = IdType.ASSIGN_ID)
+    private String id;
 
-    private Long tenantId;
+    private String tenantId;
 
-    private Long userId;
+    private String userId;
 
-    private Long tokenId;
+    private String tokenId;
 
     private String tokenName;
 

@@ -13,15 +13,15 @@ public interface ResumeService {
 
     ResumeListVO list(String search);
 
-    ResumeVO get(Long id);
+    ResumeVO get(String id);
 
     ResumeVO create(String name, String tagsRaw, MultipartFile file);
 
-    ResumeVO update(Long id, ResumeUpdateDTO request);
+    ResumeVO update(String id, ResumeUpdateDTO request);
 
-    void delete(Long id);
+    void delete(String id);
 
-    Resume entity(Long id);
+    Resume entity(String id);
 
     byte[] readFile(Resume resume);
 

@@ -15,7 +15,7 @@ public class ShareCommentDTO {
     private String content;
 
     /** 父评论 ID，为空表示顶级评论。 */
-    private Long parentId;
+    private String parentId;
 
     /** 是否匿名评论。 */
     private Boolean anonymous;

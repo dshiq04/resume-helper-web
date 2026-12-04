@@ -33,13 +33,13 @@ public class ShareLinkController {
     private final ShareLinkService shareLinkService;
 
     @PostMapping("/application/{id}/share-links")
-    public Result<ShareLinkVO> create(@PathVariable Long id,
+    public Result<ShareLinkVO> create(@PathVariable String id,
                                        @Valid @RequestBody ShareLinkCreateDTO request) {
         return Result.success(shareLinkService.create(id, request));
     }
 
     @GetMapping("/application/{id}/share-links")
-    public Result<List<ShareLinkVO>> list(@PathVariable Long id) {
+    public Result<List<ShareLinkVO>> list(@PathVariable String id) {
         return Result.success(shareLinkService.list(id));
     }
 
@@ -87,7 +87,7 @@ public class ShareLinkController {
      * 通过后返回前端生成二维码/分享地址所需内容。
      */
     @GetMapping("/share-links/{id}/share-info")
-    public Result<ShareLinkInfoVO> shareInfo(@PathVariable Long id) {
+    public Result<ShareLinkInfoVO> shareInfo(@PathVariable String id) {
         return Result.success(shareLinkService.info(id));
     }
 }

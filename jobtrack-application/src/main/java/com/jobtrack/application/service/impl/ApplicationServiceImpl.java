@@ -254,7 +254,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         return record;
     }
 
-    public ApplicationRecord get(Long id) {
+    public ApplicationRecord get(String id) {
         ApplicationRecord record = applicationMapper.selectById(id);
         if (record == null) {
             throw BusinessException.notFound("not_found", "投递记录不存在");
@@ -267,7 +267,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.APPLICATION_YEARS,
             CacheNames.STATS, CacheNames.DAILY_STATS, CacheNames.FUNNEL,
             CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
-    public ApplicationRecord update(Long id, ApplicationUpdateDTO request) {
+    public ApplicationRecord update(String id, ApplicationUpdateDTO request) {
         // 修改前先确认记录存在，不存在时返回 404，避免把业务校验错误当成服务异常。
         ApplicationRecord record = applicationMapper.selectById(id);
         if (record == null) {
@@ -325,7 +325,7 @@ public class ApplicationServiceImpl implements ApplicationService {
             CacheNames.STATS, CacheNames.DAILY_STATS, CacheNames.FUNNEL,
             CacheNames.TRASH, CacheNames.DASHBOARD, CacheNames.CALENDAR,
             CacheNames.DASHBOARD_DAY}, allEntries = true)
-    public void delete(Long id) {
+    public void delete(String id) {
         // 删除前确认记录存在，不存在（或属于其他租户）时返回 404。
         ApplicationRecord record = applicationMapper.selectById(id);
         if (record == null) {
@@ -342,8 +342,8 @@ public class ApplicationServiceImpl implements ApplicationService {
             CacheNames.STATS, CacheNames.DAILY_STATS, CacheNames.FUNNEL,
             CacheNames.TRASH, CacheNames.DASHBOARD, CacheNames.CALENDAR,
             CacheNames.DASHBOARD_DAY}, allEntries = true)
-    public int batchDelete(List<Long> ids) {
-        List<Long> unique = uniqueIds(ids);
+    public int batchDelete(List<String> ids) {
+        List<String> unique = uniqueIds(ids);
         if (unique.isEmpty()) {
             throw BusinessException.badRequest("ids_required", "请至少选择一条记录");
         }
@@ -368,7 +368,7 @@ public class ApplicationServiceImpl implements ApplicationService {
      *
      * <p>share_link 不参与租户拦截器，这里显式按 tenant_id 过滤。</p>
      */
-    private void requireNoReferences(List<Long> ids) {
+    private void requireNoReferences(List<String> ids) {
         Long pendingCount = pendingEventMapper.selectCount(Wrappers.<PendingEvent>lambdaQuery()
                 .in(PendingEvent::getApplicationId, ids));
         if (pendingCount != null && pendingCount > 0) {
@@ -388,8 +388,8 @@ public class ApplicationServiceImpl implements ApplicationService {
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
             CacheNames.DAILY_STATS, CacheNames.FUNNEL,
             CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
-    public int batchStatus(List<Long> ids, String status) {
-        List<Long> unique = uniqueIds(ids);
+    public int batchStatus(List<String> ids, String status) {
+        List<String> unique = uniqueIds(ids);
         if (unique.isEmpty()) {
             throw BusinessException.badRequest("ids_required", "请至少选择一条记录");
         }
@@ -414,8 +414,8 @@ public class ApplicationServiceImpl implements ApplicationService {
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
             CacheNames.DAILY_STATS, CacheNames.FUNNEL,
             CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
-    public int batchCategory(List<Long> ids, String category) {
-        List<Long> unique = uniqueIds(ids);
+    public int batchCategory(List<String> ids, String category) {
+        List<String> unique = uniqueIds(ids);
         if (unique.isEmpty()) {
             throw BusinessException.badRequest("ids_required", "请至少选择一条记录");
         }
@@ -527,7 +527,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
             CacheNames.DAILY_STATS, CacheNames.FUNNEL,
             CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
-    public boolean syncEventStatus(Long applicationId, String status) {
+    public boolean syncEventStatus(String applicationId, String status) {
         ApplicationRecord record = applicationMapper.selectById(applicationId);
         if (record == null) {
             throw BusinessException.notFound("not_found", "关联的投递记录不存在");
@@ -546,7 +546,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
             CacheNames.DAILY_STATS, CacheNames.FUNNEL,
             CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
-    public boolean syncEventStatusOnUpdate(Long applicationId, String status) {
+    public boolean syncEventStatusOnUpdate(String applicationId, String status) {
         ApplicationRecord record = applicationMapper.selectById(applicationId);
         if (record == null) {
             throw BusinessException.notFound("not_found", "关联的投递记录不存在");
@@ -603,7 +603,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
             CacheNames.DAILY_STATS, CacheNames.FUNNEL,
             CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
-    public void detachEventStatus(Long applicationId, String eventType) {
+    public void detachEventStatus(String applicationId, String eventType) {
         ApplicationRecord record = applicationMapper.selectById(applicationId);
         if (record == null) {
             return; // 投递已被删除或属于其他租户，无事可做。
@@ -655,7 +655,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         evictListCache();
     }
 
-    public HistoryVO history(Long id) {
+    public HistoryVO history(String id) {
         ApplicationRecord record = applicationMapper.selectById(id);
         if (record == null) {
             throw BusinessException.notFound("not_found", "投递记录不存在");
@@ -667,7 +667,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
             CacheNames.DAILY_STATS, CacheNames.FUNNEL,
             CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
-    public List<ApplicationChangeVO> appendHistory(Long id, String status, String changedAt) {
+    public List<ApplicationChangeVO> appendHistory(String id, String status, String changedAt) {
         ApplicationRecord record = applicationMapper.selectById(id);
         if (record == null) {
             throw BusinessException.notFound("not_found", "投递记录不存在");
@@ -804,11 +804,11 @@ public class ApplicationServiceImpl implements ApplicationService {
         return trimmed.isEmpty() ? null : trimmed;
     }
 
-    private List<Long> uniqueIds(List<Long> ids) {
-        Set<Long> unique = new LinkedHashSet<>();
+    private List<String> uniqueIds(List<String> ids) {
+        Set<String> unique = new LinkedHashSet<>();
         if (ids != null) {
-            for (Long id : ids) {
-                if (id != null && id > 0) {
+            for (String id : ids) {
+                if (id != null && !id.isBlank()) {
                     unique.add(id);
                 }
             }

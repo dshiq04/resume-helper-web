@@ -28,13 +28,13 @@ function fileSize(value: number) {
   return `${(value / 1024 / 1024).toFixed(2)} MB`;
 }
 
-export function AdminUserResumesPanel({ userId }: { userId: number }) {
+export function AdminUserResumesPanel({ userId }: { userId: string }) {
   const { t } = useI18n();
   const { message } = AntdApp.useApp();
   const [rows, setRows] = useState<Resume[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
-  const [downloading, setDownloading] = useState<number | null>(null);
+  const [downloading, setDownloading] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Resume | null>(null);
   const [preview, setPreview] = useState<Resume | null>(null);
