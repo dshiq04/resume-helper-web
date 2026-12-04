@@ -148,6 +148,8 @@ export const sharePublicApi = {
 };
 
 export interface ShareLinkInput {
+  /** 前端随机生成的 UUID，作为防重复提交的唯一请求标识。 */
+  requestId: string;
   startAt?: string | null;
   endAt?: string | null;
   isPublic: boolean;
@@ -159,6 +161,8 @@ export interface ShareLinkInput {
 
 /** 修改分享链接：全部字段可选，null/未提供表示保持原值，空字符串表示清除密码。 */
 export interface ShareLinkUpdateInput {
+  /** 本次修改新生成的 UUID，用于识别重复修改请求。 */
+  requestId: string;
   startAt?: string | null;
   endAt?: string | null;
   isPublic?: boolean;

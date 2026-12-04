@@ -20,6 +20,8 @@ export interface ApplicationCollectionCreateInput {
 }
 
 export interface ApplicationCollectionUpdateInput {
+  /** 本次修改新生成的 UUID，用于识别重复修改请求。 */
+  requestId: string;
   name: string;
   startAt: string;
   endAt: string;

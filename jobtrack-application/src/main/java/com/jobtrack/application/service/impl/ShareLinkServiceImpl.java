@@ -25,6 +25,7 @@ import com.jobtrack.common.context.TenantContext;
 import com.jobtrack.common.exception.BusinessException;
 import com.jobtrack.common.exception.ErrorCodes;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -62,6 +63,18 @@ public class ShareLinkServiceImpl implements ShareLinkService {
     @Override
     @Transactional
     public ShareLinkVO create(String applicationId, ShareLinkCreateDTO request) {
+        // 最开始校验请求 ID：同一 requestId 已存在说明是重复生成请求，直接拒绝。
+        String requestId = request.getRequestId() == null ? "" : request.getRequestId().trim();
+        if (requestId.isEmpty()) {
+            throw BusinessException.badRequest(ErrorCodes.REQUEST_ID_REQUIRED, "缺少唯一请求标识");
+        }
+        Long duplicate = linkMapper.selectCount(Wrappers.<ShareLink>lambdaQuery()
+                .eq(ShareLink::getRequestId, requestId));
+        if (duplicate != null && duplicate > 0) {
+            throw BusinessException.conflict(ErrorCodes.DUPLICATE_REQUEST,
+                    "请勿重复提交，请关闭后重新打开");
+        }
+
         ApplicationRecord record = applicationMapper.selectById(applicationId);
         if (record == null) {
             throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "投递记录不存在");
@@ -74,6 +87,7 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         ShareLink link = new ShareLink();
         link.setTenantId(TenantContext.require());
         link.setShareUuid(UUID.randomUUID().toString());
+        link.setRequestId(requestId);
         link.setShareType(ShareLink.TYPE_APPLICATION);
         link.setApplicationId(applicationId);
         link.setCollectionId(null);
@@ -88,7 +102,18 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         link.setTotalDislikes(0L);
         link.setCreatedAt(LocalDateTime.now());
         link.setUpdatedAt(LocalDateTime.now());
-        linkMapper.insert(link);
+        int inserted;
+        try {
+            inserted = linkMapper.insert(link);
+        } catch (DuplicateKeyException exception) {
+            // 并发重复提交命中 request_id 唯一索引：拒绝并回滚。
+            throw BusinessException.conflict(ErrorCodes.DUPLICATE_REQUEST,
+                    "请勿重复提交，请关闭后重新打开");
+        }
+        if (inserted != 1) {
+            throw BusinessException.internal(ErrorCodes.SHARE_LINK_INSERT_FAILED,
+                    "分享链接生成失败，请稍后重试");
+        }
         // 防御性清理：理论上新 uuid 不会有旧状态缓存。
         stateCache.evict(link.getShareUuid());
         return ShareLinkVO.of(link);
@@ -203,6 +228,18 @@ public class ShareLinkServiceImpl implements ShareLinkService {
     @Override
     @Transactional
     public ShareLinkVO update(String shareUuid, ShareLinkUpdateDTO request) {
+        // 修改请求同样使用一次性 UUID：已存在说明是重复的修改请求，直接拒绝。
+        String requestId = request.getRequestId() == null ? "" : request.getRequestId().trim();
+        if (requestId.isEmpty()) {
+            throw BusinessException.badRequest(ErrorCodes.REQUEST_ID_REQUIRED, "缺少唯一请求标识");
+        }
+        Long duplicate = linkMapper.selectCount(Wrappers.<ShareLink>lambdaQuery()
+                .eq(ShareLink::getRequestId, requestId));
+        if (duplicate != null && duplicate > 0) {
+            throw BusinessException.conflict(ErrorCodes.DUPLICATE_REQUEST,
+                    "请勿重复提交，请重新打开编辑窗口");
+        }
+
         ShareLink link = requireOwnedLink(shareUuid);
         if (request.getStartAt() != null || request.getEndAt() != null) {
             LocalDateTime startAt = request.getStartAt() != null ? request.getStartAt() : link.getStartAt();
@@ -235,8 +272,19 @@ public class ShareLinkServiceImpl implements ShareLinkService {
                 && normalizePassword(link.getPassword()) == null) {
             throw BusinessException.badRequest(ErrorCodes.SHARE_PASSWORD_REQUIRED, "非公开链接必须设置访问密码");
         }
+        link.setRequestId(requestId);
         link.setUpdatedAt(LocalDateTime.now());
-        linkMapper.updateById(link);
+        int updated;
+        try {
+            updated = linkMapper.updateById(link);
+        } catch (DuplicateKeyException exception) {
+            throw BusinessException.conflict(ErrorCodes.DUPLICATE_REQUEST,
+                    "请勿重复提交，请重新打开编辑窗口");
+        }
+        if (updated != 1) {
+            throw BusinessException.internal(ErrorCodes.SHARE_LINK_UPDATE_FAILED,
+                    "分享链接修改失败，请稍后重试");
+        }
         stateCache.evict(shareUuid);
         return ShareLinkVO.of(link);
     }

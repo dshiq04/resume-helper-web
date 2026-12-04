@@ -350,7 +350,7 @@ const zh: Record<string, string> = {
   "collection.private": "非公开",
   "collection.generated": "投递集已生成",
   "collection.createdHint": "投递集与分享链接已创建，可直接复制链接分享给他人。",
-  "collection.preview": "查看演示",
+  "collection.preview": "预览",
   "collection.minSelection": "请至少选择 2 条投递记录",
   "collection.requestMissing": "请求标识生成失败，请关闭后重试",
   "collection.tag": "投递集",

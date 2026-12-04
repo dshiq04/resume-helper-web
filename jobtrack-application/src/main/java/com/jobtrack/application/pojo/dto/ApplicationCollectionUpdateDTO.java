@@ -3,6 +3,7 @@ package com.jobtrack.application.pojo.dto;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
@@ -13,6 +14,12 @@ import java.time.LocalDateTime;
  */
 @Data
 public class ApplicationCollectionUpdateDTO {
+
+    /** 前端为本次修改新生成的 UUID，用于识别重复修改请求。 */
+    @NotBlank(message = "缺少唯一请求标识")
+    @Pattern(regexp = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+            message = "请求标识格式不正确")
+    private String requestId;
 
     @NotBlank(message = "请输入投递集名称")
     @Size(max = 128, message = "投递集名称不能超过 128 个字符")

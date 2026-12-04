@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, useCallback } from "react";
-import { Alert, App as AntdApp, Button, DatePicker, Empty, Input, Pagination, Popconfirm, Select } from "antd";
+import { useEffect, useMemo, useState } from "react";
+import { App as AntdApp, Button, DatePicker, Empty, Input, Pagination, Popconfirm, Select } from "antd";
 import dayjs from "dayjs";
 import { useNavigate } from "react-router-dom";
 import {
@@ -12,7 +12,7 @@ import {
   ThunderboltOutlined,
 } from "@ant-design/icons";
 import { applicationApi } from "../api/applications";
-import type { Application, ApplicationUpdate, Category, DuplicateGroup, Status } from "../api/types";
+import type { Application, ApplicationUpdate, Category, Status } from "../api/types";
 import { ApplicationCards } from "../components/ApplicationCards";
 import { ApplicationFormDrawer } from "../components/ApplicationFormDrawer";
 import { ApplicationTable } from "../components/ApplicationTable";
@@ -102,18 +102,7 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
   const [quickOpen, setQuickOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
-  const [duplicates, setDuplicates] = useState<DuplicateGroup[]>([]);
-  const [duplicatesDismissed, setDuplicatesDismissed] = useState(false);
   const [collectionOpen, setCollectionOpen] = useState(false);
-
-  const loadDuplicates = useCallback(async () => {
-    try {
-      setDuplicates(await applicationApi.duplicates());
-    } catch {
-      // 重复检测是辅助提示，失败时静默忽略。
-      setDuplicates([]);
-    }
-  }, []);
 
   const statusOptions = useMemo(
     () =>
@@ -153,10 +142,6 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
     filters.to,
   ]);
 
-  useEffect(() => {
-    void loadDuplicates();
-  }, [loadDuplicates]);
-
   const refresh = () => {
     dispatch(
       fetchApplications({
@@ -171,7 +156,6 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
       }),
     );
     notifyDataChanged();
-    void loadDuplicates();
   };
 
   const openCreate = () => {
@@ -303,41 +287,6 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
       />
 
       <StatsCards stats={stats} category={category} />
-
-      {category === "all" && !duplicatesDismissed && duplicates.length > 0 && (
-        <Alert
-          className="duplicates-alert"
-          type="warning"
-          showIcon
-          closable
-          message={t("dup.title", { count: duplicates.length })}
-          description={
-            <div className="duplicates-list">
-              {duplicates.map((group) => (
-                <div key={`${group.companyName}|${group.position ?? ""}`} className="duplicates-row">
-                  <span className="duplicates-name">
-                    {group.companyName} · {group.position || t("common.none")}
-                  </span>
-                  <span className="duplicates-items">
-                    {group.items.map((item) => (
-                      <Button
-                        key={item.id}
-                        type="link"
-                        size="small"
-                        onClick={() => navigate(`/applications/${item.id}`)}
-                      >
-                        #{item.id} {t(`status.${item.status}`)} · {item.year}
-                      </Button>
-                    ))}
-                  </span>
-                </div>
-              ))}
-              <span className="duplicates-hint">{t("dup.hint")}</span>
-            </div>
-          }
-          onClose={() => setDuplicatesDismissed(true)}
-        />
-      )}
 
       <section className="ledger-panel">
         <div className="ledger-toolbar">

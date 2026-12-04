@@ -2,15 +2,16 @@ import { useCallback, useEffect, useState } from "react";
 import {
   App as AntdApp,
   Button,
+  Checkbox,
   DatePicker,
   Empty,
   Form,
   Input,
   Modal,
   Popconfirm,
+  Segmented,
   Select,
   Space,
-  Switch,
   Table,
   Tag,
   Typography,
@@ -63,6 +64,7 @@ export function CollectionEditModal({
   const [form] = Form.useForm<BasicValues>();
   const [detail, setDetail] = useState<ApplicationCollection | null>(null);
   const [saving, setSaving] = useState(false);
+  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
 
   const [items, setItems] = useState<ApplicationCollectionItem[]>([]);
   const [itemTotal, setItemTotal] = useState(0);
@@ -158,6 +160,7 @@ export function CollectionEditModal({
       const values = await form.validateFields();
       setSaving(true);
       const updated = await collectionApi.update(collection.id, {
+        requestId,
         name: values.name.trim(),
         startAt: values.range[0].toISOString(),
         endAt: values.range[1].toISOString(),
@@ -167,6 +170,8 @@ export function CollectionEditModal({
         allowAnonymousComment: values.allowComment && values.allowAnonymousComment,
       });
       setDetail(updated);
+      // 成功后为下一次修改准备新的请求 ID；失败重试仍沿用当前 ID。
+      setRequestId(crypto.randomUUID());
       message.success(t("collection.saved"));
       onSaved();
     } catch (error) {
@@ -342,12 +347,16 @@ export function CollectionEditModal({
           <Form.Item
             name="isPublic"
             label={t("collection.visibility")}
-            valuePropName="checked"
             required
+            getValueProps={(value) => ({ value: value ? "public" : "private" })}
+            normalize={(value) => value === "public"}
           >
-            <Switch
-              checkedChildren={t("collection.public")}
-              unCheckedChildren={t("collection.private")}
+            <Segmented
+              block
+              options={[
+                { label: t("collection.public"), value: "public" },
+                { label: t("collection.private"), value: "private" },
+              ]}
             />
           </Form.Item>
           {!isPublic && (
@@ -362,21 +371,17 @@ export function CollectionEditModal({
               <Input maxLength={6} autoComplete="off" />
             </Form.Item>
           )}
-          <Form.Item
-            name="allowComment"
-            label={t("share.allowComment")}
-            valuePropName="checked"
-            required
-          >
-            <Switch />
-          </Form.Item>
-          <Form.Item
-            name="allowAnonymousComment"
-            label={t("share.allowAnonymousComment")}
-            valuePropName="checked"
-            required
-          >
-            <Switch disabled={!allowComment} />
+          <Form.Item label={t("share.manage.comments")}>
+            <Space direction="vertical" size={8}>
+              <Form.Item name="allowComment" valuePropName="checked" noStyle>
+                <Checkbox>{t("share.allowComment")}</Checkbox>
+              </Form.Item>
+              <Form.Item name="allowAnonymousComment" valuePropName="checked" noStyle>
+                <Checkbox disabled={!allowComment}>
+                  {t("share.allowAnonymousComment")}
+                </Checkbox>
+              </Form.Item>
+            </Space>
           </Form.Item>
         </div>
       </Form>

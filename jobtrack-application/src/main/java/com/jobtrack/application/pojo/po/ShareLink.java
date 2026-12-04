@@ -38,6 +38,10 @@ public class ShareLink {
     @TableField("share_uuid")
     private String shareUuid;
 
+    /** 前端生成的唯一请求标识，用于识别重复生成分享链接的请求。 */
+    @TableField("request_id")
+    private String requestId;
+
     /** application / collection，默认按单条投递分享。 */
     @TableField("share_type")
     private String shareType;

@@ -46,9 +46,12 @@ export function ShareLinkModal({
   const [submitting, setSubmitting] = useState(false);
   const [created, setCreated] = useState<ShareLink | null>(null);
   const [links, setLinks] = useState<ShareLink[]>([]);
+  const [requestId, setRequestId] = useState("");
 
   useEffect(() => {
     if (!open || !application) return;
+    // 每次打开弹窗生成新的请求 ID；失败重试沿用同一个，成功后换新。
+    setRequestId(crypto.randomUUID());
     void shareApi
       .list(application.id)
       .then((result) => setLinks(result))
@@ -58,10 +61,15 @@ export function ShareLinkModal({
   const shareUrl = created ? sharePageUrl(created.shareUuid) : "";
 
   const generate = async () => {
+    if (!requestId) {
+      message.error(t("collection.requestMissing"));
+      return;
+    }
     setSubmitting(true);
     try {
       const values = await form.validateFields();
       const input: ShareLinkInput = {
+        requestId,
         startAt: values.range?.[0] ? values.range[0].startOf("day").toISOString() : null,
         endAt: values.range?.[1] ? values.range[1].endOf("day").toISOString() : null,
         isPublic: values.isPublic,
@@ -73,6 +81,8 @@ export function ShareLinkModal({
       const link = await shareApi.create(application.id, input);
       setCreated(link);
       setLinks((previous) => [link, ...previous]);
+      // 成功后再准备一个新的请求 ID，便于继续生成下一条链接。
+      setRequestId(crypto.randomUUID());
       message.success(t("share.generated"));
     } catch (error) {
       message.error(errorMessage(error));

@@ -3,12 +3,13 @@ import {
   Alert,
   App as AntdApp,
   Button,
+  Checkbox,
   DatePicker,
   Form,
   Input,
   Modal,
+  Segmented,
   Space,
-  Switch,
   Typography,
 } from "antd";
 import type { Dayjs } from "dayjs";
@@ -180,12 +181,16 @@ export function CollectionCreateModal({
           <Form.Item
             name="isPublic"
             label={t("collection.visibility")}
-            valuePropName="checked"
             required
+            getValueProps={(value) => ({ value: value ? "public" : "private" })}
+            normalize={(value) => value === "public"}
           >
-            <Switch
-              checkedChildren={t("collection.public")}
-              unCheckedChildren={t("collection.private")}
+            <Segmented
+              block
+              options={[
+                { label: t("collection.public"), value: "public" },
+                { label: t("collection.private"), value: "private" },
+              ]}
             />
           </Form.Item>
 
@@ -208,21 +213,17 @@ export function CollectionCreateModal({
             </Form.Item>
           )}
 
-          <Form.Item
-            name="allowComment"
-            label={t("share.allowComment")}
-            valuePropName="checked"
-            required
-          >
-            <Switch />
-          </Form.Item>
-          <Form.Item
-            name="allowAnonymousComment"
-            label={t("share.allowAnonymousComment")}
-            valuePropName="checked"
-            required
-          >
-            <Switch disabled={!allowComment} />
+          <Form.Item label={t("share.manage.comments")}>
+            <Space direction="vertical" size={8}>
+              <Form.Item name="allowComment" valuePropName="checked" noStyle>
+                <Checkbox>{t("share.allowComment")}</Checkbox>
+              </Form.Item>
+              <Form.Item name="allowAnonymousComment" valuePropName="checked" noStyle>
+                <Checkbox disabled={!allowComment}>
+                  {t("share.allowAnonymousComment")}
+                </Checkbox>
+              </Form.Item>
+            </Space>
           </Form.Item>
         </Form>
       )}

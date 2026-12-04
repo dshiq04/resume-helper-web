@@ -196,6 +196,18 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
     @Override
     @Transactional
     public ApplicationCollectionVO update(String id, ApplicationCollectionUpdateDTO request) {
+        // 修改请求使用一次性 UUID：命中已有记录说明是重复提交，直接拒绝。
+        String requestId = request.getRequestId() == null ? "" : request.getRequestId().trim();
+        if (requestId.isEmpty()) {
+            throw BusinessException.badRequest(ErrorCodes.REQUEST_ID_REQUIRED, "缺少唯一请求标识");
+        }
+        Long duplicate = collectionMapper.selectCount(
+                new QueryWrapper<ApplicationCollection>().eq("request_id", requestId));
+        if (duplicate != null && duplicate > 0) {
+            throw BusinessException.conflict(ErrorCodes.DUPLICATE_REQUEST,
+                    "请勿重复提交，请重新打开编辑窗口");
+        }
+
         ApplicationCollection collection = requireCollection(id);
         String name = requireName(request.getName());
         LocalDateTime startAt = request.getStartAt();
@@ -218,6 +230,7 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
                     "开启匿名评论前请先开启评论");
         }
 
+        collection.setRequestId(requestId);
         collection.setName(name);
         collection.setStartAt(startAt);
         collection.setEndAt(endAt);
@@ -226,7 +239,13 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
         collection.setAllowComment(allowComment);
         collection.setAllowAnonymousComment(allowAnonymous);
         collection.setUpdatedAt(LocalDateTime.now());
-        int updated = collectionMapper.updateById(collection);
+        int updated;
+        try {
+            updated = collectionMapper.updateById(collection);
+        } catch (DuplicateKeyException exception) {
+            throw BusinessException.conflict(ErrorCodes.DUPLICATE_REQUEST,
+                    "请勿重复提交，请重新打开编辑窗口");
+        }
         if (updated != 1) {
             throw BusinessException.internal(ErrorCodes.COLLECTION_UPDATE_FAILED,
                     "投递集修改失败，已回滚");

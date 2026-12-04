@@ -1,6 +1,8 @@
 package com.jobtrack.application.pojo.dto;
 
 import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
@@ -11,6 +13,12 @@ import java.time.LocalDateTime;
  */
 @Data
 public class ShareLinkCreateDTO {
+
+    /** 前端随机生成的 UUID，作为防重复提交的唯一请求标识。 */
+    @NotBlank(message = "缺少唯一请求标识")
+    @Pattern(regexp = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+            message = "请求标识格式不正确")
+    private String requestId;
 
     /** 生效起始时间，空表示不限制。 */
     private LocalDateTime startAt;

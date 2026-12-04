@@ -99,7 +99,10 @@ export function ShareManagePage() {
 
   const toggleEnabled = async (link: ShareLinkManage, enabled: boolean) => {
     try {
-      await shareApi.update(link.shareUuid, { enabled });
+      await shareApi.update(link.shareUuid, {
+        requestId: crypto.randomUUID(),
+        enabled,
+      });
       message.success(enabled ? t("share.manage.reopened") : t("share.manage.closed"));
       await load();
     } catch (error) {
@@ -260,7 +263,14 @@ export function ShareManagePage() {
               : t("share.manage.preview")}
           </Button>
           <Tooltip title={t("common.copy")}>
-            <Button size="small" type="text" icon={<CopyOutlined />} onClick={() => copyLink(link)} />
+            <Button
+              size="small"
+              type="text"
+              icon={<CopyOutlined />}
+              onClick={() => copyLink(link)}
+            >
+              {t("common.copy")}
+            </Button>
           </Tooltip>
           {link.enabled ? (
             <Popconfirm
@@ -383,6 +393,7 @@ function ShareEditModal({
   const [allowComment, setAllowComment] = useState(link.allowComment);
   const [allowAnonymous, setAllowAnonymous] = useState(link.allowAnonymousComment);
   const [saving, setSaving] = useState(false);
+  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
 
   const save = async () => {
     if (range && range[1].isBefore(range[0])) {
@@ -396,6 +407,7 @@ function ShareEditModal({
     setSaving(true);
     try {
       await shareApi.update(link.shareUuid, {
+        requestId,
         startAt: range ? range[0].startOf("day").toISOString() : null,
         endAt: range ? range[1].endOf("day").toISOString() : null,
         isPublic,
@@ -404,6 +416,7 @@ function ShareEditModal({
         allowComment,
         allowAnonymousComment: allowAnonymous && allowComment,
       });
+      setRequestId(crypto.randomUUID());
       message.success(t("share.manage.saved"));
       onSaved();
     } catch (error) {
