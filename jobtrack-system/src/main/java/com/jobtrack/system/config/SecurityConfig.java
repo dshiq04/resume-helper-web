@@ -111,7 +111,9 @@ public class SecurityConfig {
                         // 同时校验 SCOPE_*（读/写）与 RES_*（可访问的数据范围）。
                         // 网页端 JWT 登录用户拥有全部 SCOPE_* 与 RES_*，不受影响。
                         .requestMatchers("/api/applications", "/api/applications/**",
-                                "/api/application/**", "/api/trash", "/api/trash/**")
+                                "/api/application/**", "/api/application-collections",
+                                "/api/application-collections/**",
+                                "/api/trash", "/api/trash/**")
                         .access(ResourceScopeAuthorizationManager.of("applications"))
                         .requestMatchers("/api/resumes", "/api/resumes/**", "/api/resume/**")
                         .access(ResourceScopeAuthorizationManager.of("resumes"))

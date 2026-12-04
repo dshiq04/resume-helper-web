@@ -22,6 +22,12 @@ import java.time.LocalDateTime;
 @TableName("share_link")
 public class ShareLink {
 
+    /** 分享单条投递。 */
+    public static final String TYPE_APPLICATION = "application";
+
+    /** 分享投递集（多条投递）。 */
+    public static final String TYPE_COLLECTION = "collection";
+
     @TableId(type = IdType.ASSIGN_ID)
     private String id;
 
@@ -32,8 +38,17 @@ public class ShareLink {
     @TableField("share_uuid")
     private String shareUuid;
 
+    /** application / collection，默认按单条投递分享。 */
+    @TableField("share_type")
+    private String shareType;
+
+    /** 单条投递分享时的投递编号；投递集分享时为空。 */
     @TableField("application_id")
     private String applicationId;
+
+    /** 投递集分享时的投递集编号；单条投递分享时为空。 */
+    @TableField("collection_id")
+    private String collectionId;
 
     /** 是否公开可见；未公开时必须设置访问密码。 */
     @TableField("is_public")

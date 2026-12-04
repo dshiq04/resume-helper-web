@@ -1,18 +1,23 @@
 package com.jobtrack.application.service.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.jobtrack.application.mapper.ApplicationCollectionItemMapper;
+import com.jobtrack.application.mapper.ApplicationCollectionMapper;
 import com.jobtrack.application.mapper.ApplicationRecordMapper;
 import com.jobtrack.application.mapper.ShareCommentMapper;
 import com.jobtrack.application.mapper.ShareLinkMapper;
 import com.jobtrack.application.pojo.dto.ShareAccessVerifyDTO;
 import com.jobtrack.application.pojo.dto.ShareCommentDTO;
 import com.jobtrack.application.pojo.dto.ShareReactionDTO;
+import com.jobtrack.application.pojo.po.ApplicationCollection;
+import com.jobtrack.application.pojo.po.ApplicationCollectionItem;
 import com.jobtrack.application.pojo.po.ApplicationRecord;
 import com.jobtrack.application.pojo.po.ShareComment;
 import com.jobtrack.application.pojo.po.ShareLink;
 import com.jobtrack.application.pojo.po.ShareReaction;
 import com.jobtrack.application.pojo.vo.HistoryVO;
 import com.jobtrack.application.pojo.vo.SharedApplicationViewVO;
+import com.jobtrack.application.pojo.vo.SharedCollectionItemVO;
 import com.jobtrack.application.pojo.vo.SharedCommentVO;
 import com.jobtrack.application.service.ApplicationHistoryService;
 import com.jobtrack.application.service.SharePublicService;
@@ -48,6 +53,8 @@ public class SharePublicServiceImpl implements SharePublicService {
     private final ShareLinkMapper linkMapper;
     private final ShareCommentMapper commentMapper;
     private final ApplicationRecordMapper applicationMapper;
+    private final ApplicationCollectionMapper collectionMapper;
+    private final ApplicationCollectionItemMapper collectionItemMapper;
     private final ApplicationHistoryService historyService;
     private final ShareReactionStore reactionStore;
     private final ShareLinkStateCache stateCache;
@@ -68,22 +75,10 @@ public class SharePublicServiceImpl implements SharePublicService {
     @Override
     public SharedApplicationViewVO view(String shareUuid, String visitorId, String password) {
         ShareLink link = requireValidLink(shareUuid, password);
-
-        ApplicationRecord record;
-        HistoryVO history;
-        try {
-            TenantContext.set(link.getTenantId());
-            record = applicationMapper.selectById(link.getApplicationId());
-            if (record == null) {
-                throw BusinessException.notFound("not_found", "投递记录不存在");
-            }
-            historyService.attachStatusDays(List.of(record));
-            history = historyService.history(record);
-        } finally {
-            TenantContext.clear();
-        }
+        boolean collectionShare = ShareLink.TYPE_COLLECTION.equals(link.getShareType());
 
         SharedApplicationViewVO vo = new SharedApplicationViewVO();
+        vo.setShareType(collectionShare ? ShareLink.TYPE_COLLECTION : ShareLink.TYPE_APPLICATION);
         vo.setShareUuid(link.getShareUuid());
         vo.setLinkId(link.getId());
         vo.setAllowComment(link.getAllowComment());
@@ -99,9 +94,74 @@ public class SharePublicServiceImpl implements SharePublicService {
         String mine = myReaction(ShareReactionStore.TARGET_LINK, link.getId(), visitorId);
         vo.setLiked(ShareReactionStore.REACTION_LIKE.equals(mine));
         vo.setDisliked(ShareReactionStore.REACTION_DISLIKE.equals(mine));
-        vo.setApplication(record);
-        vo.setHistory(history);
+
+        try {
+            TenantContext.set(link.getTenantId());
+            if (collectionShare) {
+                fillCollection(vo, link);
+            } else {
+                ApplicationRecord record = applicationMapper.selectById(link.getApplicationId());
+                if (record == null) {
+                    throw BusinessException.notFound("not_found", "投递记录不存在");
+                }
+                historyService.attachStatusDays(List.of(record));
+                vo.setApplication(record);
+                vo.setHistory(historyService.history(record));
+            }
+        } finally {
+            TenantContext.clear();
+        }
         return vo;
+    }
+
+    /**
+     * 填充投递集分享内容：按父子表 sort_order 顺序返回全部投递及时间线。
+     * 空投递集也允许打开，前端展示空状态；第一条同时写入 application 字段，
+     * 兼容复用单条投递展示组件的调用方。
+     */
+    private void fillCollection(SharedApplicationViewVO vo, ShareLink link) {
+        ApplicationCollection collection = collectionMapper.selectById(link.getCollectionId());
+        if (collection == null) {
+            throw BusinessException.notFound("collection_not_found", "投递集不存在");
+        }
+        List<ApplicationCollectionItem> items = collectionItemMapper.selectList(
+                Wrappers.<ApplicationCollectionItem>lambdaQuery()
+                        .eq(ApplicationCollectionItem::getCollectionId, collection.getId())
+                        .orderByAsc(ApplicationCollectionItem::getSortOrder)
+                        .orderByAsc(ApplicationCollectionItem::getCreatedAt));
+        vo.setCollectionName(collection.getName());
+        vo.setCollectionItemCount((long) items.size());
+        if (items.isEmpty()) {
+            vo.setCollectionItems(List.of());
+            return;
+        }
+        List<String> applicationIds = items.stream()
+                .map(ApplicationCollectionItem::getApplicationId).toList();
+        Map<String, ApplicationRecord> records = new java.util.HashMap<>();
+        for (ApplicationRecord record : applicationMapper.selectByIds(applicationIds)) {
+            records.put(record.getId(), record);
+        }
+        historyService.attachStatusDays(records.values().stream().toList());
+        List<SharedCollectionItemVO> result = new java.util.ArrayList<>();
+        for (ApplicationCollectionItem item : items) {
+            ApplicationRecord record = records.get(item.getApplicationId());
+            if (record == null) {
+                // 投递可能已被移入回收站，跳过失效子项，不影响整个分享页。
+                continue;
+            }
+            SharedCollectionItemVO shared = new SharedCollectionItemVO();
+            shared.setItemId(item.getId());
+            shared.setApplicationId(item.getApplicationId());
+            shared.setSortOrder(item.getSortOrder());
+            shared.setApplication(record);
+            shared.setHistory(historyService.history(record));
+            result.add(shared);
+        }
+        vo.setCollectionItems(result);
+        if (!result.isEmpty()) {
+            vo.setApplication(result.get(0).getApplication());
+            vo.setHistory(result.get(0).getHistory());
+        }
     }
 
     @Override

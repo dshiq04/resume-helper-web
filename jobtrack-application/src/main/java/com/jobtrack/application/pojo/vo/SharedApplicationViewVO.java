@@ -4,12 +4,19 @@ import com.jobtrack.application.pojo.po.ApplicationRecord;
 import lombok.Data;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
- * 分享页投递视图：链接信息 + 投递全部内容 + 状态时间线 + 链接赞/踩计数。
+ * 分享页视图：链接信息 + 投递全部内容 + 状态时间线 + 链接赞/踩计数。
+ *
+ * <p>shareType = collection 时额外返回投递集名称与全部投递，
+ * 前端在同一分享页内分页切换展示。</p>
  */
 @Data
 public class SharedApplicationViewVO {
+
+    /** application / collection。 */
+    private String shareType;
 
     private String shareUuid;
 
@@ -35,4 +42,9 @@ public class SharedApplicationViewVO {
 
     /** 状态时间线。 */
     private HistoryVO history;
+
+    /** 投递集分享：集名称与全部投递（按 sort_order 排序）。 */
+    private String collectionName;
+    private Long collectionItemCount;
+    private List<SharedCollectionItemVO> collectionItems;
 }

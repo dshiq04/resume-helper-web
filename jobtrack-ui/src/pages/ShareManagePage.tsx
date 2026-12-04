@@ -31,6 +31,7 @@ import {
 import dayjs, { type Dayjs } from "dayjs";
 import { shareApi, sharePageUrl } from "../api/share";
 import type { ShareInfo, ShareLinkDetail, ShareLinkManage } from "../api/types";
+import { CollectionEditModal } from "../components/CollectionEditModal";
 import { PageHeader } from "../components/PageHeader";
 import { ShareInfoModal } from "../components/ShareInfoModal";
 import { StatusChip } from "../components/StatusChip";
@@ -49,6 +50,7 @@ export function ShareManagePage() {
   const [links, setLinks] = useState<ShareLinkManage[]>([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<ShareLinkManage | null>(null);
+  const [editingCollection, setEditingCollection] = useState<ShareLinkManage | null>(null);
   const [detail, setDetail] = useState<ShareLinkDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [shareInfo, setShareInfo] = useState<ShareInfo | null>(null);
@@ -140,14 +142,24 @@ export function ShareManagePage() {
     {
       title: t("field.company"),
       key: "application",
-      render: (_, link) => (
-        <div className="share-app-cell">
-          <strong>{link.companyName || t("common.unknown")}</strong>
-          <span className="muted">
-            {link.position || "—"} · {link.year} · {t(`category.${link.category}`)}
-          </span>
-        </div>
-      ),
+      render: (_, link) =>
+        link.shareType === "collection" ? (
+          <div className="share-app-cell">
+            <strong>{link.collectionName || link.companyName || t("common.unknown")}</strong>
+            <span className="muted">
+              <Tag color="blue" style={{ marginInlineEnd: 6 }}>{t("collection.tag")}</Tag>
+              {t("collection.itemCount", { count: link.collectionItemCount ?? 0 })}
+            </span>
+          </div>
+        ) : (
+          <div className="share-app-cell">
+            <strong>{link.companyName || t("common.unknown")}</strong>
+            <span className="muted">
+              {link.position || "—"} · {link.year ?? "—"} ·{" "}
+              {link.category ? t(`category.${link.category}`) : "—"}
+            </span>
+          </div>
+        ),
     },
     {
       title: t("field.status"),
@@ -161,7 +173,11 @@ export function ShareManagePage() {
             <Tag color="default" icon={<StopOutlined />}>{t("share.manage.closedTag")}</Tag>
           )}
           {!link.isPublic && <Tag color="orange">{t("share.manage.private")}</Tag>}
-          <StatusChip status={link.status} compact />
+          {link.shareType === "collection" ? (
+            <Tag color="blue">{t("collection.tag")}</Tag>
+          ) : (
+            link.status && <StatusChip status={link.status} compact />
+          )}
         </Space>
       ),
     },
@@ -219,7 +235,18 @@ export function ShareManagePage() {
           >
             {t("share.manage.share")}
           </Button>
-          <Button size="small" type="text" icon={<EditOutlined />} onClick={() => setEditing(link)}>
+          <Button
+            size="small"
+            type="text"
+            icon={<EditOutlined />}
+            onClick={() => {
+              if (link.shareType === "collection") {
+                setEditingCollection(link);
+              } else {
+                setEditing(link);
+              }
+            }}
+          >
             {t("common.edit")}
           </Button>
           <Button
@@ -228,7 +255,9 @@ export function ShareManagePage() {
             icon={<EyeOutlined />}
             onClick={() => window.open(sharePageUrl(link.shareUuid), "_blank")}
           >
-            {t("share.manage.preview")}
+            {link.shareType === "collection"
+              ? t("collection.preview")
+              : t("share.manage.preview")}
           </Button>
           <Tooltip title={t("common.copy")}>
             <Button size="small" type="text" icon={<CopyOutlined />} onClick={() => copyLink(link)} />
@@ -305,6 +334,17 @@ export function ShareManagePage() {
             setEditing(null);
             void load();
           }}
+        />
+      )}
+
+      {editingCollection && editingCollection.collectionId && (
+        <CollectionEditModal
+          collection={{
+            id: editingCollection.collectionId,
+            name: editingCollection.collectionName || editingCollection.companyName,
+          }}
+          onClose={() => setEditingCollection(null)}
+          onSaved={() => void load()}
         />
       )}
 

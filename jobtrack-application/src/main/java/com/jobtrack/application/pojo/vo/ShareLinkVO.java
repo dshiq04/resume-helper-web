@@ -12,7 +12,10 @@ import java.time.LocalDateTime;
 public class ShareLinkVO {
 
     private String id;
+    /** application / collection。 */
+    private String shareType;
     private String applicationId;
+    private String collectionId;
     private String shareUuid;
     private Boolean isPublic;
     /** 未公开链接的访问密码（仅本人端返回，用于编辑与复制带密码的链接）。 */
@@ -29,7 +32,10 @@ public class ShareLinkVO {
     public static ShareLinkVO of(ShareLink link) {
         ShareLinkVO vo = new ShareLinkVO();
         vo.setId(link.getId());
+        vo.setShareType(link.getShareType() == null
+                ? ShareLink.TYPE_APPLICATION : link.getShareType());
         vo.setApplicationId(link.getApplicationId());
+        vo.setCollectionId(link.getCollectionId());
         vo.setShareUuid(link.getShareUuid());
         vo.setIsPublic(link.getIsPublic());
         vo.setPassword(link.getPassword());

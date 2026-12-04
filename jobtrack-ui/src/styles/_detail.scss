@@ -435,3 +435,57 @@
   flex-wrap: wrap;
   font-size: 12px;
 }
+
+/* ---------- 投递集分享页 / 编辑弹窗 ---------- */
+.share-collection-slide {
+  animation: shareCollectionIn 0.32s ease;
+}
+@keyframes shareCollectionIn {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+.share-collection-pagination {
+  display: flex;
+  justify-content: center;
+  padding: 18px 0 4px;
+}
+.collection-basic-form {
+  margin-bottom: 4px;
+}
+.collection-basic-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 16px;
+}
+.collection-items-panel {
+  margin-top: 14px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  overflow: hidden;
+}
+.collection-items-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-elev);
+}
+.collection-items-toolbar .ant-btn-primary {
+  margin-left: auto;
+}
+@media (max-width: 720px) {
+  .collection-basic-grid {
+    grid-template-columns: 1fr;
+  }
+  .collection-items-toolbar .ant-btn-primary {
+    margin-left: 0;
+  }
+}

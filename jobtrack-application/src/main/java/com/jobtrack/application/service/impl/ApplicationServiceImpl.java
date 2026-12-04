@@ -16,9 +16,11 @@ import com.jobtrack.application.pojo.dto.ApplicationUpdateDTO;
 import com.jobtrack.application.pojo.vo.HistoryVO;
 import com.jobtrack.application.pojo.vo.YearListVO;
 import com.jobtrack.application.pojo.po.ApplicationChange;
+import com.jobtrack.application.pojo.po.ApplicationCollectionItem;
 import com.jobtrack.application.pojo.po.ApplicationRecord;
 import com.jobtrack.application.pojo.po.PendingEvent;
 import com.jobtrack.application.mapper.ApplicationChangeMapper;
+import com.jobtrack.application.mapper.ApplicationCollectionItemMapper;
 import com.jobtrack.application.mapper.ApplicationRecordMapper;
 import com.jobtrack.application.mapper.PendingEventMapper;
 import com.jobtrack.application.mapper.ShareLinkMapper;
@@ -55,6 +57,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     private final ApplicationChangeMapper changeMapper;
     private final PendingEventMapper pendingEventMapper;
     private final ShareLinkMapper shareLinkMapper;
+    private final ApplicationCollectionItemMapper collectionItemMapper;
     private final ApplicationHistoryService historyService;
     private final TrashService trashService;
     private final CacheManager cacheManager;
@@ -381,6 +384,13 @@ public class ApplicationServiceImpl implements ApplicationService {
         if (linkCount != null && linkCount > 0) {
             throw BusinessException.badRequest("application_has_share_links",
                     "存在与该投递关联的分享链接，请先删除分享链接后再删除");
+        }
+        Long collectionCount = collectionItemMapper.selectCount(
+                Wrappers.<ApplicationCollectionItem>lambdaQuery()
+                        .in(ApplicationCollectionItem::getApplicationId, ids));
+        if (collectionCount != null && collectionCount > 0) {
+            throw BusinessException.badRequest("application_in_collection",
+                    "该投递仍存在于投递集中，请先从投递集移除后再删除");
         }
     }
 

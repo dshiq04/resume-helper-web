@@ -1,12 +1,16 @@
 package com.jobtrack.application.service.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.jobtrack.application.mapper.ApplicationCollectionItemMapper;
+import com.jobtrack.application.mapper.ApplicationCollectionMapper;
 import com.jobtrack.application.mapper.ApplicationRecordMapper;
 import com.jobtrack.application.mapper.ShareCommentMapper;
 import com.jobtrack.application.mapper.ShareLinkMapper;
 import com.jobtrack.application.mapper.ShareReactionMapper;
 import com.jobtrack.application.pojo.dto.ShareLinkCreateDTO;
 import com.jobtrack.application.pojo.dto.ShareLinkUpdateDTO;
+import com.jobtrack.application.pojo.po.ApplicationCollection;
+import com.jobtrack.application.pojo.po.ApplicationCollectionItem;
 import com.jobtrack.application.pojo.po.ApplicationRecord;
 import com.jobtrack.application.pojo.po.ShareComment;
 import com.jobtrack.application.pojo.po.ShareLink;
@@ -48,6 +52,8 @@ public class ShareLinkServiceImpl implements ShareLinkService {
     private final ShareCommentMapper commentMapper;
     private final ShareReactionMapper reactionMapper;
     private final ApplicationRecordMapper applicationMapper;
+    private final ApplicationCollectionMapper collectionMapper;
+    private final ApplicationCollectionItemMapper collectionItemMapper;
     private final ShareReactionStore reactionStore;
     private final ShareLinkStateCache stateCache;
     private final CommentAvatarResolver avatarResolver;
@@ -67,7 +73,9 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         ShareLink link = new ShareLink();
         link.setTenantId(TenantContext.require());
         link.setShareUuid(UUID.randomUUID().toString());
+        link.setShareType(ShareLink.TYPE_APPLICATION);
         link.setApplicationId(applicationId);
+        link.setCollectionId(null);
         link.setIsPublic(isPublic);
         link.setPassword(isPublic ? null : password);
         link.setAllowComment(request.getAllowComment() == null || request.getAllowComment());
@@ -112,12 +120,38 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         }
 
         Set<String> applicationIds = new HashSet<>();
+        Set<String> collectionIds = new HashSet<>();
         for (ShareLink link : links) {
-            applicationIds.add(link.getApplicationId());
+            if (ShareLink.TYPE_COLLECTION.equals(link.getShareType())) {
+                if (link.getCollectionId() != null) {
+                    collectionIds.add(link.getCollectionId());
+                }
+            } else if (link.getApplicationId() != null) {
+                applicationIds.add(link.getApplicationId());
+            }
         }
         Map<String, ApplicationRecord> applications = new HashMap<>();
-        for (ApplicationRecord record : applicationMapper.selectByIds(applicationIds)) {
-            applications.put(record.getId(), record);
+        if (!applicationIds.isEmpty()) {
+            for (ApplicationRecord record : applicationMapper.selectByIds(applicationIds)) {
+                applications.put(record.getId(), record);
+            }
+        }
+        Map<String, ApplicationCollection> collections = new HashMap<>();
+        if (!collectionIds.isEmpty()) {
+            for (ApplicationCollection collection : collectionMapper.selectList(
+                    Wrappers.<ApplicationCollection>lambdaQuery()
+                            .in(ApplicationCollection::getId, collectionIds))) {
+                collections.put(collection.getId(), collection);
+            }
+        }
+        Map<String, Long> collectionItemCounts = new HashMap<>();
+        if (!collectionIds.isEmpty()) {
+            for (ApplicationCollectionItem item : collectionItemMapper.selectList(
+                    Wrappers.<ApplicationCollectionItem>lambdaQuery()
+                            .in(ApplicationCollectionItem::getCollectionId, collectionIds)
+                            .select(ApplicationCollectionItem::getCollectionId))) {
+                collectionItemCounts.merge(item.getCollectionId(), 1L, Long::sum);
+            }
         }
         // 评论计数：按 share_link_id 分组统计未删除的评论。
         Map<String, Long> commentCounts = new HashMap<>();
@@ -131,13 +165,24 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         for (ShareLink link : links) {
             ShareLinkManageVO vo = new ShareLinkManageVO();
             copyLink(link, vo);
-            ApplicationRecord record = applications.get(link.getApplicationId());
-            if (record != null) {
-                vo.setCompanyName(record.getCompanyName());
-                vo.setPosition(record.getPosition());
-                vo.setYear(record.getApplyYear());
-                vo.setCategory(record.getCategory());
-                vo.setStatus(record.getStatus());
+            if (ShareLink.TYPE_COLLECTION.equals(link.getShareType())) {
+                ApplicationCollection collection = collections.get(link.getCollectionId());
+                if (collection != null) {
+                    vo.setCollectionName(collection.getName());
+                    vo.setCompanyName(collection.getName());
+                    vo.setPosition(collection.getName());
+                }
+                vo.setCollectionItemCount(
+                        collectionItemCounts.getOrDefault(link.getCollectionId(), 0L));
+            } else {
+                ApplicationRecord record = applications.get(link.getApplicationId());
+                if (record != null) {
+                    vo.setCompanyName(record.getCompanyName());
+                    vo.setPosition(record.getPosition());
+                    vo.setYear(record.getApplyYear());
+                    vo.setCategory(record.getCategory());
+                    vo.setStatus(record.getStatus());
+                }
             }
             // 管理页看到的赞/踩是合并视图（MySQL 明细 + Redis 未合并成员）。
             vo.setTotalLikes(reactionStore.count(ShareReactionStore.TARGET_LINK,
@@ -220,10 +265,25 @@ public class ShareLinkServiceImpl implements ShareLinkService {
     public void delete(String shareUuid) {
         // ① 链接存在（含归属校验），否则 404。
         ShareLink link = requireOwnedLink(shareUuid);
-        // ② 关联的投递记录存在，否则 404。
-        ApplicationRecord record = applicationMapper.selectById(link.getApplicationId());
-        if (record == null) {
-            throw BusinessException.notFound("not_found", "投递记录不存在");
+        boolean collectionShare = ShareLink.TYPE_COLLECTION.equals(link.getShareType());
+        ApplicationRecord record = null;
+        ApplicationCollection collection = null;
+        List<ApplicationCollectionItem> collectionItems = List.of();
+        if (collectionShare) {
+            // ② 投递集分享：关联投递集必须存在。
+            collection = collectionMapper.selectById(link.getCollectionId());
+            if (collection == null) {
+                throw BusinessException.notFound("collection_not_found", "投递集不存在");
+            }
+            collectionItems = collectionItemMapper.selectList(
+                    Wrappers.<ApplicationCollectionItem>lambdaQuery()
+                            .eq(ApplicationCollectionItem::getCollectionId, collection.getId()));
+        } else {
+            // ② 单条投递分享：关联投递记录必须存在。
+            record = applicationMapper.selectById(link.getApplicationId());
+            if (record == null) {
+                throw BusinessException.notFound("not_found", "投递记录不存在");
+            }
         }
         // ③ 仅已关闭（停用）的链接允许删除。
         if (Boolean.TRUE.equals(link.getEnabled())) {
@@ -256,6 +316,22 @@ public class ShareLinkServiceImpl implements ShareLinkService {
                     .eq(ShareReaction::getTargetType, ShareReactionStore.TARGET_COMMENT)
                     .in(ShareReaction::getTargetId,
                             comments.stream().map(ShareComment::getId).toList()));
+        }
+
+        // 投递集分享：先删除全部子项，再删除投递集本体，最后删除分享链接。
+        if (collectionShare) {
+            int itemsDeleted = collectionItemMapper.delete(
+                    Wrappers.<ApplicationCollectionItem>lambdaQuery()
+                            .eq(ApplicationCollectionItem::getCollectionId, collection.getId()));
+            if (itemsDeleted != collectionItems.size()) {
+                throw BusinessException.conflict("collection_item_delete_failed",
+                        "投递集明细删除条数与预期不符，已回滚");
+            }
+            int collectionDeleted = collectionMapper.deleteById(collection.getId());
+            if (collectionDeleted != 1) {
+                throw BusinessException.conflict("collection_delete_failed",
+                        "投递集删除失败，已回滚");
+            }
         }
 
         // 删除链接本体：必须恰好删除 1 行，否则抛异常回滚。
@@ -311,7 +387,7 @@ public class ShareLinkServiceImpl implements ShareLinkService {
     }
 
     /**
-     * 分享操作弹窗信息：严格按「分享记录 → 投递记录 → 未公开密码」顺序校验，
+     * 分享操作弹窗信息：严格按「分享记录 → 投递 / 投递集 → 未公开密码」顺序校验，
      * 任一步不通过立即抛异常，由前端提示对应原因。
      */
     @Override
@@ -321,10 +397,23 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         if (link == null || !TenantContext.require().equals(link.getTenantId())) {
             throw BusinessException.notFound("not_found", "分享链接不存在");
         }
-        // ② 关联的公司投递记录存在。
-        ApplicationRecord record = applicationMapper.selectById(link.getApplicationId());
-        if (record == null) {
-            throw BusinessException.notFound("not_found", "投递记录不存在");
+        // ② 关联的投递记录 / 投递集存在。
+        ShareLinkInfoVO vo;
+        if (ShareLink.TYPE_COLLECTION.equals(link.getShareType())) {
+            ApplicationCollection collection = collectionMapper.selectById(link.getCollectionId());
+            if (collection == null) {
+                throw BusinessException.notFound("collection_not_found", "投递集不存在");
+            }
+            Long itemCount = collectionItemMapper.selectCount(
+                    Wrappers.<ApplicationCollectionItem>lambdaQuery()
+                            .eq(ApplicationCollectionItem::getCollectionId, collection.getId()));
+            vo = ShareLinkInfoVO.ofCollection(link, collection, itemCount == null ? 0L : itemCount);
+        } else {
+            ApplicationRecord record = applicationMapper.selectById(link.getApplicationId());
+            if (record == null) {
+                throw BusinessException.notFound("not_found", "投递记录不存在");
+            }
+            vo = ShareLinkInfoVO.of(link, record);
         }
         // ③ 未公开状态必须有密码且不超过 6 位。
         if (!Boolean.TRUE.equals(link.getIsPublic())) {
@@ -336,13 +425,15 @@ public class ShareLinkServiceImpl implements ShareLinkService {
                 throw BusinessException.badRequest("share_password_too_long", "访问密码最多 6 位");
             }
         }
-        return ShareLinkInfoVO.of(link, record);
+        return vo;
     }
 
     private void copyLink(ShareLink link, ShareLinkVO vo) {
         ShareLinkVO source = ShareLinkVO.of(link);
         vo.setId(source.getId());
+        vo.setShareType(source.getShareType());
         vo.setApplicationId(source.getApplicationId());
+        vo.setCollectionId(source.getCollectionId());
         vo.setShareUuid(source.getShareUuid());
         vo.setIsPublic(source.getIsPublic());
         vo.setPassword(source.getPassword());

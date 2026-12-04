@@ -498,7 +498,10 @@ export interface DuplicateGroup {
 /** 分享链接（本人端列表项）。 */
 export interface ShareLink {
   id: string;
-  applicationId: string;
+  /** application / collection。 */
+  shareType: "application" | "collection";
+  applicationId: string | null;
+  collectionId?: string | null;
   shareUuid: string;
   isPublic: boolean;
   /** 未公开链接的访问密码（仅本人端返回）。 */
@@ -556,6 +559,21 @@ export interface SharedApplicationView {
   liked: boolean;
   /** 当前访问者已点踩。 */
   disliked: boolean;
+  /** application / collection；投递集分享时使用 collectionItems 分页展示。 */
+  shareType: "application" | "collection";
+  application: Application;
+  history: HistoryResponse;
+  /** 投递集名称（仅 shareType = collection）。 */
+  collectionName?: string | null;
+  collectionItemCount?: number | null;
+  collectionItems?: SharedCollectionItem[];
+}
+
+/** 分享页投递集中的一条投递。 */
+export interface SharedCollectionItem {
+  itemId: string;
+  applicationId: string;
+  sortOrder: number;
   application: Application;
   history: HistoryResponse;
 }
@@ -563,13 +581,17 @@ export interface SharedApplicationView {
 /** 分享操作弹窗信息：分享记录 ID 校验通过后返回。 */
 export interface ShareInfo {
   id: string;
-  applicationId: string;
+  shareType: "application" | "collection";
+  applicationId: string | null;
+  collectionId?: string | null;
   shareUuid: string;
   isPublic: boolean;
   /** 未公开链接的访问密码；公开链接为空。 */
   password?: string | null;
   companyName?: string | null;
   position?: string | null;
+  collectionName?: string | null;
+  collectionItemCount?: number | null;
 }
 
 export interface ShareLinkDetail extends ShareLink {
@@ -580,10 +602,49 @@ export interface ShareLinkDetail extends ShareLink {
 export interface ShareLinkManage extends ShareLink {
   companyName: string;
   position: string | null;
-  year: number;
-  category: Category;
-  status: Status;
+  year?: number;
+  category?: Category;
+  status?: Status;
+  /** 投递集摘要（仅 shareType = collection）。 */
+  collectionName?: string | null;
+  collectionItemCount?: number | null;
   commentCount: number;
+}
+
+/** 投递集（本人端）。 */
+export interface ApplicationCollection {
+  id: string;
+  name: string;
+  shareLinkId: string | null;
+  shareUuid: string | null;
+  isPublic: boolean;
+  password?: string | null;
+  allowComment: boolean;
+  allowAnonymousComment: boolean;
+  enabled: boolean;
+  startAt: string;
+  endAt: string;
+  itemCount: number;
+  totalLikes: number;
+  totalDislikes: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** 投递集子项：父子关系行 + 投递详情。 */
+export interface ApplicationCollectionItem {
+  id: string;
+  collectionId: string;
+  applicationId: string;
+  sortOrder: number;
+  application: Application;
+}
+
+export interface ApplicationCollectionItemPage {
+  items: ApplicationCollectionItem[];
+  total: number;
+  page: number;
+  pageSize: number;
 }
 
 export interface ShareReactionResult {

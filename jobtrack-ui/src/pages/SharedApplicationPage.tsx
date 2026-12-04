@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { App as AntdApp, Button, Empty, Input, Spin } from "antd";
+import { App as AntdApp, Button, Empty, Input, Pagination, Spin, Tag } from "antd";
 import {
   DislikeFilled,
   DislikeOutlined,
@@ -51,6 +51,7 @@ export function SharedApplicationPage() {
   const [captchaCode, setCaptchaCode] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [reacting, setReacting] = useState(false);
+  const [collectionPage, setCollectionPage] = useState(1);
 
   const loadCaptcha = useCallback(async () => {
     try {
@@ -123,6 +124,11 @@ export function SharedApplicationPage() {
   useEffect(() => {
     void load(initialPassword);
   }, [initialPassword, load]);
+
+  // 切换分享链接时回到第一页；同一链接的赞/踩刷新不打断当前翻页。
+  useEffect(() => {
+    setCollectionPage(1);
+  }, [uuid]);
 
   const canSubmit = Boolean(passwordInput.trim())
     && (!captchaEnabled || (Boolean(captchaCode.trim()) && captcha !== null));
@@ -289,7 +295,39 @@ export function SharedApplicationPage() {
     );
   }
 
-  const record = view.application;
+  const collectionMode = view.shareType === "collection";
+  const collectionItems = view.collectionItems ?? [];
+  if (collectionMode && collectionItems.length === 0) {
+    return (
+      <div className="share-page">
+        <header className="share-head">
+          <span className="share-eyebrow">{t("collection.shareEyebrow")}</span>
+          <h1>{view.collectionName || t("collection.tag")}</h1>
+          <p className="muted">{t("collection.emptyItems")}</p>
+        </header>
+        <Empty description={t("collection.emptyItems")}>
+          <Button href="/" type="primary">
+            {t("share.goHome")}
+          </Button>
+        </Empty>
+        {view.allowComment && (
+          <ShareCommentSection
+            shareUuid={uuid}
+            password={password || undefined}
+            allowAnonymous={Boolean(view.allowAnonymousComment)}
+            comments={comments}
+            onChanged={() => void load(password)}
+          />
+        )}
+      </div>
+    );
+  }
+
+  const totalPages = collectionMode ? collectionItems.length : 1;
+  const safePage = Math.min(Math.max(collectionPage, 1), Math.max(totalPages, 1));
+  const activeItem = collectionMode ? collectionItems[safePage - 1] : null;
+  const record = collectionMode ? collectionItems[safePage - 1].application : view.application;
+  const history = collectionMode ? collectionItems[safePage - 1].history : view.history;
   const facts = [
     { label: t("field.company"), value: record.companyName },
     { label: t("field.position"), value: record.position || "—" },
@@ -308,12 +346,20 @@ export function SharedApplicationPage() {
   return (
     <div className="share-page">
       <header className="share-head">
-        <span className="share-eyebrow">{t("share.eyebrow")}</span>
-        <h1>{record.companyName}</h1>
+        <span className="share-eyebrow">
+          {collectionMode ? t("collection.shareEyebrow") : t("share.eyebrow")}
+        </span>
+        <h1>{collectionMode ? view.collectionName || t("collection.tag") : record.companyName}</h1>
         <p className="muted">
           {record.position || "—"} · {record.year}
+          {collectionMode && (
+            <> · {t("collection.pageOf", { page: safePage, total: totalPages })}</>
+          )}
         </p>
         <div className="share-reaction">
+          {collectionMode && (
+            <Tag color="blue">{t("collection.tag")}</Tag>
+          )}
           <button
             type="button"
             className={`share-react-btn${view.liked ? " active" : ""}`}
@@ -336,35 +382,56 @@ export function SharedApplicationPage() {
         </div>
       </header>
 
-      <div className="detail-grid">
-        <section className="fact-panel">
-          <div className="panel-title-row">
-            <h2>{t("form.basic")}</h2>
-          </div>
-          <dl className="fact-list">
-            {facts.map((fact) => (
-              <div key={fact.label} className="fact-row">
-                <dt>{fact.label}</dt>
-                <dd>{fact.value}</dd>
-              </div>
-            ))}
-          </dl>
-          <div className="fact-link">
-            <span>{t("field.link")}</span>
-            <button type="button" className="inline-text" onClick={() => openExternalLink(record.link)}>
-              {record.link}
-            </button>
-          </div>
-          {record.notes && (
-            <div className="fact-notes">
-              <span>{t("field.notes")}</span>
-              <p>{record.notes}</p>
+      <div
+        // 切换投递时通过重新挂载触发 CSS 过渡动画。
+        key={collectionMode ? activeItem?.itemId : "application"}
+        className={collectionMode ? "share-collection-slide" : undefined}
+      >
+        <div className="detail-grid">
+          <section className="fact-panel">
+            <div className="panel-title-row">
+              <h2>{t("form.basic")}</h2>
             </div>
-          )}
-        </section>
+            <dl className="fact-list">
+              {facts.map((fact) => (
+                <div key={fact.label} className="fact-row">
+                  <dt>{fact.label}</dt>
+                  <dd>{fact.value}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="fact-link">
+              <span>{t("field.link")}</span>
+              <button type="button" className="inline-text" onClick={() => openExternalLink(record.link)}>
+                {record.link}
+              </button>
+            </div>
+            {record.notes && (
+              <div className="fact-notes">
+                <span>{t("field.notes")}</span>
+                <p>{record.notes}</p>
+              </div>
+            )}
+          </section>
 
-        <StatusTimeline items={view.history?.items ?? []} current={record.status} />
+          <StatusTimeline items={history?.items ?? []} current={record.status} />
+        </div>
       </div>
+
+      {collectionMode && totalPages > 1 && (
+        <div className="share-collection-pagination">
+          <Pagination
+            current={safePage}
+            pageSize={1}
+            total={totalPages}
+            showSizeChanger={false}
+            showTotal={() =>
+              t("collection.pageOf", { page: safePage, total: totalPages })
+            }
+            onChange={(page) => setCollectionPage(page)}
+          />
+        </div>
+      )}
 
       {/* 未开放评论时整块评论区不渲染（标题、列表、编辑框全部不出现）。 */}
       {view.allowComment && (
