@@ -23,6 +23,7 @@ import com.jobtrack.application.pojo.vo.ShareLinkVO;
 import com.jobtrack.application.service.ShareLinkService;
 import com.jobtrack.common.context.TenantContext;
 import com.jobtrack.common.exception.BusinessException;
+import com.jobtrack.common.exception.ErrorCodes;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -63,12 +64,12 @@ public class ShareLinkServiceImpl implements ShareLinkService {
     public ShareLinkVO create(String applicationId, ShareLinkCreateDTO request) {
         ApplicationRecord record = applicationMapper.selectById(applicationId);
         if (record == null) {
-            throw BusinessException.notFound("not_found", "投递记录不存在");
+            throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "投递记录不存在");
         }
         boolean isPublic = request.getIsPublic() == null || request.getIsPublic();
         String password = normalizePassword(request.getPassword());
         if (!isPublic && password == null) {
-            throw BusinessException.badRequest("share_password_required", "非公开链接必须设置访问密码");
+            throw BusinessException.badRequest(ErrorCodes.SHARE_PASSWORD_REQUIRED, "非公开链接必须设置访问密码");
         }
         ShareLink link = new ShareLink();
         link.setTenantId(TenantContext.require());
@@ -207,7 +208,7 @@ public class ShareLinkServiceImpl implements ShareLinkService {
             LocalDateTime startAt = request.getStartAt() != null ? request.getStartAt() : link.getStartAt();
             LocalDateTime endAt = request.getEndAt() != null ? request.getEndAt() : link.getEndAt();
             if (startAt != null && endAt != null && !endAt.isAfter(startAt)) {
-                throw BusinessException.badRequest("invalid_range", "结束时间必须晚于开始时间");
+                throw BusinessException.badRequest(ErrorCodes.INVALID_RANGE, "结束时间必须晚于开始时间");
             }
             link.setStartAt(startAt);
             link.setEndAt(endAt);
@@ -232,7 +233,7 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         if (!Boolean.TRUE.equals(link.getIsPublic())
                 && Boolean.TRUE.equals(link.getEnabled())
                 && normalizePassword(link.getPassword()) == null) {
-            throw BusinessException.badRequest("share_password_required", "非公开链接必须设置访问密码");
+            throw BusinessException.badRequest(ErrorCodes.SHARE_PASSWORD_REQUIRED, "非公开链接必须设置访问密码");
         }
         link.setUpdatedAt(LocalDateTime.now());
         linkMapper.updateById(link);
@@ -273,7 +274,7 @@ public class ShareLinkServiceImpl implements ShareLinkService {
             // ② 投递集分享：关联投递集必须存在。
             collection = collectionMapper.selectById(link.getCollectionId());
             if (collection == null) {
-                throw BusinessException.notFound("collection_not_found", "投递集不存在");
+                throw BusinessException.notFound(ErrorCodes.COLLECTION_NOT_FOUND, "投递集不存在");
             }
             collectionItems = collectionItemMapper.selectList(
                     Wrappers.<ApplicationCollectionItem>lambdaQuery()
@@ -282,12 +283,12 @@ public class ShareLinkServiceImpl implements ShareLinkService {
             // ② 单条投递分享：关联投递记录必须存在。
             record = applicationMapper.selectById(link.getApplicationId());
             if (record == null) {
-                throw BusinessException.notFound("not_found", "投递记录不存在");
+                throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "投递记录不存在");
             }
         }
         // ③ 仅已关闭（停用）的链接允许删除。
         if (Boolean.TRUE.equals(link.getEnabled())) {
-            throw BusinessException.badRequest("link_not_closed", "链接仍在启用中，请先关闭再删除");
+            throw BusinessException.badRequest(ErrorCodes.LINK_NOT_CLOSED, "链接仍在启用中，请先关闭再删除");
         }
 
         List<ShareComment> comments = commentMapper.selectList(Wrappers.<ShareComment>lambdaQuery()
@@ -303,7 +304,7 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         int commentDeleted = commentMapper.delete(Wrappers.<ShareComment>lambdaQuery()
                 .eq(ShareComment::getShareLinkId, link.getId()));
         if (commentDeleted != comments.size()) {
-            throw BusinessException.conflict("comment_delete_failed",
+            throw BusinessException.conflict(ErrorCodes.COMMENT_DELETE_FAILED,
                     "评论删除条数与预期不符，已回滚");
         }
 
@@ -324,12 +325,12 @@ public class ShareLinkServiceImpl implements ShareLinkService {
                     Wrappers.<ApplicationCollectionItem>lambdaQuery()
                             .eq(ApplicationCollectionItem::getCollectionId, collection.getId()));
             if (itemsDeleted != collectionItems.size()) {
-                throw BusinessException.conflict("collection_item_delete_failed",
+                throw BusinessException.conflict(ErrorCodes.COLLECTION_ITEM_DELETE_FAILED,
                         "投递集明细删除条数与预期不符，已回滚");
             }
             int collectionDeleted = collectionMapper.deleteById(collection.getId());
             if (collectionDeleted != 1) {
-                throw BusinessException.conflict("collection_delete_failed",
+                throw BusinessException.conflict(ErrorCodes.COLLECTION_DELETE_FAILED,
                         "投递集删除失败，已回滚");
             }
         }
@@ -337,7 +338,7 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         // 删除链接本体：必须恰好删除 1 行，否则抛异常回滚。
         int linkDeleted = linkMapper.deleteById(link.getId());
         if (linkDeleted != 1) {
-            throw BusinessException.conflict("link_delete_failed",
+            throw BusinessException.conflict(ErrorCodes.LINK_DELETE_FAILED,
                     "分享链接删除失败，已回滚");
         }
         // 删除后门禁状态立即失效（TTL 兜底之外的双保险）。
@@ -395,14 +396,14 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         // ① 分享记录存在且属于当前租户。
         ShareLink link = linkMapper.selectById(id);
         if (link == null || !TenantContext.require().equals(link.getTenantId())) {
-            throw BusinessException.notFound("not_found", "分享链接不存在");
+            throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "分享链接不存在");
         }
         // ② 关联的投递记录 / 投递集存在。
         ShareLinkInfoVO vo;
         if (ShareLink.TYPE_COLLECTION.equals(link.getShareType())) {
             ApplicationCollection collection = collectionMapper.selectById(link.getCollectionId());
             if (collection == null) {
-                throw BusinessException.notFound("collection_not_found", "投递集不存在");
+                throw BusinessException.notFound(ErrorCodes.COLLECTION_NOT_FOUND, "投递集不存在");
             }
             Long itemCount = collectionItemMapper.selectCount(
                     Wrappers.<ApplicationCollectionItem>lambdaQuery()
@@ -411,7 +412,7 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         } else {
             ApplicationRecord record = applicationMapper.selectById(link.getApplicationId());
             if (record == null) {
-                throw BusinessException.notFound("not_found", "投递记录不存在");
+                throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "投递记录不存在");
             }
             vo = ShareLinkInfoVO.of(link, record);
         }
@@ -419,10 +420,10 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         if (!Boolean.TRUE.equals(link.getIsPublic())) {
             String password = normalizePassword(link.getPassword());
             if (password == null) {
-                throw BusinessException.badRequest("share_password_required", "该分享链接未设置访问密码");
+                throw BusinessException.badRequest(ErrorCodes.SHARE_PASSWORD_REQUIRED, "该分享链接未设置访问密码");
             }
             if (password.length() > 6) {
-                throw BusinessException.badRequest("share_password_too_long", "访问密码最多 6 位");
+                throw BusinessException.badRequest(ErrorCodes.SHARE_PASSWORD_TOO_LONG, "访问密码最多 6 位");
             }
         }
         return vo;
@@ -457,7 +458,7 @@ public class ShareLinkServiceImpl implements ShareLinkService {
                 .eq(ShareLink::getShareUuid, shareUuid));
         // share_link 不参与租户拦截，这里显式校验归属。
         if (link == null || !TenantContext.require().equals(link.getTenantId())) {
-            throw BusinessException.notFound("not_found", "分享链接不存在");
+            throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "分享链接不存在");
         }
         return link;
     }

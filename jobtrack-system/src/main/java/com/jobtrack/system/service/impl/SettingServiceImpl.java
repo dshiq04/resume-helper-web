@@ -6,6 +6,7 @@ import com.jobtrack.system.service.CacheService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.jobtrack.common.context.TenantContext;
 import com.jobtrack.common.exception.BusinessException;
+import com.jobtrack.common.exception.ErrorCodes;
 import com.jobtrack.system.pojo.dto.PreferencesDTO;
 import com.jobtrack.system.pojo.vo.PreferencesVO;
 import com.jobtrack.system.pojo.po.TenantSetting;
@@ -82,7 +83,7 @@ public class SettingServiceImpl implements SettingService {
         if (request.getIdleLockMinutes() != null) {
             int minutes = request.getIdleLockMinutes();
             if (minutes < 1 || minutes > 240) {
-                throw BusinessException.badRequest("invalid_idle_minutes", "闲置时长需在 1-240 分钟之间");
+                throw BusinessException.badRequest(ErrorCodes.INVALID_IDLE_MINUTES, "闲置时长需在 1-240 分钟之间");
             }
             put(IDLE_LOCK_MINUTES, String.valueOf(minutes));
         }

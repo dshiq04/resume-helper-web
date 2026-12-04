@@ -1,6 +1,7 @@
 package com.jobtrack.system.storage;
 
 import com.jobtrack.common.exception.BusinessException;
+import com.jobtrack.common.exception.ErrorCodes;
 import com.jobtrack.system.config.AppProperties;
 import io.minio.BucketExistsArgs;
 import io.minio.GetObjectArgs;
@@ -79,7 +80,7 @@ public class ObjectStorageService {
                         .contentType(contentType == null ? "application/octet-stream" : contentType)
                         .build());
             } catch (Exception exception) {
-                throw BusinessException.internal("storage_unavailable", "无法保存文件");
+                throw BusinessException.internal(ErrorCodes.STORAGE_UNAVAILABLE, "无法保存文件");
             }
             return;
         }
@@ -88,13 +89,13 @@ public class ObjectStorageService {
             Files.createDirectories(target.getParent());
             Files.write(target, data);
         } catch (IOException exception) {
-            throw BusinessException.internal("storage_unavailable", "无法保存文件");
+            throw BusinessException.internal(ErrorCodes.STORAGE_UNAVAILABLE, "无法保存文件");
         }
     }
 
     public byte[] get(String key) {
         if (key == null || key.isBlank()) {
-            throw BusinessException.notFound("file_missing", "文件已丢失");
+            throw BusinessException.notFound(ErrorCodes.FILE_MISSING, "文件已丢失");
         }
         if (client != null) {
             try (GetObjectResponse response = client.getObject(GetObjectArgs.builder()
@@ -111,21 +112,21 @@ public class ObjectStorageService {
                             // 继续按缺失处理。
                         }
                     }
-                    throw BusinessException.notFound("file_missing", "文件已丢失");
+                    throw BusinessException.notFound(ErrorCodes.FILE_MISSING, "文件已丢失");
                 }
-                throw BusinessException.internal("storage_unavailable", "无法读取文件");
+                throw BusinessException.internal(ErrorCodes.STORAGE_UNAVAILABLE, "无法读取文件");
             } catch (Exception exception) {
-                throw BusinessException.internal("file_unreadable", "无法读取文件");
+                throw BusinessException.internal(ErrorCodes.FILE_UNREADABLE, "无法读取文件");
             }
         }
         Path path = localPath(key);
         if (!Files.isRegularFile(path)) {
-            throw BusinessException.notFound("file_missing", "文件已丢失");
+            throw BusinessException.notFound(ErrorCodes.FILE_MISSING, "文件已丢失");
         }
         try {
             return Files.readAllBytes(path);
         } catch (IOException exception) {
-            throw BusinessException.internal("file_unreadable", "无法读取文件");
+            throw BusinessException.internal(ErrorCodes.FILE_UNREADABLE, "无法读取文件");
         }
     }
 

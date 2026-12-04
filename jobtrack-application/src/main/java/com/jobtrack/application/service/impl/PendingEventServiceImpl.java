@@ -12,6 +12,7 @@ import com.jobtrack.application.service.PendingEventService;
 import com.jobtrack.common.constant.DomainConstants;
 import com.jobtrack.common.context.TenantContext;
 import com.jobtrack.common.exception.BusinessException;
+import com.jobtrack.common.exception.ErrorCodes;
 import com.jobtrack.common.util.FlexibleTimes;
 import com.jobtrack.system.messaging.ApplicationRecordMessage;
 import com.jobtrack.system.messaging.AsyncTaskPublisher;
@@ -54,22 +55,22 @@ public class PendingEventServiceImpl implements PendingEventService {
     public PendingEventVO create(PendingEventDTO request) {
         String requestId = request.getRequestId() == null ? "" : request.getRequestId().trim();
         if (requestId.isEmpty()) {
-            throw BusinessException.badRequest("request_id_required", "缺少唯一请求标识");
+            throw BusinessException.badRequest(ErrorCodes.REQUEST_ID_REQUIRED, "缺少唯一请求标识");
         }
         String eventType = normalizeType(request.getEventType());
-        LocalDateTime startAt = requireTime(request.getStartAt(), "start_required", "请选择起始时间");
-        LocalDateTime endAt = requireTime(request.getEndAt(), "end_required", "请选择终止时间");
+        LocalDateTime startAt = requireTime(request.getStartAt(), ErrorCodes.START_REQUIRED, "请选择起始时间");
+        LocalDateTime endAt = requireTime(request.getEndAt(), ErrorCodes.END_REQUIRED, "请选择终止时间");
         if (!endAt.isAfter(startAt)) {
-            throw BusinessException.badRequest("invalid_range", "终止时间必须晚于起始时间");
+            throw BusinessException.badRequest(ErrorCodes.INVALID_RANGE, "终止时间必须晚于起始时间");
         }
-        String companyName = requireText(request.getCompanyName(), "company_required", "请输入公司名称");
+        String companyName = requireText(request.getCompanyName(), ErrorCodes.COMPANY_REQUIRED, "请输入公司名称");
         String link = requireLink(request.getLink());
 
         // 唯一索引兜底：同一 requestId 已存在说明是重复提交（例如连续点击），拒绝新增。
         Long existing = pendingEventMapper.selectCount(
                 new QueryWrapper<PendingEvent>().eq("request_id", requestId));
         if (existing != null && existing > 0) {
-            throw BusinessException.conflict("duplicate_request", "请勿重复提交，请关闭后重新打开");
+            throw BusinessException.conflict(ErrorCodes.DUPLICATE_REQUEST, "请勿重复提交，请关闭后重新打开");
         }
 
         PendingEvent event = new PendingEvent();
@@ -88,10 +89,10 @@ public class PendingEventServiceImpl implements PendingEventService {
             affected = pendingEventMapper.insert(event);
         } catch (DuplicateKeyException exception) {
             // 并发重复提交命中唯一索引：拒绝添加，事务回滚。
-            throw BusinessException.conflict("duplicate_request", "请勿重复提交，请关闭后重新打开");
+            throw BusinessException.conflict(ErrorCodes.DUPLICATE_REQUEST, "请勿重复提交，请关闭后重新打开");
         }
         if (affected != 1) {
-            throw BusinessException.internal("insert_failed", "新增失败，请稍后重试");
+            throw BusinessException.internal(ErrorCodes.INSERT_FAILED, "新增失败，请稍后重试");
         }
 
         if (DomainConstants.EVENT_PENDING.equals(eventType) && event.getApplicationId() == null) {
@@ -138,7 +139,7 @@ public class PendingEventServiceImpl implements PendingEventService {
         // 投递表 + 投递记录表 同时插入成功应返回 2。
         if (reply == null || reply < 2) {
             log.warn("待定事项同步正式投递失败，事务回滚: requestId={}, reply={}", requestId, reply);
-            throw BusinessException.internal("application_sync_failed",
+            throw BusinessException.internal(ErrorCodes.APPLICATION_SYNC_FAILED,
                     "同步正式投递记录失败，本次新增已回滚");
         }
     }
@@ -150,15 +151,15 @@ public class PendingEventServiceImpl implements PendingEventService {
     public PendingEventVO update(String id, PendingEventUpdateDTO request) {
         PendingEvent event = pendingEventMapper.selectById(id);
         if (event == null) {
-            throw BusinessException.notFound("not_found", "待处理事项不存在");
+            throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "待处理事项不存在");
         }
         String eventType = normalizeType(request.getEventType());
-        LocalDateTime startAt = requireTime(request.getStartAt(), "start_required", "请选择起始时间");
-        LocalDateTime endAt = requireTime(request.getEndAt(), "end_required", "请选择终止时间");
+        LocalDateTime startAt = requireTime(request.getStartAt(), ErrorCodes.START_REQUIRED, "请选择起始时间");
+        LocalDateTime endAt = requireTime(request.getEndAt(), ErrorCodes.END_REQUIRED, "请选择终止时间");
         if (!endAt.isAfter(startAt)) {
-            throw BusinessException.badRequest("invalid_range", "终止时间必须晚于起始时间");
+            throw BusinessException.badRequest(ErrorCodes.INVALID_RANGE, "终止时间必须晚于起始时间");
         }
-        String companyName = requireText(request.getCompanyName(), "company_required", "请输入公司名称");
+        String companyName = requireText(request.getCompanyName(), ErrorCodes.COMPANY_REQUIRED, "请输入公司名称");
         // 关联投递按请求处理：Optional.empty 表示前端显式清空（手工修改公司名时解除关联），
         // 字段缺失（null）时保持原关联不变，兼容旧客户端。
         String previousApplicationId = event.getApplicationId();
@@ -174,7 +175,7 @@ public class PendingEventServiceImpl implements PendingEventService {
         event.setNotes(trimToNull(request.getNotes()));
         int affected = pendingEventMapper.updateById(event);
         if (affected != 1) {
-            throw BusinessException.internal("update_failed", "修改失败，请稍后重试");
+            throw BusinessException.internal(ErrorCodes.UPDATE_FAILED, "修改失败，请稍后重试");
         }
         // 关联对象发生变化（换投递或清空）：先按修改前的类型回退原投递的状态，
         // 再同步新关联投递，避免名称与关联对象不一致。
@@ -213,7 +214,7 @@ public class PendingEventServiceImpl implements PendingEventService {
         PendingEvent event = load(id);
         int affected = pendingEventMapper.deleteById(event.getId());
         if (affected != 1) {
-            throw BusinessException.internal("delete_failed", "删除失败，请稍后重试");
+            throw BusinessException.internal(ErrorCodes.DELETE_FAILED, "删除失败，请稍后重试");
         }
         detachApplicationLink(event);
     }
@@ -233,11 +234,11 @@ public class PendingEventServiceImpl implements PendingEventService {
     @Override
     public PendingEvent load(String id) {
         if (id == null || id.isBlank()) {
-            throw BusinessException.badRequest("invalid_id", "事项编号不正确");
+            throw BusinessException.badRequest(ErrorCodes.INVALID_ID, "事项编号不正确");
         }
         PendingEvent event = pendingEventMapper.selectById(id);
         if (event == null) {
-            throw BusinessException.notFound("not_found", "待处理事项不存在");
+            throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "待处理事项不存在");
         }
         return event;
     }
@@ -245,7 +246,7 @@ public class PendingEventServiceImpl implements PendingEventService {
     private String normalizeType(String value) {
         String normalized = DomainConstants.normalize(value);
         if (!DomainConstants.isValidEventType(normalized)) {
-            throw BusinessException.badRequest("invalid_event_type",
+            throw BusinessException.badRequest(ErrorCodes.INVALID_EVENT_TYPE,
                     "事项类型不存在，请选择待定、笔试或面试");
         }
         return normalized;
@@ -258,7 +259,7 @@ public class PendingEventServiceImpl implements PendingEventService {
         try {
             return FlexibleTimes.parse(value);
         } catch (IllegalArgumentException exception) {
-            throw BusinessException.badRequest("invalid_time",
+            throw BusinessException.badRequest(ErrorCodes.INVALID_TIME,
                     "时间格式不正确，支持 ISO-8601 或 yyyy-MM-dd HH:mm:ss");
         }
     }
@@ -269,7 +270,7 @@ public class PendingEventServiceImpl implements PendingEventService {
             throw BusinessException.badRequest(code, message);
         }
         if (text.length() > 255) {
-            throw BusinessException.badRequest("text_too_long", "内容不能超过 255 个字符");
+            throw BusinessException.badRequest(ErrorCodes.TEXT_TOO_LONG, "内容不能超过 255 个字符");
         }
         return text;
     }
@@ -277,10 +278,10 @@ public class PendingEventServiceImpl implements PendingEventService {
     private String requireLink(String value) {
         String link = value == null ? "" : value.trim();
         if (link.isEmpty()) {
-            throw BusinessException.badRequest("link_required", "请输入投递链接");
+            throw BusinessException.badRequest(ErrorCodes.LINK_REQUIRED, "请输入投递链接");
         }
         if (link.length() > 2048) {
-            throw BusinessException.badRequest("link_too_long", "投递链接不能超过 2048 个字符");
+            throw BusinessException.badRequest(ErrorCodes.LINK_TOO_LONG, "投递链接不能超过 2048 个字符");
         }
         return link;
     }

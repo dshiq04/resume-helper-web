@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.jobtrack.common.context.TenantContext;
 import com.jobtrack.common.exception.BusinessException;
+import com.jobtrack.common.exception.ErrorCodes;
 import com.jobtrack.system.mapper.SysTenantMapper;
 import com.jobtrack.system.mapper.SysUserMapper;
 import com.jobtrack.system.mapper.UserProfileMapper;
@@ -163,7 +164,7 @@ public class AdminServiceImpl implements AdminService {
         SysUser user = requireUser(userId);
         String username = clean(request.getUsername());
         if (!USERNAME_PATTERN.matcher(username).matches()) {
-            throw BusinessException.badRequest("invalid_username",
+            throw BusinessException.badRequest(ErrorCodes.INVALID_USERNAME,
                     "用户名只能包含字母、数字、下划线、点和短横线，长度 3-32 位");
         }
         Long duplicated = userMapper.selectCount(Wrappers.<SysUser>lambdaQuery()
@@ -172,7 +173,7 @@ public class AdminServiceImpl implements AdminService {
                 .and(w -> w.isNull(SysUser::getStatus)
                         .or().ne(SysUser::getStatus, "CANCELLED")));
         if (duplicated != null && duplicated > 0) {
-            throw BusinessException.conflict("username_taken", "该用户名已被其他账号占用");
+            throw BusinessException.conflict(ErrorCodes.USERNAME_TAKEN, "该用户名已被其他账号占用");
         }
         user.setUsername(username);
         user.setDisplayName(clean(request.getDisplayName()));
@@ -221,15 +222,15 @@ public class AdminServiceImpl implements AdminService {
         if (!phone.isEmpty()) {
             String full = fullPhone(request.getCountryCode(), phone);
             if (!PHONE_PATTERN.matcher(phoneDigits(full)).matches()) {
-                throw BusinessException.badRequest("invalid_phone", "请输入正确的手机号");
+                throw BusinessException.badRequest(ErrorCodes.INVALID_PHONE, "请输入正确的手机号");
             }
             phone = full;
         }
         if (!email.isEmpty() && !EMAIL_PATTERN.matcher(email).matches()) {
-            throw BusinessException.badRequest("invalid_email", "请输入正确的邮箱地址");
+            throw BusinessException.badRequest(ErrorCodes.INVALID_EMAIL, "请输入正确的邮箱地址");
         }
         if (phone.isEmpty() && email.isEmpty()) {
-            throw BusinessException.badRequest("contact_required",
+            throw BusinessException.badRequest(ErrorCodes.CONTACT_REQUIRED,
                     "手机号和邮箱至少保留一项，用于修改密码时验证身份");
         }
         contactService.ensureAvailable(userId, phone, email);
@@ -261,23 +262,23 @@ public class AdminServiceImpl implements AdminService {
     public UserProfileVO uploadAvatar(String userId, MultipartFile file) {
         SysUser user = requireUser(userId);
         if (file == null || file.isEmpty()) {
-            throw BusinessException.badRequest("file_required", "请选择头像图片");
+            throw BusinessException.badRequest(ErrorCodes.FILE_REQUIRED, "请选择头像图片");
         }
         if (file.getSize() > AVATAR_MAX_BYTES) {
-            throw BusinessException.badRequest("file_too_large", "头像不能超过 5 MB");
+            throw BusinessException.badRequest(ErrorCodes.FILE_TOO_LARGE, "头像不能超过 5 MB");
         }
         String original = file.getOriginalFilename() == null ? "" : file.getOriginalFilename();
         int dot = original.lastIndexOf('.');
         String extension = dot < 0 ? "" : original.substring(dot + 1).toLowerCase(Locale.ROOT);
         if (!AVATAR_TYPES.contains(extension)) {
-            throw BusinessException.badRequest("unsupported_file_type",
+            throw BusinessException.badRequest(ErrorCodes.UNSUPPORTED_FILE_TYPE,
                     "头像仅支持 PNG、JPG、JPEG、WEBP、GIF");
         }
         byte[] content;
         try {
             content = file.getBytes();
         } catch (Exception exception) {
-            throw BusinessException.badRequest("file_unreadable", "无法读取头像文件");
+            throw BusinessException.badRequest(ErrorCodes.FILE_UNREADABLE, "无法读取头像文件");
         }
         String key = "avatars/" + user.getTenantId() + "/" + userId
                 + "-" + System.currentTimeMillis() + "." + extension;
@@ -325,15 +326,15 @@ public class AdminServiceImpl implements AdminService {
         SysUser user = requireUser(userId);
         String status = clean(request.getStatus()).toUpperCase(Locale.ROOT);
         if (!STATUSES.contains(status)) {
-            throw BusinessException.badRequest("invalid_status", "不支持的用户状态");
+            throw BusinessException.badRequest(ErrorCodes.INVALID_STATUS, "不支持的用户状态");
         }
         if (operatorId != null && operatorId.equals(userId) && !"NORMAL".equals(status)) {
-            throw BusinessException.badRequest("cannot_change_self_status", "不能封禁或注销当前登录的管理员账号");
+            throw BusinessException.badRequest(ErrorCodes.CANNOT_CHANGE_SELF_STATUS, "不能封禁或注销当前登录的管理员账号");
         }
 
         String reason = clean(request.getReason());
         if (reason.length() > 255) {
-            throw BusinessException.badRequest("reason_too_long", "封禁原因不能超过 255 个字符");
+            throw BusinessException.badRequest(ErrorCodes.REASON_TOO_LONG, "封禁原因不能超过 255 个字符");
         }
 
         if ("BANNED".equals(status)) {
@@ -345,11 +346,11 @@ public class AdminServiceImpl implements AdminService {
             if ("TEMPORARY".equals(banType)) {
                 until = request.getBanUntil();
                 if (until == null || !until.isAfter(LocalDateTime.now())) {
-                    throw BusinessException.badRequest("ban_until_required",
+                    throw BusinessException.badRequest(ErrorCodes.BAN_UNTIL_REQUIRED,
                             "暂时封禁请选择未来的解封时间");
                 }
             } else if (!"PERMANENT".equals(banType)) {
-                throw BusinessException.badRequest("invalid_ban_type", "不支持的封禁类型");
+                throw BusinessException.badRequest(ErrorCodes.INVALID_BAN_TYPE, "不支持的封禁类型");
             } else {
                 banType = "PERMANENT";
             }
@@ -378,10 +379,10 @@ public class AdminServiceImpl implements AdminService {
     public void deleteUser(String operatorId, String userId) {
         SysUser user = requireUser(userId);
         if (operatorId != null && operatorId.equals(userId)) {
-            throw BusinessException.badRequest("cannot_delete_self", "不能删除当前登录的管理员账号");
+            throw BusinessException.badRequest(ErrorCodes.CANNOT_DELETE_SELF, "不能删除当前登录的管理员账号");
         }
         if (isLastConsoleHolder(userId)) {
-            throw BusinessException.badRequest("last_admin", "系统至少需要保留一个管理员控制台账号");
+            throw BusinessException.badRequest(ErrorCodes.LAST_ADMIN, "系统至少需要保留一个管理员控制台账号");
         }
 
         String tenantId = user.getTenantId();
@@ -501,7 +502,7 @@ public class AdminServiceImpl implements AdminService {
     public int kick(String operatorId, String userId) {
         SysUser user = requireUser(userId);
         if (operatorId != null && operatorId.equals(userId)) {
-            throw BusinessException.badRequest("cannot_kick_self", "不能踢出当前登录的管理员账号");
+            throw BusinessException.badRequest(ErrorCodes.CANNOT_KICK_SELF, "不能踢出当前登录的管理员账号");
         }
         int sessions = sessionService.listSessions().stream()
                 .filter(item -> item.info() != null && userId.equals(item.info().getUserId()))
@@ -539,7 +540,7 @@ public class AdminServiceImpl implements AdminService {
                 .anyMatch(item -> item.equalsIgnoreCase(normalized))
                 && permissionService.has(userId, normalized)
                 && countPermissionHolders(normalized) <= 1) {
-            throw BusinessException.badRequest("last_admin", "系统至少需要保留一个管理员控制台账号");
+            throw BusinessException.badRequest(ErrorCodes.LAST_ADMIN, "系统至少需要保留一个管理员控制台账号");
         }
         permissionService.revoke(userId, normalized);
         invalidatePermissionSessions(userId, user.getTenantId());
@@ -573,11 +574,11 @@ public class AdminServiceImpl implements AdminService {
 
     private SysUser requireUser(String userId) {
         if (userId == null) {
-            throw BusinessException.badRequest("user_required", "请选择用户");
+            throw BusinessException.badRequest(ErrorCodes.USER_REQUIRED, "请选择用户");
         }
         SysUser user = userMapper.selectById(userId);
         if (user == null) {
-            throw BusinessException.notFound("user_not_found", "用户不存在");
+            throw BusinessException.notFound(ErrorCodes.USER_NOT_FOUND, "用户不存在");
         }
         return user;
     }

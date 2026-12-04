@@ -13,6 +13,7 @@ import com.jobtrack.application.pojo.vo.SummarySnapshot;
 import com.jobtrack.application.service.DashboardService;
 import com.jobtrack.common.constant.DomainConstants;
 import com.jobtrack.common.exception.BusinessException;
+import com.jobtrack.common.exception.ErrorCodes;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.Cacheable;
@@ -128,18 +129,18 @@ public class DashboardServiceImpl implements DashboardService {
         try {
             return YearMonth.parse(month.trim());
         } catch (DateTimeParseException exception) {
-            throw BusinessException.badRequest("invalid_month", "月份格式不正确，应为 yyyy-MM");
+            throw BusinessException.badRequest(ErrorCodes.INVALID_MONTH, "月份格式不正确，应为 yyyy-MM");
         }
     }
 
     private LocalDate parseDate(String date) {
         if (date == null || date.isBlank()) {
-            throw BusinessException.badRequest("date_required", "请选择日期");
+            throw BusinessException.badRequest(ErrorCodes.DATE_REQUIRED, "请选择日期");
         }
         try {
             return LocalDate.parse(date.trim());
         } catch (DateTimeParseException exception) {
-            throw BusinessException.badRequest("invalid_date", "日期格式不正确，应为 yyyy-MM-dd");
+            throw BusinessException.badRequest(ErrorCodes.INVALID_DATE, "日期格式不正确，应为 yyyy-MM-dd");
         }
     }
 }

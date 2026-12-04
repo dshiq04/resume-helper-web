@@ -13,6 +13,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.jobtrack.common.constant.DomainConstants;
 import com.jobtrack.common.exception.BusinessException;
+import com.jobtrack.common.exception.ErrorCodes;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fesod.sheet.FesodSheet;
@@ -77,7 +78,7 @@ public class ApplicationImportServiceImpl implements ApplicationImportService {
                     .doWrite(List.of());
             return output.toByteArray();
         } catch (Exception exception) {
-            throw BusinessException.internal("template_failed", "生成导入模板失败");
+            throw BusinessException.internal(ErrorCodes.TEMPLATE_FAILED, "生成导入模板失败");
         }
     }
 
@@ -120,7 +121,7 @@ public class ApplicationImportServiceImpl implements ApplicationImportService {
                     .doWrite(rows);
             return output.toByteArray();
         } catch (Exception exception) {
-            throw BusinessException.internal("export_failed", "导出投递台账失败");
+            throw BusinessException.internal(ErrorCodes.EXPORT_FAILED, "导出投递台账失败");
         }
     }
 
@@ -158,16 +159,16 @@ public class ApplicationImportServiceImpl implements ApplicationImportService {
 
     public ImportResultVO importFile(MultipartFile file) {
         if (file == null || file.isEmpty()) {
-            throw BusinessException.badRequest("file_required", "请选择要导入的 Excel 文件");
+            throw BusinessException.badRequest(ErrorCodes.FILE_REQUIRED, "请选择要导入的 Excel 文件");
         }
         if (file.getSize() > MAX_BYTES) {
-            throw BusinessException.badRequest("file_too_large", "文件不能超过 10 MB");
+            throw BusinessException.badRequest(ErrorCodes.FILE_TOO_LARGE, "文件不能超过 10 MB");
         }
         byte[] content;
         try {
             content = file.getBytes();
         } catch (Exception exception) {
-            throw BusinessException.badRequest("file_unreadable", "无法读取上传的文件");
+            throw BusinessException.badRequest(ErrorCodes.FILE_UNREADABLE, "无法读取上传的文件");
         }
         requireExcel(file.getOriginalFilename(), content);
 
@@ -187,11 +188,11 @@ public class ApplicationImportServiceImpl implements ApplicationImportService {
                 }
             }).sheet().doRead();
         } catch (Exception exception) {
-            throw BusinessException.badRequest("invalid_excel",
+            throw BusinessException.badRequest(ErrorCodes.INVALID_EXCEL,
                     "无法解析 Excel，请使用提供的模板");
         }
         if (rows.size() > MAX_ROWS) {
-            throw BusinessException.badRequest("too_many_rows",
+            throw BusinessException.badRequest(ErrorCodes.TOO_MANY_ROWS,
                     "单次最多导入 " + MAX_ROWS + " 行，请拆分后重试");
         }
 
@@ -223,11 +224,11 @@ public class ApplicationImportServiceImpl implements ApplicationImportService {
         int dot = name.lastIndexOf('.');
         String extension = dot < 0 ? "" : name.substring(dot + 1);
         if (!"xlsx".equals(extension) && !"xls".equals(extension)) {
-            throw BusinessException.badRequest("invalid_file_type",
+            throw BusinessException.badRequest(ErrorCodes.INVALID_FILE_TYPE,
                     "仅支持 .xlsx / .xls 格式的 Excel 文件，请使用提供的模板");
         }
         if (!looksLikeExcel(content)) {
-            throw BusinessException.badRequest("invalid_file_type",
+            throw BusinessException.badRequest(ErrorCodes.INVALID_FILE_TYPE,
                     "文件内容不是有效的 Excel，请使用提供的模板");
         }
     }
@@ -290,11 +291,11 @@ public class ApplicationImportServiceImpl implements ApplicationImportService {
     private ApplicationDTO toRequest(ApplicationImportRow row) {
         String company = trim(row.getCompany());
         if (company.isEmpty()) {
-            throw BusinessException.badRequest("company_required", "公司名称不能为空");
+            throw BusinessException.badRequest(ErrorCodes.COMPANY_REQUIRED, "公司名称不能为空");
         }
         String link = trim(row.getLink());
         if (link.isEmpty()) {
-            throw BusinessException.badRequest("link_required", "投递地址不能为空");
+            throw BusinessException.badRequest(ErrorCodes.LINK_REQUIRED, "投递地址不能为空");
         }
         LocalDateTime appliedAt = parseTime(row.getTime());
 
@@ -326,14 +327,14 @@ public class ApplicationImportServiceImpl implements ApplicationImportService {
             }
             return year;
         } catch (NumberFormatException exception) {
-            throw BusinessException.badRequest("invalid_year", "年度必须为数字，例如 2026");
+            throw BusinessException.badRequest(ErrorCodes.INVALID_YEAR, "年度必须为数字，例如 2026");
         }
     }
 
     private String mapCategory(String raw) {
         String value = trim(raw).toLowerCase(Locale.ROOT);
         if (value.isEmpty()) {
-            throw BusinessException.badRequest("category_required",
+            throw BusinessException.badRequest(ErrorCodes.CATEGORY_REQUIRED,
                     "投递类型不能为空，请填写：春招、秋招、实习、社招");
         }
         return switch (value) {
@@ -341,7 +342,7 @@ public class ApplicationImportServiceImpl implements ApplicationImportService {
             case "autumn", "秋招" -> DomainConstants.CATEGORY_AUTUMN;
             case "internship", "实习" -> DomainConstants.CATEGORY_INTERNSHIP;
             case "social", "社招", "社会招聘" -> DomainConstants.CATEGORY_SOCIAL;
-            default -> throw BusinessException.badRequest("category_invalid",
+            default -> throw BusinessException.badRequest(ErrorCodes.CATEGORY_INVALID,
                     "投递类型不存在，请填写：春招、秋招、实习、社招");
         };
     }
@@ -361,7 +362,7 @@ public class ApplicationImportServiceImpl implements ApplicationImportService {
                 // 尝试下一个格式。
             }
         }
-        throw BusinessException.badRequest("invalid_time", "时间格式应为 yyyy-MM-dd");
+        throw BusinessException.badRequest(ErrorCodes.INVALID_TIME, "时间格式应为 yyyy-MM-dd");
     }
 
     private void addError(List<String> errors, int index, String message) {

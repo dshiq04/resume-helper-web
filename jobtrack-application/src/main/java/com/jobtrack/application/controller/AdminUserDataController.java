@@ -15,6 +15,7 @@ import com.jobtrack.application.service.ResumeService;
 import com.jobtrack.common.api.PageResult;
 import com.jobtrack.common.context.TenantContext;
 import com.jobtrack.common.exception.BusinessException;
+import com.jobtrack.common.exception.ErrorCodes;
 import com.jobtrack.system.mapper.SysUserMapper;
 import com.jobtrack.system.pojo.po.SysUser;
 import jakarta.servlet.http.HttpServletResponse;
@@ -200,7 +201,7 @@ public class AdminUserDataController {
     private SysUser requireUser(String userId) {
         SysUser user = userMapper.selectById(userId);
         if (user == null) {
-            throw BusinessException.notFound("user_not_found", "用户不存在");
+            throw BusinessException.notFound(ErrorCodes.USER_NOT_FOUND, "用户不存在");
         }
         return user;
     }

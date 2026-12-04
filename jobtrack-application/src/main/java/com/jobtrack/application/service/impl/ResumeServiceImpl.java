@@ -14,6 +14,7 @@ import com.jobtrack.application.mapper.ResumeMapper;
 import com.jobtrack.common.constant.DomainConstants;
 import com.jobtrack.common.context.TenantContext;
 import com.jobtrack.common.exception.BusinessException;
+import com.jobtrack.common.exception.ErrorCodes;
 import com.jobtrack.common.util.JsonUtils;
 import com.jobtrack.system.config.AppProperties;
 import com.jobtrack.system.storage.FileCleanupScheduler;
@@ -81,20 +82,20 @@ public class ResumeServiceImpl implements ResumeService {
     @CacheEvict(cacheNames = {CacheNames.RESUMES, CacheNames.STATS}, allEntries = true)
     public ResumeVO create(String name, String tagsRaw, MultipartFile file) {
         if (file == null) {
-            throw BusinessException.badRequest("file_required", "请选择要上传的简历文件");
+            throw BusinessException.badRequest(ErrorCodes.FILE_REQUIRED, "请选择要上传的简历文件");
         }
         if (file.getSize() <= 0 || file.isEmpty()) {
-            throw BusinessException.badRequest("file_empty", "文件大小为 0，禁止上传");
+            throw BusinessException.badRequest(ErrorCodes.FILE_EMPTY, "文件大小为 0，禁止上传");
         }
         int maxMb = Math.max(1, appProperties.getStorage().getMaxFileSizeMb());
         if (file.getSize() > (long) maxMb * 1024 * 1024) {
-            throw BusinessException.badRequest("file_too_large", "文件不能超过 " + maxMb + " MB");
+            throw BusinessException.badRequest(ErrorCodes.FILE_TOO_LARGE, "文件不能超过 " + maxMb + " MB");
         }
 
         String originalName = sanitizeFileName(file.getOriginalFilename());
         String extension = extensionOf(originalName);
         if (!SUPPORTED_TYPES.containsKey(extension)) {
-            throw BusinessException.badRequest("unsupported_file_type",
+            throw BusinessException.badRequest(ErrorCodes.UNSUPPORTED_FILE_TYPE,
                     "仅支持 PDF、HTML、PPTX、DOCX、PNG、JPG、JPEG、MD 文件");
         }
         if (originalName.isBlank()) {
@@ -103,10 +104,10 @@ public class ResumeServiceImpl implements ResumeService {
 
         String resumeName = name == null ? "" : name.trim();
         if (resumeName.isEmpty()) {
-            throw BusinessException.badRequest("name_required", "请输入简历名称");
+            throw BusinessException.badRequest(ErrorCodes.NAME_REQUIRED, "请输入简历名称");
         }
         if (resumeName.length() > 255) {
-            throw BusinessException.badRequest("name_too_long", "简历名称不能超过 255 个字符");
+            throw BusinessException.badRequest(ErrorCodes.NAME_TOO_LONG, "简历名称不能超过 255 个字符");
         }
         List<String> tags = parseTags(tagsRaw);
 
@@ -114,10 +115,10 @@ public class ResumeServiceImpl implements ResumeService {
         try {
             content = file.getBytes();
         } catch (IOException exception) {
-            throw BusinessException.badRequest("file_unreadable", "无法读取上传的文件");
+            throw BusinessException.badRequest(ErrorCodes.FILE_UNREADABLE, "无法读取上传的文件");
         }
         if (content.length == 0) {
-            throw BusinessException.badRequest("file_empty", "文件大小为 0，禁止上传");
+            throw BusinessException.badRequest(ErrorCodes.FILE_EMPTY, "文件大小为 0，禁止上传");
         }
 
         String tenantId = TenantContext.get() == null ? "0" : TenantContext.require();
@@ -146,10 +147,10 @@ public class ResumeServiceImpl implements ResumeService {
         if (request.getName() != null) {
             String name = request.getName().trim();
             if (name.isEmpty()) {
-                throw BusinessException.badRequest("name_required", "请输入简历名称");
+                throw BusinessException.badRequest(ErrorCodes.NAME_REQUIRED, "请输入简历名称");
             }
             if (name.length() > 255) {
-                throw BusinessException.badRequest("name_too_long", "简历名称不能超过 255 个字符");
+                throw BusinessException.badRequest(ErrorCodes.NAME_TOO_LONG, "简历名称不能超过 255 个字符");
             }
             resume.setName(name);
         }
@@ -175,7 +176,7 @@ public class ResumeServiceImpl implements ResumeService {
     public Resume entity(String id) {
         Resume resume = resumeMapper.selectById(id);
         if (resume == null) {
-            throw BusinessException.notFound("not_found", "简历不存在");
+            throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "简历不存在");
         }
         return resume;
     }
@@ -230,7 +231,7 @@ public class ResumeServiceImpl implements ResumeService {
                 values = JsonUtils.fromJson(trimmed, new TypeReference<List<String>>() {
                 });
             } catch (IllegalArgumentException exception) {
-                throw BusinessException.badRequest("invalid_tags", "简历标签格式不正确");
+                throw BusinessException.badRequest(ErrorCodes.INVALID_TAGS, "简历标签格式不正确");
             }
         } else {
             values = List.of(trimmed.split(","));
@@ -249,11 +250,11 @@ public class ResumeServiceImpl implements ResumeService {
                 continue;
             }
             if (value.length() > 32) {
-                throw BusinessException.badRequest("tag_too_long", "单个标签不能超过 32 个字符");
+                throw BusinessException.badRequest(ErrorCodes.TAG_TOO_LONG, "单个标签不能超过 32 个字符");
             }
             unique.add(value);
             if (unique.size() > 12) {
-                throw BusinessException.badRequest("too_many_tags", "最多设置 12 个标签");
+                throw BusinessException.badRequest(ErrorCodes.TOO_MANY_TAGS, "最多设置 12 个标签");
             }
         }
         return new ArrayList<>(unique);

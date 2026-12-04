@@ -29,6 +29,7 @@ import com.jobtrack.common.api.PageResult;
 import com.jobtrack.common.constant.DomainConstants;
 import com.jobtrack.common.context.TenantContext;
 import com.jobtrack.common.exception.BusinessException;
+import com.jobtrack.common.exception.ErrorCodes;
 import com.jobtrack.common.util.FlexibleTimes;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.BeanUtils;
@@ -197,7 +198,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         LocalDateTime fromTime = parseOptional(from);
         LocalDateTime toTime = parseOptional(to);
         if (fromTime != null && toTime != null && toTime.isBefore(fromTime)) {
-            throw BusinessException.badRequest("invalid_range", "结束时间必须晚于开始时间");
+            throw BusinessException.badRequest(ErrorCodes.INVALID_RANGE, "结束时间必须晚于开始时间");
         }
         if (fromTime != null) {
             query.ge("applied_at", fromTime);
@@ -234,17 +235,17 @@ public class ApplicationServiceImpl implements ApplicationService {
         record.setWorkMode(trimToNull(request.getWorkMode()));
         record.setPriority(trimToNull(request.getPriority()));
         record.setInterviewRound(request.getInterviewRound());
-        record.setNextActionAt(parseOptionalDateTime(request.getNextActionAt(), "invalid_next_action"));
+        record.setNextActionAt(parseOptionalDateTime(request.getNextActionAt(), ErrorCodes.INVALID_NEXT_ACTION));
         record.setNotes(trimToNull(request.getNotes()));
         record.setPinned(Boolean.TRUE.equals(request.getPinned()));
-        LocalDateTime appliedAt = parseOptionalDateTime(request.getAppliedAt(), "invalid_applied_at");
+        LocalDateTime appliedAt = parseOptionalDateTime(request.getAppliedAt(), ErrorCodes.INVALID_APPLIED_AT);
         if (appliedAt == null) {
             appliedAt = LocalDateTime.now();
         }
         record.setAppliedAt(appliedAt);
         Integer requestedYear = normalizeYear(request.getYear());
         if (requestedYear == null) {
-            throw BusinessException.badRequest("year_required", "请选择年度");
+            throw BusinessException.badRequest(ErrorCodes.YEAR_REQUIRED, "请选择年度");
         }
         record.setApplyYear(requestedYear);
         applicationMapper.insert(record);
@@ -260,7 +261,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     public ApplicationRecord get(String id) {
         ApplicationRecord record = applicationMapper.selectById(id);
         if (record == null) {
-            throw BusinessException.notFound("not_found", "投递记录不存在");
+            throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "投递记录不存在");
         }
         historyService.attachStatusDays(List.of(record));
         return record;
@@ -274,7 +275,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         // 修改前先确认记录存在，不存在时返回 404，避免把业务校验错误当成服务异常。
         ApplicationRecord record = applicationMapper.selectById(id);
         if (record == null) {
-            throw BusinessException.notFound("not_found", "投递记录不存在");
+            throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "投递记录不存在");
         }
         String previousStatus = record.getStatus();
 
@@ -297,7 +298,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         record.setWorkMode(trimToNull(request.getWorkMode()));
         record.setPriority(trimToNull(request.getPriority()));
         record.setInterviewRound(request.getInterviewRound());
-        record.setNextActionAt(parseOptionalDateTime(request.getNextActionAt(), "invalid_next_action"));
+        record.setNextActionAt(parseOptionalDateTime(request.getNextActionAt(), ErrorCodes.INVALID_NEXT_ACTION));
         record.setNotes(trimToNull(request.getNotes()));
         // pinned 为可选字段：未提供时保持原值，避免旧客户端编辑时静默取消置顶。
         if (request.getPinned() != null) {
@@ -305,7 +306,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         }
         Integer requestedYear = normalizeYear(request.getYear());
         if (requestedYear == null) {
-            throw BusinessException.badRequest("year_required", "请选择年度");
+            throw BusinessException.badRequest(ErrorCodes.YEAR_REQUIRED, "请选择年度");
         }
         record.setApplyYear(requestedYear);
 
@@ -316,7 +317,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         }
         ApplicationRecord reloaded = applicationMapper.selectById(id);
         if (reloaded == null) {
-            throw BusinessException.notFound("not_found", "投递记录不存在");
+            throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "投递记录不存在");
         }
         historyService.attachStatusDays(List.of(reloaded));
         evictListCache();
@@ -332,7 +333,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         // 删除前确认记录存在，不存在（或属于其他租户）时返回 404。
         ApplicationRecord record = applicationMapper.selectById(id);
         if (record == null) {
-            throw BusinessException.notFound("not_found", "投递记录不存在");
+            throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "投递记录不存在");
         }
         // 删除条件：没有与该投递序号关联的待处理事项、分享链接方可删除。
         requireNoReferences(List.of(record.getId()));
@@ -348,10 +349,10 @@ public class ApplicationServiceImpl implements ApplicationService {
     public int batchDelete(List<String> ids) {
         List<String> unique = uniqueIds(ids);
         if (unique.isEmpty()) {
-            throw BusinessException.badRequest("ids_required", "请至少选择一条记录");
+            throw BusinessException.badRequest(ErrorCodes.IDS_REQUIRED, "请至少选择一条记录");
         }
         if (unique.size() > 2000) {
-            throw BusinessException.badRequest("too_many_ids", "一次最多删除 2000 条记录");
+            throw BusinessException.badRequest(ErrorCodes.TOO_MANY_IDS, "一次最多删除 2000 条记录");
         }
         List<ApplicationRecord> records = applicationMapper.selectByIds(unique);
         int deleted = 0;
@@ -375,21 +376,21 @@ public class ApplicationServiceImpl implements ApplicationService {
         Long pendingCount = pendingEventMapper.selectCount(Wrappers.<PendingEvent>lambdaQuery()
                 .in(PendingEvent::getApplicationId, ids));
         if (pendingCount != null && pendingCount > 0) {
-            throw BusinessException.badRequest("application_has_pending_events",
+            throw BusinessException.badRequest(ErrorCodes.APPLICATION_HAS_PENDING_EVENTS,
                     "存在与该投递关联的待处理事项，请先处理后再删除");
         }
         Long linkCount = shareLinkMapper.selectCount(Wrappers.<ShareLink>lambdaQuery()
                 .in(ShareLink::getApplicationId, ids)
                 .eq(ShareLink::getTenantId, TenantContext.require()));
         if (linkCount != null && linkCount > 0) {
-            throw BusinessException.badRequest("application_has_share_links",
+            throw BusinessException.badRequest(ErrorCodes.APPLICATION_HAS_SHARE_LINKS,
                     "存在与该投递关联的分享链接，请先删除分享链接后再删除");
         }
         Long collectionCount = collectionItemMapper.selectCount(
                 Wrappers.<ApplicationCollectionItem>lambdaQuery()
                         .in(ApplicationCollectionItem::getApplicationId, ids));
         if (collectionCount != null && collectionCount > 0) {
-            throw BusinessException.badRequest("application_in_collection",
+            throw BusinessException.badRequest(ErrorCodes.APPLICATION_IN_COLLECTION,
                     "该投递仍存在于投递集中，请先从投递集移除后再删除");
         }
     }
@@ -401,7 +402,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     public int batchStatus(List<String> ids, String status) {
         List<String> unique = uniqueIds(ids);
         if (unique.isEmpty()) {
-            throw BusinessException.badRequest("ids_required", "请至少选择一条记录");
+            throw BusinessException.badRequest(ErrorCodes.IDS_REQUIRED, "请至少选择一条记录");
         }
         String normalized = statusOrDefault(status, "");
         List<ApplicationRecord> records = applicationMapper.selectByIds(unique);
@@ -427,7 +428,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     public int batchCategory(List<String> ids, String category) {
         List<String> unique = uniqueIds(ids);
         if (unique.isEmpty()) {
-            throw BusinessException.badRequest("ids_required", "请至少选择一条记录");
+            throw BusinessException.badRequest(ErrorCodes.IDS_REQUIRED, "请至少选择一条记录");
         }
         String normalized = categoryOrDefault(category, "");
         int updated = applicationMapper.update(null, Wrappers.<ApplicationRecord>lambdaUpdate()
@@ -540,7 +541,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     public boolean syncEventStatus(String applicationId, String status) {
         ApplicationRecord record = applicationMapper.selectById(applicationId);
         if (record == null) {
-            throw BusinessException.notFound("not_found", "关联的投递记录不存在");
+            throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "关联的投递记录不存在");
         }
         return applyEventStatus(record, status, false);
     }
@@ -559,7 +560,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     public boolean syncEventStatusOnUpdate(String applicationId, String status) {
         ApplicationRecord record = applicationMapper.selectById(applicationId);
         if (record == null) {
-            throw BusinessException.notFound("not_found", "关联的投递记录不存在");
+            throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "关联的投递记录不存在");
         }
         int currentRank = ApplicationHistoryServiceImpl.timelineStatusRank(record.getStatus());
         int targetRank = ApplicationHistoryServiceImpl.timelineStatusRank(status);
@@ -668,7 +669,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     public HistoryVO history(String id) {
         ApplicationRecord record = applicationMapper.selectById(id);
         if (record == null) {
-            throw BusinessException.notFound("not_found", "投递记录不存在");
+            throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "投递记录不存在");
         }
         return historyService.history(record);
     }
@@ -680,7 +681,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     public List<ApplicationChangeVO> appendHistory(String id, String status, String changedAt) {
         ApplicationRecord record = applicationMapper.selectById(id);
         if (record == null) {
-            throw BusinessException.notFound("not_found", "投递记录不存在");
+            throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "投递记录不存在");
         }
         String normalized = normalizeFilter(status);
         requireStatus(normalized);
@@ -689,7 +690,7 @@ public class ApplicationServiceImpl implements ApplicationService {
             try {
                 when = FlexibleTimes.parse(changedAt);
             } catch (IllegalArgumentException exception) {
-                throw BusinessException.badRequest("invalid_date", "日期格式不正确");
+                throw BusinessException.badRequest(ErrorCodes.INVALID_DATE, "日期格式不正确");
             }
         }
         historyService.recordStatusChange(id, normalized, when);
@@ -706,7 +707,7 @@ public class ApplicationServiceImpl implements ApplicationService {
             return null;
         }
         if (year <= 0) {
-            throw BusinessException.badRequest("invalid_year", "年度必须为正整数");
+            throw BusinessException.badRequest(ErrorCodes.INVALID_YEAR, "年度必须为正整数");
         }
         return year;
     }
@@ -718,7 +719,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         try {
             return FlexibleTimes.parse(value);
         } catch (IllegalArgumentException exception) {
-            throw BusinessException.badRequest("invalid_range", "日期格式不正确");
+            throw BusinessException.badRequest(ErrorCodes.INVALID_RANGE, "日期格式不正确");
         }
     }
 
@@ -738,10 +739,10 @@ public class ApplicationServiceImpl implements ApplicationService {
     private String requireCompany(String value) {
         String company = value == null ? "" : value.trim();
         if (company.isEmpty()) {
-            throw BusinessException.badRequest("company_required", "请输入公司名称");
+            throw BusinessException.badRequest(ErrorCodes.COMPANY_REQUIRED, "请输入公司名称");
         }
         if (company.length() > 255) {
-            throw BusinessException.badRequest("company_too_long", "公司名称不能超过 255 个字符");
+            throw BusinessException.badRequest(ErrorCodes.COMPANY_TOO_LONG, "公司名称不能超过 255 个字符");
         }
         return company;
     }
@@ -752,10 +753,10 @@ public class ApplicationServiceImpl implements ApplicationService {
     private String requireLink(String value) {
         String link = value == null ? "" : value.trim();
         if (link.isEmpty()) {
-            throw BusinessException.badRequest("link_required", "请输入投递链接");
+            throw BusinessException.badRequest(ErrorCodes.LINK_REQUIRED, "请输入投递链接");
         }
         if (link.length() > 2048) {
-            throw BusinessException.badRequest("link_too_long", "投递链接不能超过 2048 个字符");
+            throw BusinessException.badRequest(ErrorCodes.LINK_TOO_LONG, "投递链接不能超过 2048 个字符");
         }
         return link;
     }
@@ -764,7 +765,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         String normalized = normalizeFilter(value);
         if (normalized.isEmpty() || normalized.equals(fallback)) {
             if (fallback == null || fallback.isEmpty()) {
-                throw BusinessException.badRequest("category_required", "请选择投递类型");
+                throw BusinessException.badRequest(ErrorCodes.CATEGORY_REQUIRED, "请选择投递类型");
             }
             return fallback;
         }
@@ -776,7 +777,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         String normalized = normalizeFilter(value);
         if (normalized.isEmpty()) {
             if (fallback == null || fallback.isEmpty()) {
-                throw BusinessException.badRequest("status_required", "请选择状态");
+                throw BusinessException.badRequest(ErrorCodes.STATUS_REQUIRED, "请选择状态");
             }
             return fallback;
         }
@@ -786,14 +787,14 @@ public class ApplicationServiceImpl implements ApplicationService {
 
     private void requireCategory(String value) {
         if (!DomainConstants.isValidCategory(value)) {
-            throw BusinessException.badRequest("invalid_category",
+            throw BusinessException.badRequest(ErrorCodes.INVALID_CATEGORY,
                     "投递类型不存在，请选择春招、秋招、实习或社招");
         }
     }
 
     private void requireStatus(String value) {
         if (!DomainConstants.isValidStatus(value)) {
-            throw BusinessException.badRequest("invalid_status",
+            throw BusinessException.badRequest(ErrorCodes.INVALID_STATUS,
                     "投递状态不存在，请选择待定、初筛、笔试、面试、Offer 或淘汰");
         }
     }

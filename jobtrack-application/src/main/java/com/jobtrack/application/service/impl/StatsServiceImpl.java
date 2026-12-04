@@ -18,6 +18,7 @@ import com.jobtrack.application.mapper.ApplicationRecordMapper;
 import com.jobtrack.application.mapper.ResumeMapper;
 import com.jobtrack.common.constant.DomainConstants;
 import com.jobtrack.common.exception.BusinessException;
+import com.jobtrack.common.exception.ErrorCodes;
 import com.jobtrack.common.util.FlexibleTimes;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.Cacheable;
@@ -421,7 +422,7 @@ public class StatsServiceImpl implements StatsService {
     public GoalVO weeklyGoal(Integer target) {
         if (target != null) {
             if (target < 0 || target > 500) {
-                throw BusinessException.badRequest("invalid_weekly_goal", "周投递目标需在 0-500 之间，0 表示未设置");
+                throw BusinessException.badRequest(ErrorCodes.INVALID_WEEKLY_GOAL, "周投递目标需在 0-500 之间，0 表示未设置");
             }
             settingService.put(WEEKLY_GOAL_KEY, String.valueOf(target));
         }
@@ -551,7 +552,7 @@ public class StatsServiceImpl implements StatsService {
         LocalDateTime fromTime = parse(from);
         LocalDateTime toTime = parse(to);
         if (fromTime != null && toTime != null && toTime.isBefore(fromTime)) {
-            throw BusinessException.badRequest("invalid_range", "结束时间必须晚于开始时间");
+            throw BusinessException.badRequest(ErrorCodes.INVALID_RANGE, "结束时间必须晚于开始时间");
         }
         // 只有未指定自定义时间范围时才使用年度筛选；两者互斥，年度优先按 apply_year。
         Integer yearFilter = fromTime == null && toTime == null ? year : null;
@@ -563,7 +564,7 @@ public class StatsServiceImpl implements StatsService {
             return null;
         }
         if (year < 2000 || year > 2100) {
-            throw BusinessException.badRequest("invalid_year", "年度需在 2000-2100 之间");
+            throw BusinessException.badRequest(ErrorCodes.INVALID_YEAR, "年度需在 2000-2100 之间");
         }
         return year;
     }
@@ -575,7 +576,7 @@ public class StatsServiceImpl implements StatsService {
         try {
             return FlexibleTimes.parse(value);
         } catch (IllegalArgumentException exception) {
-            throw BusinessException.badRequest("invalid_range", "日期格式不正确");
+            throw BusinessException.badRequest(ErrorCodes.INVALID_RANGE, "日期格式不正确");
         }
     }
 

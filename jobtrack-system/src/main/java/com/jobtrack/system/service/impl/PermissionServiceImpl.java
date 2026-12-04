@@ -2,6 +2,7 @@ package com.jobtrack.system.service.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.jobtrack.common.exception.BusinessException;
+import com.jobtrack.common.exception.ErrorCodes;
 import com.jobtrack.system.mapper.SysPermissionMapper;
 import com.jobtrack.system.mapper.SysUserPermissionMapper;
 import com.jobtrack.system.pojo.po.SysPermission;
@@ -37,7 +38,7 @@ public class PermissionServiceImpl implements PermissionService {
     public void grant(String userId, String code) {
         SysPermission permission = permissionMapper.selectByCodeIgnoreTenant(code);
         if (permission == null) {
-            throw BusinessException.internal("permission_missing", "权限不存在: " + code);
+            throw BusinessException.internal(ErrorCodes.PERMISSION_MISSING, "权限不存在: " + code);
         }
         if (userPermissionMapper.countByUserAndCode(userId, code) > 0) {
             return;
@@ -52,7 +53,7 @@ public class PermissionServiceImpl implements PermissionService {
     public void revoke(String userId, String code) {
         SysPermission permission = permissionMapper.selectByCodeIgnoreTenant(code);
         if (permission == null) {
-            throw BusinessException.notFound("permission_missing", "权限不存在: " + code);
+            throw BusinessException.notFound(ErrorCodes.PERMISSION_MISSING, "权限不存在: " + code);
         }
         userPermissionMapper.delete(Wrappers.<SysUserPermission>lambdaQuery()
                 .eq(SysUserPermission::getUserId, userId)

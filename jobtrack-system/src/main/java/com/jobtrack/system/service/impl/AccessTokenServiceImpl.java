@@ -7,6 +7,7 @@ import com.jobtrack.system.service.BanService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.jobtrack.common.exception.BusinessException;
+import com.jobtrack.common.exception.ErrorCodes;
 import com.jobtrack.system.pojo.dto.AccessTokenCreateDTO;
 import com.jobtrack.system.pojo.vo.AccessTokenLogPageVO;
 import com.jobtrack.system.pojo.vo.AccessTokenLogVO;
@@ -90,11 +91,11 @@ public class AccessTokenServiceImpl implements AccessTokenService {
         String scope = request.getScope() == null
                 ? "" : request.getScope().trim().toLowerCase(Locale.ROOT);
         if (!SCOPES.contains(scope)) {
-            throw BusinessException.badRequest("invalid_scope", "权限范围仅支持 read / write / readwrite");
+            throw BusinessException.badRequest(ErrorCodes.INVALID_SCOPE, "权限范围仅支持 read / write / readwrite");
         }
         LocalDate expiresOn = request.getExpiresOn();
         if (expiresOn != null && expiresOn.isBefore(LocalDate.now())) {
-            throw BusinessException.badRequest("invalid_expiry", "有效期不能早于今天");
+            throw BusinessException.badRequest(ErrorCodes.INVALID_EXPIRY, "有效期不能早于今天");
         }
 
         AccessToken token = new AccessToken();
@@ -116,7 +117,7 @@ public class AccessTokenServiceImpl implements AccessTokenService {
     public void delete(String userId, String id) {
         AccessToken token = tokenMapper.selectById(id);
         if (token == null || !userId.equals(token.getUserId())) {
-            throw BusinessException.notFound("token_not_found", "授权码不存在或已删除");
+            throw BusinessException.notFound(ErrorCodes.TOKEN_NOT_FOUND, "授权码不存在或已删除");
         }
         // 逻辑删除：数据库保留记录，查询与校验都会自动排除。
         tokenMapper.deleteById(id);
@@ -127,7 +128,7 @@ public class AccessTokenServiceImpl implements AccessTokenService {
     public AccessTokenVO setEnabled(String userId, String id, boolean enabled) {
         AccessToken token = tokenMapper.selectById(id);
         if (token == null || !userId.equals(token.getUserId())) {
-            throw BusinessException.notFound("token_not_found", "授权码不存在或已删除");
+            throw BusinessException.notFound(ErrorCodes.TOKEN_NOT_FOUND, "授权码不存在或已删除");
         }
         AccessToken update = new AccessToken();
         update.setId(id);

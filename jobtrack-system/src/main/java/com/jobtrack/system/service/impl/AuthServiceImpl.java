@@ -10,6 +10,7 @@ import com.jobtrack.system.config.AppProperties;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.jobtrack.common.exception.BusinessException;
+import com.jobtrack.common.exception.ErrorCodes;
 import com.jobtrack.system.pojo.vo.AuthVO;
 import com.jobtrack.system.pojo.dto.ChangePasswordDTO;
 import com.jobtrack.system.pojo.dto.ForgotPasswordResetDTO;
@@ -82,14 +83,14 @@ public class AuthServiceImpl implements AuthService {
                 .orderByAsc(SysUser::getId)
                 .last("LIMIT 1"));
         if (user == null || !passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
-            throw BusinessException.unauthorized("invalid_credentials", INVALID_CREDENTIALS_MESSAGE);
+            throw BusinessException.unauthorized(ErrorCodes.INVALID_CREDENTIALS, INVALID_CREDENTIALS_MESSAGE);
         }
         if (!Boolean.TRUE.equals(user.getEnabled())) {
-            throw BusinessException.forbidden("account_disabled", "该账号已被停用");
+            throw BusinessException.forbidden(ErrorCodes.ACCOUNT_DISABLED, "该账号已被停用");
         }
         // 封禁集合优先：永久封禁或暂时封禁未到期时，登录直接拒绝并提示解封时间。
         if (banService.isBanned(user)) {
-            throw BusinessException.forbidden("account_banned", banService.message(user));
+            throw BusinessException.forbidden(ErrorCodes.ACCOUNT_BANNED, banService.message(user));
         }
         // 兼容历史数据：封禁状态已迁移到封禁记录表，账号状态只保留正常 / 注销。
         if ("BANNED".equalsIgnoreCase(user.getStatus())) {
@@ -103,7 +104,7 @@ public class AuthServiceImpl implements AuthService {
     public AuthVO register(RegisterDTO request) {
         captchaService.verify(request.getCaptchaId(), request.getCaptchaCode());
         if (!Boolean.TRUE.equals(request.getAgreementAccepted())) {
-            throw BusinessException.badRequest("agreement_required", "请先阅读并同意用户协议");
+            throw BusinessException.badRequest(ErrorCodes.AGREEMENT_REQUIRED, "请先阅读并同意用户协议");
         }
         String contactType = clean(request.getContactType()).toLowerCase(Locale.ROOT);
         String phone = clean(request.getPhone());
@@ -113,31 +114,31 @@ public class AuthServiceImpl implements AuthService {
         } else if ("email".equals(contactType)) {
             phone = "";
         } else if (!contactType.isEmpty()) {
-            throw BusinessException.badRequest("invalid_contact_type", "不支持的联系方式类型");
+            throw BusinessException.badRequest(ErrorCodes.INVALID_CONTACT_TYPE, "不支持的联系方式类型");
         }
         if (phone.isEmpty() && email.isEmpty()) {
-            throw BusinessException.badRequest("contact_required", "请选择手机号或邮箱其中一种");
+            throw BusinessException.badRequest(ErrorCodes.CONTACT_REQUIRED, "请选择手机号或邮箱其中一种");
         }
         if (!phone.isEmpty()
                 && !PHONE_PATTERN.matcher(phoneDigits(fullPhone(request.getCountryCode(), phone))).matches()) {
-            throw BusinessException.badRequest("invalid_phone", "请输入正确的手机号");
+            throw BusinessException.badRequest(ErrorCodes.INVALID_PHONE, "请输入正确的手机号");
         }
         if (!email.isEmpty() && !EMAIL_PATTERN.matcher(email).matches()) {
-            throw BusinessException.badRequest("invalid_email", "请输入正确的邮箱地址");
+            throw BusinessException.badRequest(ErrorCodes.INVALID_EMAIL, "请输入正确的邮箱地址");
         }
         if (request.getPassword() == null
                 || !request.getPassword().equals(request.getConfirmPassword())) {
-            throw BusinessException.badRequest("password_mismatch", "两次输入的密码不一致");
+            throw BusinessException.badRequest(ErrorCodes.PASSWORD_MISMATCH, "两次输入的密码不一致");
         }
         String username = normalizeUsername(request.getUsername());
         if (!USERNAME_PATTERN.matcher(username).matches()) {
-            throw BusinessException.badRequest("invalid_username",
+            throw BusinessException.badRequest(ErrorCodes.INVALID_USERNAME,
                     "用户名只能包含字母、数字、下划线、点和短横线，长度 3-32 位");
         }
         // 管理员用户名保留给初始化器创建的账号，禁止普通用户注册。
         String reservedAdmin = normalizeUsername(appProperties.getAdmin().getUsername());
         if (!reservedAdmin.isEmpty() && reservedAdmin.equalsIgnoreCase(username)) {
-            throw BusinessException.conflict("username_reserved",
+            throw BusinessException.conflict(ErrorCodes.USERNAME_RESERVED,
                     "该用户名为系统保留的管理员用户名，请更换其他用户名");
         }
         // 用户名唯一性逻辑判断：已注销账号的用户名允许被重新注册。
@@ -146,17 +147,17 @@ public class AuthServiceImpl implements AuthService {
                 .and(w -> w.isNull(SysUser::getStatus)
                         .or().ne(SysUser::getStatus, "CANCELLED")));
         if (existing != null && existing > 0) {
-            throw BusinessException.conflict("username_taken",
+            throw BusinessException.conflict(ErrorCodes.USERNAME_TAKEN,
                     "该用户名已被占用，请更换其他用户名或者直接登录");
         }
         // 已注销账号占用的手机号/邮箱允许被重新注册，这里只检查未注销账号。
         for (UserProfile saved : profileMapper.selectActiveContactsIgnoreTenant()) {
             if (!phone.isEmpty() && samePhone(fullPhone(request.getCountryCode(), phone), saved.getPhone())) {
-                throw BusinessException.conflict("contact_taken", CONTACT_TAKEN_MESSAGE);
+                throw BusinessException.conflict(ErrorCodes.CONTACT_TAKEN, CONTACT_TAKEN_MESSAGE);
             }
             if (!email.isEmpty() && saved.getEmail() != null
                     && email.equalsIgnoreCase(saved.getEmail().trim())) {
-                throw BusinessException.conflict("contact_taken", CONTACT_TAKEN_MESSAGE);
+                throw BusinessException.conflict(ErrorCodes.CONTACT_TAKEN, CONTACT_TAKEN_MESSAGE);
             }
         }
 
@@ -165,7 +166,7 @@ public class AuthServiceImpl implements AuthService {
             tenantName = username + " 的工作区";
         }
         if (tenantName.length() > 64) {
-            throw BusinessException.badRequest("tenant_name_too_long", "工作区名称过长");
+            throw BusinessException.badRequest(ErrorCodes.TENANT_NAME_TOO_LONG, "工作区名称过长");
         }
 
         SysTenant tenant = new SysTenant();
@@ -202,7 +203,7 @@ public class AuthServiceImpl implements AuthService {
     public UserVO me(AuthPrincipal principal) {
         SysUser user = userMapper.selectById(principal.id());
         if (user == null) {
-            throw BusinessException.unauthorized("user_not_found", "账号不存在");
+            throw BusinessException.unauthorized(ErrorCodes.USER_NOT_FOUND, "账号不存在");
         }
         return view(user);
     }
@@ -211,7 +212,7 @@ public class AuthServiceImpl implements AuthService {
     public UserVO updateProfile(AuthPrincipal principal, ProfileDTO request) {
         SysUser user = userMapper.selectById(principal.id());
         if (user == null) {
-            throw BusinessException.unauthorized("user_not_found", "账号不存在");
+            throw BusinessException.unauthorized(ErrorCodes.USER_NOT_FOUND, "账号不存在");
         }
         user.setDisplayName(request.getDisplayName().trim());
         userMapper.updateById(user);
@@ -222,24 +223,24 @@ public class AuthServiceImpl implements AuthService {
     public void changePassword(AuthPrincipal principal, ChangePasswordDTO request) {
         SysUser user = userMapper.selectById(principal.id());
         if (user == null) {
-            throw BusinessException.unauthorized("user_not_found", "账号不存在");
+            throw BusinessException.unauthorized(ErrorCodes.USER_NOT_FOUND, "账号不存在");
         }
         if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPasswordHash())) {
             // 当前密码错误属于输入校验失败，不能返回 401，否则前端会误判为登录失效。
-            throw BusinessException.badRequest("invalid_password", "当前密码不正确");
+            throw BusinessException.badRequest(ErrorCodes.INVALID_PASSWORD, "当前密码不正确");
         }
         if (request.getConfirmPassword() == null
                 || !request.getNewPassword().equals(request.getConfirmPassword())) {
-            throw BusinessException.badRequest("password_mismatch", "两次输入的新密码不一致");
+            throw BusinessException.badRequest(ErrorCodes.PASSWORD_MISMATCH, "两次输入的新密码不一致");
         }
         if (request.getCurrentPassword().equals(request.getNewPassword())) {
-            throw BusinessException.badRequest("same_password", "新密码不能与当前密码相同");
+            throw BusinessException.badRequest(ErrorCodes.SAME_PASSWORD, "新密码不能与当前密码相同");
         }
         UserProfile profile = profileMapper.selectByUserIdIgnoreTenant(principal.id());
         String storedPhone = profile == null ? "" : clean(profile.getPhone());
         String storedEmail = profile == null ? "" : clean(profile.getEmail());
         if (storedPhone.isEmpty() && storedEmail.isEmpty()) {
-            throw BusinessException.badRequest("contact_not_set",
+            throw BusinessException.badRequest(ErrorCodes.CONTACT_NOT_SET,
                     "请先在账号与安全中设置手机号或邮箱");
         }
         String contactType = clean(request.getContactType()).toLowerCase(Locale.ROOT);
@@ -247,12 +248,12 @@ public class AuthServiceImpl implements AuthService {
         if (contact.isEmpty()) {
             String message = "email".equals(contactType) ? "请输入邮箱"
                     : "phone".equals(contactType) ? "请输入手机号" : "请输入手机号或邮箱";
-            throw BusinessException.badRequest("contact_required", message);
+            throw BusinessException.badRequest(ErrorCodes.CONTACT_REQUIRED, message);
         }
         if ("phone".equals(contactType)) {
             String contactPhone = phoneDigits(contact);
             if (!PHONE_PATTERN.matcher(contactPhone).matches()) {
-                throw BusinessException.badRequest("invalid_phone", "请输入正确的手机号");
+                throw BusinessException.badRequest(ErrorCodes.INVALID_PHONE, "请输入正确的手机号");
             }
             String storedPhoneDigits = phoneDigits(storedPhone);
             // 兼容历史数据：账号里可能没有保存国家区号，只保存了本地号码。
@@ -261,17 +262,17 @@ public class AuthServiceImpl implements AuthService {
                     || storedPhoneDigits.endsWith(contactPhone)
                     || contactPhone.endsWith(storedPhoneDigits));
             if (!matched) {
-                throw BusinessException.badRequest("contact_mismatch", "手机号与账号不符");
+                throw BusinessException.badRequest(ErrorCodes.CONTACT_MISMATCH, "手机号与账号不符");
             }
         } else if ("email".equals(contactType)) {
             if (!EMAIL_PATTERN.matcher(contact).matches()) {
-                throw BusinessException.badRequest("invalid_email", "请输入正确的邮箱地址");
+                throw BusinessException.badRequest(ErrorCodes.INVALID_EMAIL, "请输入正确的邮箱地址");
             }
             if (storedEmail.isEmpty() || !contact.equalsIgnoreCase(storedEmail)) {
-                throw BusinessException.badRequest("contact_mismatch", "邮箱与账号不符");
+                throw BusinessException.badRequest(ErrorCodes.CONTACT_MISMATCH, "邮箱与账号不符");
             }
         } else if (!contactType.isEmpty()) {
-            throw BusinessException.badRequest("invalid_contact_type", "不支持的联系方式类型");
+            throw BusinessException.badRequest(ErrorCodes.INVALID_CONTACT_TYPE, "不支持的联系方式类型");
         } else {
             // 兼容旧客户端：未传类型时按手机号或邮箱自动识别。
             boolean emailMatched = !storedEmail.isEmpty() && contact.equalsIgnoreCase(storedEmail);
@@ -282,7 +283,7 @@ public class AuthServiceImpl implements AuthService {
                     || storedPhoneDigits.endsWith(contactPhone)
                     || contactPhone.endsWith(storedPhoneDigits));
             if (!emailMatched && !phoneMatched) {
-                throw BusinessException.badRequest("contact_mismatch",
+                throw BusinessException.badRequest(ErrorCodes.CONTACT_MISMATCH,
                         "手机号或邮箱与账号不符");
             }
         }
@@ -304,10 +305,10 @@ public class AuthServiceImpl implements AuthService {
         verifyForgotContact(user, request.getContactType(), request.getContact());
         if (request.getNewPassword() == null
                 || !request.getNewPassword().equals(request.getConfirmPassword())) {
-            throw BusinessException.badRequest("password_mismatch", "两次输入的密码不一致");
+            throw BusinessException.badRequest(ErrorCodes.PASSWORD_MISMATCH, "两次输入的密码不一致");
         }
         if (request.getNewPassword().length() < 6 || request.getNewPassword().length() > 64) {
-            throw BusinessException.badRequest("invalid_password", "密码长度需为 6-64 位");
+            throw BusinessException.badRequest(ErrorCodes.INVALID_PASSWORD, "密码长度需为 6-64 位");
         }
         user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
         userMapper.updateById(user);
@@ -327,10 +328,10 @@ public class AuthServiceImpl implements AuthService {
                 .orderByAsc(SysUser::getId)
                 .last("LIMIT 1"));
         if (user == null) {
-            throw BusinessException.badRequest("user_not_found", "用户名不存在");
+            throw BusinessException.badRequest(ErrorCodes.USER_NOT_FOUND, "用户名不存在");
         }
         if (banService.isBanned(user)) {
-            throw BusinessException.forbidden("account_banned", banService.message(user));
+            throw BusinessException.forbidden(ErrorCodes.ACCOUNT_BANNED, banService.message(user));
         }
         return user;
     }
@@ -340,35 +341,35 @@ public class AuthServiceImpl implements AuthService {
         String storedPhone = profile == null ? "" : clean(profile.getPhone());
         String storedEmail = profile == null ? "" : clean(profile.getEmail());
         if (storedPhone.isEmpty() && storedEmail.isEmpty()) {
-            throw BusinessException.badRequest("contact_not_set",
+            throw BusinessException.badRequest(ErrorCodes.CONTACT_NOT_SET,
                     "该账号未设置手机号或邮箱，无法自助找回密码");
         }
         String type = clean(contactType).toLowerCase(Locale.ROOT);
         String value = clean(contact);
         if (value.isEmpty()) {
-            throw BusinessException.badRequest("contact_required", "请输入手机号或邮箱");
+            throw BusinessException.badRequest(ErrorCodes.CONTACT_REQUIRED, "请输入手机号或邮箱");
         }
         if ("phone".equals(type)) {
             String contactPhone = phoneDigits(value);
             if (!PHONE_PATTERN.matcher(contactPhone).matches()) {
-                throw BusinessException.badRequest("invalid_phone", "请输入正确的手机号");
+                throw BusinessException.badRequest(ErrorCodes.INVALID_PHONE, "请输入正确的手机号");
             }
             if (!samePhone(value, storedPhone)) {
-                throw BusinessException.badRequest("contact_mismatch", "手机号与账号不符");
+                throw BusinessException.badRequest(ErrorCodes.CONTACT_MISMATCH, "手机号与账号不符");
             }
         } else if ("email".equals(type)) {
             if (!EMAIL_PATTERN.matcher(value).matches()) {
-                throw BusinessException.badRequest("invalid_email", "请输入正确的邮箱地址");
+                throw BusinessException.badRequest(ErrorCodes.INVALID_EMAIL, "请输入正确的邮箱地址");
             }
             if (storedEmail.isEmpty() || !value.equalsIgnoreCase(storedEmail)) {
-                throw BusinessException.badRequest("contact_mismatch", "邮箱与账号不符");
+                throw BusinessException.badRequest(ErrorCodes.CONTACT_MISMATCH, "邮箱与账号不符");
             }
         } else {
             // 未传类型时按手机号或邮箱自动识别。
             boolean emailMatched = !storedEmail.isEmpty() && value.equalsIgnoreCase(storedEmail);
             boolean phoneMatched = samePhone(value, storedPhone);
             if (!emailMatched && !phoneMatched) {
-                throw BusinessException.badRequest("contact_mismatch",
+                throw BusinessException.badRequest(ErrorCodes.CONTACT_MISMATCH,
                         "手机号或邮箱与账号不符");
             }
         }

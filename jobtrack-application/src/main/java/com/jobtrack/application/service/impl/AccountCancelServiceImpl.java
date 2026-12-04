@@ -10,6 +10,7 @@ import com.jobtrack.application.pojo.dto.CancelVerifyDTO;
 import com.jobtrack.application.pojo.po.ApplicationRecord;
 import com.jobtrack.application.service.AccountCancelService;
 import com.jobtrack.common.exception.BusinessException;
+import com.jobtrack.common.exception.ErrorCodes;
 import com.jobtrack.system.mapper.AccessTokenMapper;
 import com.jobtrack.system.mapper.SysUserMapper;
 import com.jobtrack.system.mapper.UserProfileMapper;
@@ -84,19 +85,19 @@ public class AccountCancelServiceImpl implements AccountCancelService {
         // 再次检查注销条件，防止验证期间用户又录入了数据。
         CancelStatusVO status = status(principal);
         if (status.getApplications() > 0 || status.getTrash() > 0) {
-            throw BusinessException.badRequest("cancel_applications_not_cleared",
+            throw BusinessException.badRequest(ErrorCodes.CANCEL_APPLICATIONS_NOT_CLEARED,
                     "请先清除投递记录后再注销");
         }
         if (status.getResumes() > 0) {
-            throw BusinessException.badRequest("cancel_resumes_not_deleted",
+            throw BusinessException.badRequest(ErrorCodes.CANCEL_RESUMES_NOT_DELETED,
                     "请先删除简历库中的简历后再注销");
         }
         if (status.getTokens() > 0) {
-            throw BusinessException.badRequest("cancel_tokens_not_deleted",
+            throw BusinessException.badRequest(ErrorCodes.CANCEL_TOKENS_NOT_DELETED,
                     "请先删除授权码后再注销");
         }
         if (status.isElevatedPermission()) {
-            throw BusinessException.badRequest("cancel_permission_not_dropped",
+            throw BusinessException.badRequest(ErrorCodes.CANCEL_PERMISSION_NOT_DROPPED,
                     "请先放弃普通用户以外的权限后再注销");
         }
 
@@ -112,7 +113,7 @@ public class AccountCancelServiceImpl implements AccountCancelService {
     private SysUser requireUser(AuthPrincipal principal) {
         SysUser user = userMapper.selectById(principal.id());
         if (user == null) {
-            throw BusinessException.unauthorized("user_not_found", "账号不存在");
+            throw BusinessException.unauthorized(ErrorCodes.USER_NOT_FOUND, "账号不存在");
         }
         return user;
     }
@@ -121,7 +122,7 @@ public class AccountCancelServiceImpl implements AccountCancelService {
     private void verifyContactAndPassword(SysUser user, String contactType,
                                           String contact, String password) {
         if (!passwordEncoder.matches(password, user.getPasswordHash())) {
-            throw BusinessException.badRequest("invalid_password", "密码不正确");
+            throw BusinessException.badRequest(ErrorCodes.INVALID_PASSWORD, "密码不正确");
         }
         UserProfile profile = profileMapper.selectByUserIdIgnoreTenant(user.getId());
         String storedPhone = profile == null || profile.getPhone() == null
@@ -129,33 +130,33 @@ public class AccountCancelServiceImpl implements AccountCancelService {
         String storedEmail = profile == null || profile.getEmail() == null
                 ? "" : profile.getEmail().trim();
         if (storedPhone.isEmpty() && storedEmail.isEmpty()) {
-            throw BusinessException.badRequest("contact_not_set",
+            throw BusinessException.badRequest(ErrorCodes.CONTACT_NOT_SET,
                     "请先在账号与安全中设置手机号或邮箱");
         }
         String type = contactType == null ? "" : contactType.trim().toLowerCase(Locale.ROOT);
         String value = contact == null ? "" : contact.trim();
         if (value.isEmpty()) {
-            throw BusinessException.badRequest("contact_required", "请输入手机号或邮箱");
+            throw BusinessException.badRequest(ErrorCodes.CONTACT_REQUIRED, "请输入手机号或邮箱");
         }
         if ("phone".equals(type)) {
             if (!PHONE_PATTERN.matcher(phoneDigits(value)).matches()) {
-                throw BusinessException.badRequest("invalid_phone", "请输入正确的手机号");
+                throw BusinessException.badRequest(ErrorCodes.INVALID_PHONE, "请输入正确的手机号");
             }
             if (!samePhone(value, storedPhone)) {
-                throw BusinessException.badRequest("contact_mismatch", "手机号与账号不符");
+                throw BusinessException.badRequest(ErrorCodes.CONTACT_MISMATCH, "手机号与账号不符");
             }
         } else if ("email".equals(type)) {
             if (!EMAIL_PATTERN.matcher(value).matches()) {
-                throw BusinessException.badRequest("invalid_email", "请输入正确的邮箱地址");
+                throw BusinessException.badRequest(ErrorCodes.INVALID_EMAIL, "请输入正确的邮箱地址");
             }
             if (storedEmail.isEmpty() || !value.equalsIgnoreCase(storedEmail)) {
-                throw BusinessException.badRequest("contact_mismatch", "邮箱与账号不符");
+                throw BusinessException.badRequest(ErrorCodes.CONTACT_MISMATCH, "邮箱与账号不符");
             }
         } else {
             boolean emailMatched = !storedEmail.isEmpty() && value.equalsIgnoreCase(storedEmail);
             boolean phoneMatched = samePhone(value, storedPhone);
             if (!emailMatched && !phoneMatched) {
-                throw BusinessException.badRequest("contact_mismatch", "手机号或邮箱与账号不符");
+                throw BusinessException.badRequest(ErrorCodes.CONTACT_MISMATCH, "手机号或邮箱与账号不符");
             }
         }
     }

@@ -20,6 +20,7 @@ import com.jobtrack.application.service.ApplicationHistoryService;
 import com.jobtrack.common.api.PageResult;
 import com.jobtrack.common.context.TenantContext;
 import com.jobtrack.common.exception.BusinessException;
+import com.jobtrack.common.exception.ErrorCodes;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -64,31 +65,31 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
         String requestId = request.getRequestId() == null ? "" : request.getRequestId().trim();
         // Spring Validation 已保证非空和 UUID 格式，这里保留防御性校验。
         if (requestId.isEmpty()) {
-            throw BusinessException.badRequest("request_id_required", "缺少唯一请求标识");
+            throw BusinessException.badRequest(ErrorCodes.REQUEST_ID_REQUIRED, "缺少唯一请求标识");
         }
         String name = requireName(request.getName());
         LocalDateTime startAt = request.getStartAt();
         LocalDateTime endAt = request.getEndAt();
         if (startAt == null || endAt == null) {
-            throw BusinessException.badRequest("range_required", "请选择有效期");
+            throw BusinessException.badRequest(ErrorCodes.RANGE_REQUIRED, "请选择有效期");
         }
         if (!endAt.isAfter(startAt)) {
-            throw BusinessException.badRequest("invalid_range", "结束时间必须晚于开始时间");
+            throw BusinessException.badRequest(ErrorCodes.INVALID_RANGE, "结束时间必须晚于开始时间");
         }
         boolean isPublic = Boolean.TRUE.equals(request.getIsPublic());
         String password = normalizePassword(request.getPassword());
         if (!isPublic && password == null) {
-            throw BusinessException.badRequest("share_password_required", "非公开投递集必须设置访问密码");
+            throw BusinessException.badRequest(ErrorCodes.SHARE_PASSWORD_REQUIRED, "非公开投递集必须设置访问密码");
         }
         boolean allowComment = Boolean.TRUE.equals(request.getAllowComment());
         boolean allowAnonymous = Boolean.TRUE.equals(request.getAllowAnonymousComment());
         if (allowAnonymous && !allowComment) {
-            throw BusinessException.badRequest("anonymous_requires_comment",
+            throw BusinessException.badRequest(ErrorCodes.ANONYMOUS_REQUIRES_COMMENT,
                     "开启匿名评论前请先开启评论");
         }
         List<String> applicationIds = normalizeIds(request.getApplicationIds());
         if (applicationIds.size() < 2) {
-            throw BusinessException.badRequest("too_few_applications",
+            throw BusinessException.badRequest(ErrorCodes.TOO_FEW_APPLICATIONS,
                     "请至少选择 2 条不同的投递记录");
         }
 
@@ -96,7 +97,7 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
         Long existing = collectionMapper.selectCount(
                 new QueryWrapper<ApplicationCollection>().eq("request_id", requestId));
         if (existing != null && existing > 0) {
-            throw BusinessException.conflict("duplicate_request", "请勿重复提交，请关闭后重新打开");
+            throw BusinessException.conflict(ErrorCodes.DUPLICATE_REQUEST, "请勿重复提交，请关闭后重新打开");
         }
 
         // 校验投递记录真实存在（投递表参与租户拦截，自动限定当前工作区）。
@@ -107,7 +108,7 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
         }
         for (String applicationId : applicationIds) {
             if (!recordMap.containsKey(applicationId)) {
-                throw BusinessException.notFound("application_not_found",
+                throw BusinessException.notFound(ErrorCodes.APPLICATION_NOT_FOUND,
                         "投递记录不存在：" + applicationId);
             }
         }
@@ -130,10 +131,10 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
         try {
             collectionInserted = collectionMapper.insert(collection);
         } catch (DuplicateKeyException exception) {
-            throw BusinessException.conflict("duplicate_request", "请勿重复提交，请关闭后重新打开");
+            throw BusinessException.conflict(ErrorCodes.DUPLICATE_REQUEST, "请勿重复提交，请关闭后重新打开");
         }
         if (collectionInserted != 1) {
-            throw BusinessException.internal("collection_insert_failed", "投递集创建失败，请稍后重试");
+            throw BusinessException.internal(ErrorCodes.COLLECTION_INSERT_FAILED, "投递集创建失败，请稍后重试");
         }
 
         int order = 0;
@@ -145,7 +146,7 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
             item.setSortOrder(order++);
             int itemInserted = itemMapper.insert(item);
             if (itemInserted != 1) {
-                throw BusinessException.internal("collection_item_insert_failed",
+                throw BusinessException.internal(ErrorCodes.COLLECTION_ITEM_INSERT_FAILED,
                         "投递集明细写入失败，已回滚");
             }
         }
@@ -167,7 +168,7 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
         link.setTotalDislikes(0L);
         int linkInserted = shareLinkMapper.insert(link);
         if (linkInserted != 1) {
-            throw BusinessException.internal("share_link_insert_failed",
+            throw BusinessException.internal(ErrorCodes.SHARE_LINK_INSERT_FAILED,
                     "分享链接写入失败，已回滚");
         }
         stateCache.evict(link.getShareUuid());
@@ -200,20 +201,20 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
         LocalDateTime startAt = request.getStartAt();
         LocalDateTime endAt = request.getEndAt();
         if (startAt == null || endAt == null) {
-            throw BusinessException.badRequest("range_required", "请选择有效期");
+            throw BusinessException.badRequest(ErrorCodes.RANGE_REQUIRED, "请选择有效期");
         }
         if (!endAt.isAfter(startAt)) {
-            throw BusinessException.badRequest("invalid_range", "结束时间必须晚于开始时间");
+            throw BusinessException.badRequest(ErrorCodes.INVALID_RANGE, "结束时间必须晚于开始时间");
         }
         boolean isPublic = Boolean.TRUE.equals(request.getIsPublic());
         String password = normalizePassword(request.getPassword());
         if (!isPublic && password == null) {
-            throw BusinessException.badRequest("share_password_required", "非公开投递集必须设置访问密码");
+            throw BusinessException.badRequest(ErrorCodes.SHARE_PASSWORD_REQUIRED, "非公开投递集必须设置访问密码");
         }
         boolean allowComment = Boolean.TRUE.equals(request.getAllowComment());
         boolean allowAnonymous = Boolean.TRUE.equals(request.getAllowAnonymousComment());
         if (allowAnonymous && !allowComment) {
-            throw BusinessException.badRequest("anonymous_requires_comment",
+            throw BusinessException.badRequest(ErrorCodes.ANONYMOUS_REQUIRES_COMMENT,
                     "开启匿名评论前请先开启评论");
         }
 
@@ -227,7 +228,7 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
         collection.setUpdatedAt(LocalDateTime.now());
         int updated = collectionMapper.updateById(collection);
         if (updated != 1) {
-            throw BusinessException.internal("collection_update_failed",
+            throw BusinessException.internal(ErrorCodes.COLLECTION_UPDATE_FAILED,
                     "投递集修改失败，已回滚");
         }
 
@@ -236,7 +237,7 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
                 .eq(ShareLink::getTenantId, TenantContext.require())
                 .eq(ShareLink::getCollectionId, collection.getId()));
         if (link == null) {
-            throw BusinessException.notFound("share_link_not_found", "投递集分享链接不存在");
+            throw BusinessException.notFound(ErrorCodes.SHARE_LINK_NOT_FOUND, "投递集分享链接不存在");
         }
         link.setStartAt(startAt);
         link.setEndAt(endAt);
@@ -247,7 +248,7 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
         link.setUpdatedAt(LocalDateTime.now());
         int linkUpdated = shareLinkMapper.updateById(link);
         if (linkUpdated != 1) {
-            throw BusinessException.internal("share_link_update_failed",
+            throw BusinessException.internal(ErrorCodes.SHARE_LINK_UPDATE_FAILED,
                     "分享链接修改失败，已回滚");
         }
         stateCache.evict(link.getShareUuid());
@@ -312,27 +313,27 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
     public int addItems(String id, ApplicationCollectionItemAddDTO request) {
         List<String> applicationIds = normalizeIds(request.getApplicationIds());
         if (applicationIds.isEmpty()) {
-            throw BusinessException.badRequest("ids_required", "请至少选择 1 条投递记录");
+            throw BusinessException.badRequest(ErrorCodes.IDS_REQUIRED, "请至少选择 1 条投递记录");
         }
         int inserted = 0;
         for (String applicationId : applicationIds) {
             // ① 投递记录必须真实存在。
             ApplicationRecord record = applicationMapper.selectById(applicationId);
             if (record == null) {
-                throw BusinessException.notFound("application_not_found",
+                throw BusinessException.notFound(ErrorCodes.APPLICATION_NOT_FOUND,
                         "投递记录不存在：" + applicationId);
             }
             // ② 投递集必须存在且属于当前租户。
             ApplicationCollection collection = collectionMapper.selectById(id);
             if (collection == null) {
-                throw BusinessException.notFound("collection_not_found", "投递集不存在");
+                throw BusinessException.notFound(ErrorCodes.COLLECTION_NOT_FOUND, "投递集不存在");
             }
             // ③ 该投递不能已经在该投递集中。
             Long existing = itemMapper.selectCount(Wrappers.<ApplicationCollectionItem>lambdaQuery()
                     .eq(ApplicationCollectionItem::getCollectionId, collection.getId())
                     .eq(ApplicationCollectionItem::getApplicationId, applicationId));
             if (existing != null && existing > 0) {
-                throw BusinessException.conflict("application_already_in_collection",
+                throw BusinessException.conflict(ErrorCodes.APPLICATION_ALREADY_IN_COLLECTION,
                         "该投递已在投递集中：" + record.getCompanyName());
             }
             ApplicationCollectionItem item = new ApplicationCollectionItem();
@@ -344,11 +345,11 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
             try {
                 affected = itemMapper.insert(item);
             } catch (DuplicateKeyException exception) {
-                throw BusinessException.conflict("application_already_in_collection",
+                throw BusinessException.conflict(ErrorCodes.APPLICATION_ALREADY_IN_COLLECTION,
                         "该投递已在投递集中：" + record.getCompanyName());
             }
             if (affected != 1) {
-                throw BusinessException.internal("collection_item_insert_failed",
+                throw BusinessException.internal(ErrorCodes.COLLECTION_ITEM_INSERT_FAILED,
                         "新增投递失败，已回滚");
             }
             inserted++;
@@ -364,16 +365,16 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
         // ② 子项记录必须存在。
         ApplicationCollectionItem item = itemMapper.selectById(itemId);
         if (item == null) {
-            throw BusinessException.notFound("collection_item_not_found", "投递集明细不存在");
+            throw BusinessException.notFound(ErrorCodes.COLLECTION_ITEM_NOT_FOUND, "投递集明细不存在");
         }
         // ③ 子项必须属于该投递集。
         if (!collection.getId().equals(item.getCollectionId())) {
-            throw BusinessException.notFound("collection_item_mismatch",
+            throw BusinessException.notFound(ErrorCodes.COLLECTION_ITEM_MISMATCH,
                     "该投递不属于此投递集");
         }
         int deleted = itemMapper.deleteById(item.getId());
         if (deleted != 1) {
-            throw BusinessException.internal("collection_item_delete_failed",
+            throw BusinessException.internal(ErrorCodes.COLLECTION_ITEM_DELETE_FAILED,
                     "删除投递失败，已回滚");
         }
     }
@@ -390,11 +391,11 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
 
     private ApplicationCollection requireCollection(String id) {
         if (id == null || id.isBlank()) {
-            throw BusinessException.badRequest("invalid_id", "投递集编号不正确");
+            throw BusinessException.badRequest(ErrorCodes.INVALID_ID, "投递集编号不正确");
         }
         ApplicationCollection collection = collectionMapper.selectById(id);
         if (collection == null) {
-            throw BusinessException.notFound("collection_not_found", "投递集不存在");
+            throw BusinessException.notFound(ErrorCodes.COLLECTION_NOT_FOUND, "投递集不存在");
         }
         return collection;
     }
@@ -432,10 +433,10 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
     private String requireName(String value) {
         String name = value == null ? "" : value.trim();
         if (name.isEmpty()) {
-            throw BusinessException.badRequest("name_required", "请输入投递集名称");
+            throw BusinessException.badRequest(ErrorCodes.NAME_REQUIRED, "请输入投递集名称");
         }
         if (name.length() > 128) {
-            throw BusinessException.badRequest("name_too_long", "投递集名称不能超过 128 个字符");
+            throw BusinessException.badRequest(ErrorCodes.NAME_TOO_LONG, "投递集名称不能超过 128 个字符");
         }
         return name;
     }

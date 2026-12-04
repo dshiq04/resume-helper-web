@@ -1,6 +1,7 @@
 package com.jobtrack.system.service.impl;
 
 import com.jobtrack.common.exception.BusinessException;
+import com.jobtrack.common.exception.ErrorCodes;
 import com.jobtrack.system.mapper.UserProfileMapper;
 import com.jobtrack.system.pojo.po.UserProfile;
 import com.jobtrack.system.service.ContactService;
@@ -34,7 +35,7 @@ public class ContactServiceImpl implements ContactService {
     }
 
     private BusinessException conflict() {
-        return BusinessException.conflict("contact_taken",
+        return BusinessException.conflict(ErrorCodes.CONTACT_TAKEN,
                 "手机号或邮箱已被其他账号使用，禁止修改");
     }
 

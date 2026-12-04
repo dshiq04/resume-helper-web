@@ -23,6 +23,7 @@ import com.jobtrack.application.service.ApplicationHistoryService;
 import com.jobtrack.application.service.SharePublicService;
 import com.jobtrack.common.context.TenantContext;
 import com.jobtrack.common.exception.BusinessException;
+import com.jobtrack.common.exception.ErrorCodes;
 import com.jobtrack.system.security.AuthPrincipal;
 import com.jobtrack.system.security.SecurityUtils;
 import com.jobtrack.system.service.AvatarService;
@@ -102,7 +103,7 @@ public class SharePublicServiceImpl implements SharePublicService {
             } else {
                 ApplicationRecord record = applicationMapper.selectById(link.getApplicationId());
                 if (record == null) {
-                    throw BusinessException.notFound("not_found", "投递记录不存在");
+                    throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "投递记录不存在");
                 }
                 historyService.attachStatusDays(List.of(record));
                 vo.setApplication(record);
@@ -122,7 +123,7 @@ public class SharePublicServiceImpl implements SharePublicService {
     private void fillCollection(SharedApplicationViewVO vo, ShareLink link) {
         ApplicationCollection collection = collectionMapper.selectById(link.getCollectionId());
         if (collection == null) {
-            throw BusinessException.notFound("collection_not_found", "投递集不存在");
+            throw BusinessException.notFound(ErrorCodes.COLLECTION_NOT_FOUND, "投递集不存在");
         }
         List<ApplicationCollectionItem> items = collectionItemMapper.selectList(
                 Wrappers.<ApplicationCollectionItem>lambdaQuery()
@@ -182,11 +183,11 @@ public class SharePublicServiceImpl implements SharePublicService {
     public SharedCommentVO addComment(String shareUuid, ShareCommentDTO request, String password) {
         ShareLink link = requireValidLink(shareUuid, password);
         if (!Boolean.TRUE.equals(link.getAllowComment())) {
-            throw BusinessException.forbidden("comment_disabled", "该链接未开放评论");
+            throw BusinessException.forbidden(ErrorCodes.COMMENT_DISABLED, "该链接未开放评论");
         }
         boolean anonymous = Boolean.TRUE.equals(request.getAnonymous());
         if (anonymous && !Boolean.TRUE.equals(link.getAllowAnonymousComment())) {
-            throw BusinessException.forbidden("anonymous_disabled", "该链接未开放匿名评论");
+            throw BusinessException.forbidden(ErrorCodes.ANONYMOUS_DISABLED, "该链接未开放匿名评论");
         }
 
         ShareComment comment = new ShareComment();
@@ -196,7 +197,7 @@ public class SharePublicServiceImpl implements SharePublicService {
             ShareComment parent = commentMapper.selectById(request.getParentId());
             if (parent == null || !link.getId().equals(parent.getShareLinkId())
                     || !Boolean.TRUE.equals(parent.getEnabled())) {
-                throw BusinessException.badRequest("parent_not_found", "回复的评论不存在");
+                throw BusinessException.badRequest(ErrorCodes.PARENT_NOT_FOUND, "回复的评论不存在");
             }
             comment.setParentId(parent.getId());
         }
@@ -204,14 +205,14 @@ public class SharePublicServiceImpl implements SharePublicService {
         if (anonymous) {
             String nickname = request.getNickname() == null ? "" : request.getNickname().trim();
             if (nickname.isEmpty()) {
-                throw BusinessException.badRequest("nickname_required", "匿名评论请填写昵称");
+                throw BusinessException.badRequest(ErrorCodes.NICKNAME_REQUIRED, "匿名评论请填写昵称");
             }
             comment.setUserId(null);
             comment.setNickname(nickname);
             comment.setContact(trimToNull(request.getContact()));
         } else {            if (principal == null) {
                 // 前端捕获 401 后重定向到登录页，登录完成再回到分享页继续评论。
-                throw BusinessException.unauthorized("unauthorized", "登录后才能发表实名评论");
+                throw BusinessException.unauthorized(ErrorCodes.UNAUTHORIZED, "登录后才能发表实名评论");
             }
             comment.setUserId(principal.id());
             comment.setNickname(principal.displayName() == null || principal.displayName().isBlank()
@@ -271,14 +272,14 @@ public class SharePublicServiceImpl implements SharePublicService {
                 : ShareReactionStore.TARGET_COMMENT.equals(request.getTargetType())
                         ? ShareReactionStore.TARGET_COMMENT : null;
         if (targetType == null || request.getTargetId() == null) {
-            throw BusinessException.badRequest("invalid_target", "反应目标不正确");
+            throw BusinessException.badRequest(ErrorCodes.INVALID_TARGET, "反应目标不正确");
         }
         String reaction = ShareReactionStore.REACTION_LIKE.equals(request.getReaction())
                 ? ShareReactionStore.REACTION_LIKE
                 : ShareReactionStore.REACTION_DISLIKE.equals(request.getReaction())
                         ? ShareReactionStore.REACTION_DISLIKE : null;
         if (reaction == null) {
-            throw BusinessException.badRequest("invalid_reaction", "反应类型必须是 like 或 dislike");
+            throw BusinessException.badRequest(ErrorCodes.INVALID_REACTION, "反应类型必须是 like 或 dislike");
         }
         // 操作模式：add 增加（默认）/ remove 减少（取消）。
         boolean removeAction = "remove".equalsIgnoreCase(request.getAction());
@@ -286,11 +287,11 @@ public class SharePublicServiceImpl implements SharePublicService {
             ShareComment comment = commentMapper.selectById(request.getTargetId());
             if (comment == null || !link.getId().equals(comment.getShareLinkId())
                     || !Boolean.TRUE.equals(comment.getEnabled())) {
-                throw BusinessException.badRequest("comment_not_found", "评论不存在");
+                throw BusinessException.badRequest(ErrorCodes.COMMENT_NOT_FOUND, "评论不存在");
             }
         } else if (!link.getId().equals(request.getTargetId())) {
             // 链接反应的序号必须是本链接的 share_link.id。
-            throw BusinessException.badRequest("invalid_target", "反应目标不正确");
+            throw BusinessException.badRequest(ErrorCodes.INVALID_TARGET, "反应目标不正确");
         }
 
         AuthPrincipal principal = SecurityUtils.authenticated() ? SecurityUtils.current() : null;
@@ -302,7 +303,7 @@ public class SharePublicServiceImpl implements SharePublicService {
         } else {
             String visitorId = request.getVisitorId() == null ? "" : request.getVisitorId().trim();
             if (visitorId.isEmpty() || visitorId.length() > 64) {
-                throw BusinessException.badRequest("visitor_required", "缺少访客标识");
+                throw BusinessException.badRequest(ErrorCodes.VISITOR_REQUIRED, "缺少访客标识");
             }
             actorKey = "visitor:" + visitorId;
             actorUserId = null;
@@ -384,13 +385,13 @@ public class SharePublicServiceImpl implements SharePublicService {
             String expected = link.getPassword();
             if (expected == null || expected.isBlank()) {
                 // 历史数据缺少密码时按不可访问处理，避免未公开内容被绕过。
-                throw BusinessException.forbidden("share_password_required", "该分享链接需要访问密码");
+                throw BusinessException.forbidden(ErrorCodes.SHARE_PASSWORD_REQUIRED, "该分享链接需要访问密码");
             }
             if (password == null || password.isEmpty()) {
-                throw BusinessException.unauthorized("share_password_required", "请输入访问密码");
+                throw BusinessException.unauthorized(ErrorCodes.SHARE_PASSWORD_REQUIRED, "请输入访问密码");
             }
             if (!expected.equals(password)) {
-                throw BusinessException.forbidden("share_password_incorrect", "访问密码不正确");
+                throw BusinessException.forbidden(ErrorCodes.SHARE_PASSWORD_INCORRECT, "访问密码不正确");
             }
         }
         return link;
@@ -399,14 +400,14 @@ public class SharePublicServiceImpl implements SharePublicService {
     private BusinessException stateException(String state) {
         return switch (state) {
             case ShareLinkStateCache.STATE_MISSING ->
-                    BusinessException.notFound("not_found", "分享链接不存在");
+                    BusinessException.notFound(ErrorCodes.NOT_FOUND, "分享链接不存在");
             case ShareLinkStateCache.STATE_DISABLED ->
-                    BusinessException.forbidden("link_disabled", "分享链接已失效");
+                    BusinessException.forbidden(ErrorCodes.LINK_DISABLED, "分享链接已失效");
             case ShareLinkStateCache.STATE_NOT_STARTED ->
-                    BusinessException.forbidden("link_not_started", "分享链接尚未生效");
+                    BusinessException.forbidden(ErrorCodes.LINK_NOT_STARTED, "分享链接尚未生效");
             case ShareLinkStateCache.STATE_EXPIRED ->
-                    BusinessException.forbidden("link_expired", "分享链接已过期");
-            default -> BusinessException.internal("link_state_unknown", "分享链接状态异常");
+                    BusinessException.forbidden(ErrorCodes.LINK_EXPIRED, "分享链接已过期");
+            default -> BusinessException.internal(ErrorCodes.LINK_STATE_UNKNOWN, "分享链接状态异常");
         };
     }
 
@@ -468,10 +469,10 @@ public class SharePublicServiceImpl implements SharePublicService {
     public AvatarService.AvatarData commentAvatar(String commentId) {
         ShareComment comment = commentMapper.selectById(commentId);
         if (comment == null || !Boolean.TRUE.equals(comment.getEnabled())) {
-            throw BusinessException.notFound("comment_not_found", "评论不存在");
+            throw BusinessException.notFound(ErrorCodes.COMMENT_NOT_FOUND, "评论不存在");
         }
         if (comment.getUserId() == null) {
-            throw BusinessException.notFound("avatar_missing", "未设置头像");
+            throw BusinessException.notFound(ErrorCodes.AVATAR_MISSING, "未设置头像");
         }
         return avatarService.read(comment.getUserId());
     }
