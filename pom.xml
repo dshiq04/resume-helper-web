@@ -32,6 +32,8 @@
         <poi.version>5.5.1</poi.version>
         <fesod.version>2.0.2-incubating</fesod.version>
         <springdoc.version>3.2.1</springdoc.version>
+        <!-- springdoc 3.2.1 依赖的 swagger-annotations 版本，仅需注解时单独引用 -->
+        <swagger-annotations.version>3.0.0</swagger-annotations.version>
         <maven-compiler-plugin.version>3.14.1</maven-compiler-plugin.version>
         <maven-surefire-plugin.version>3.5.4</maven-surefire-plugin.version>
     </properties>
@@ -142,6 +144,12 @@
                 <groupId>org.springdoc</groupId>
                 <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
                 <version>${springdoc.version}</version>
+            </dependency>
+            <!-- OpenAPI 注解（@Tag/@Operation/@Schema）：业务模块只依赖注解，不引入 springdoc 运行时 -->
+            <dependency>
+                <groupId>io.swagger.core.v3</groupId>
+                <artifactId>swagger-annotations</artifactId>
+                <version>${swagger-annotations.version}</version>
             </dependency>
 
             <!-- 内部模块 -->

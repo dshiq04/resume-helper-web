@@ -21,6 +21,12 @@ import com.jobtrack.system.security.SecurityUtils;
 import com.jobtrack.system.service.AuthService;
 import com.jobtrack.system.service.CaptchaService;
 import com.jobtrack.system.service.UserAgreementService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +39,19 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 
+/**
+ * 登录、注册、会话与账号自助资料接口。
+ */
+@Tag(name = "认证与会话", description = """
+        账号体系的入口：登录状态探测、图形验证码、表单 RSA 公钥、登录注册、当前用户资料、
+        用户协议签署、修改密码、忘记密码两步流程、在线状态与退出登录。
+
+        敏感表单（登录、注册、修改密码、忘记密码）不提交明文：前端先用 `GET /api/auth/public-key`
+        取公钥与分块大小，用 JSEncrypt 按块加密表单 JSON，请求体统一为 EncryptedFormDTO；
+        服务端解密映射为对应 DTO 后再执行参数校验。
+
+        其中 status、captcha、public-key、login、register、forgot-password/** 为 permitAll，
+        其余接口需要携带登录 JWT（或具备 profile 数据范围的授权码）。""")
 @RestController
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
@@ -43,52 +62,72 @@ public class AuthController {
     private final UserAgreementService agreementService;
     private final FormCryptoService formCryptoService;
 
-    /**
-     * 页面启动时调用：账号体系始终启用，authenticated 表示当前 token 是否有效。
-     */
+    @Operation(summary = "探测账号体系状态", operationId = "getAuthStatus", description = """
+            页面启动时调用：账号体系始终启用，authenticated 表示当前 token 是否有效。
+            无需登录即可访问，前端据此决定进入登录页还是直接恢复工作区。""")
     @GetMapping("/status")
     public Result<Map<String, Object>> status() {
         return Result.success(Map.of("enabled", true, "authenticated", SecurityUtils.authenticated()));
     }
 
+    @Operation(summary = "获取图形验证码", operationId = "getCaptcha", description = """
+            生成一次性图形验证码，返回 captchaId 与 base64 图片；答案通过 Redisson 一次性存储，
+            登录或注册时随表单回传。开启验证码必须同时启用 Redis，否则服务拒绝启动。""")
     @GetMapping("/captcha")
     public Result<CaptchaVO> captcha() {
         return Result.success(captchaService.generate());
     }
 
-    /**
-     * 登录页初始化时获取表单加密公钥。
-     * 公钥可以公开；私钥只保存在服务端，用于解密登录、注册、修改密码表单。
-     */
+    @Operation(summary = "获取表单加密公钥", operationId = "getFormPublicKey", description = """
+            登录页初始化时获取表单加密公钥。
+            公钥可以公开；私钥只保存在服务端，用于解密登录、注册、修改密码表单。""")
     @GetMapping("/public-key")
     public Result<FormKeyVO> publicKey() {
         return Result.success(formCryptoService.publicKey());
     }
 
+    @Operation(summary = "账号登录", operationId = "login", description = """
+            提交 RSA 加密后的 LoginDTO 密文。服务端按块解密 → 参数校验 → 校验验证码、密码与账号状态
+            （封禁、注销均拒绝），成功后由 Redisson 建立服务端会话并签发 JWT。
+            登录态失效或密码错误分别返回 401 / 400，封禁账号返回 403。""")
+    @ApiResponses(@ApiResponse(responseCode = "200", description = "登录成功，返回 JWT 与会话信息"))
     @PostMapping("/login")
     public Result<AuthVO> login(@Valid @RequestBody EncryptedFormDTO request) {
         LoginDTO login = formCryptoService.decrypt(request, LoginDTO.class);
         return Result.success(authService.login(login));
     }
 
+    @Operation(summary = "注册新账号", operationId = "register", description = """
+            提交 RSA 加密后的 RegisterDTO 密文。一个账号即一个独立工作区（租户），
+            用户名与邮箱/手机号全局唯一，密码用 BCrypt 哈希保存；
+            注册成功后直接返回登录态，注册协议版本一并记录。""")
     @PostMapping("/register")
     public Result<AuthVO> register(@Valid @RequestBody EncryptedFormDTO request) {
         RegisterDTO register = formCryptoService.decrypt(request, RegisterDTO.class);
         return Result.success(authService.register(register));
     }
 
+    @Operation(summary = "查询当前登录用户", operationId = "getCurrentUser", description = """
+            返回当前 token 对应用户的账号信息（用户名、昵称、角色与权限），
+            前端用于恢复会话与判断管理员入口是否可见。""")
+    @SecurityRequirement(name = "bearer-jwt")
     @GetMapping("/me")
     public Result<UserVO> me() {
         return Result.success(authService.me(SecurityUtils.current()));
     }
 
-    /** 当前账号的用户协议签署状态，登录后用于判断是否需要补签。 */
+    @Operation(summary = "查询协议签署状态", operationId = "getUserAgreement", description = """
+            当前账号的用户协议签署状态，登录后用于判断是否需要补签。""")
+    @SecurityRequirement(name = "bearer-jwt")
     @GetMapping("/agreement")
     public Result<UserAgreementVO> agreement() {
         return Result.success(agreementService.find(SecurityUtils.currentUserId()));
     }
 
-    /** 登录后补签用户协议，同时上传签署语言、时区、地点与来源 IP。 */
+    @Operation(summary = "签署用户协议", operationId = "acceptUserAgreement", description = """
+            登录后补签用户协议，同时上传签署语言、时区、地点与来源 IP。
+            来源 IP 由服务端从 X-Forwarded-For / X-Real-IP 解析，客户端无法伪造为文档参数。""")
+    @SecurityRequirement(name = "bearer-jwt")
     @PostMapping("/agreement")
     public Result<UserAgreementVO> acceptAgreement(
             @Valid @RequestBody AgreementAcceptDTO request,
@@ -109,11 +148,19 @@ public class AuthController {
         return request.getRemoteAddr();
     }
 
+    @Operation(summary = "修改基本资料", operationId = "updateProfile", description = """
+            更新昵称与头像以外的基础资料（区别于 /api/account/profile 的完整档案）。
+            仅作用于当前登录账号，不能指定其他用户。""")
+    @SecurityRequirement(name = "bearer-jwt")
     @PutMapping("/me")
     public Result<UserVO> updateProfile(@Valid @RequestBody ProfileDTO request) {
         return Result.success(authService.updateProfile(SecurityUtils.current(), request));
     }
 
+    @Operation(summary = "修改登录密码", operationId = "changePassword", description = """
+            提交 RSA 加密后的 ChangePasswordDTO（原密码 + 新密码）。校验通过后更新 BCrypt 哈希，
+            并强制注销该账号的其余会话，需要重新登录。""")
+    @SecurityRequirement(name = "bearer-jwt")
     @PostMapping("/change-password")
     public Result<Map<String, Object>> changePassword(@Valid @RequestBody EncryptedFormDTO request) {
         ChangePasswordDTO change = formCryptoService.decrypt(request, ChangePasswordDTO.class);
@@ -121,7 +168,10 @@ public class AuthController {
         return Result.success(Map.of("changed", true));
     }
 
-    /** 忘记密码第一步：验证用户名与手机号/邮箱。 */
+    @Operation(summary = "忘记密码-身份校验", operationId = "forgotPasswordVerify", description = """
+            忘记密码第一步：验证用户名与手机号/邮箱。
+            两步之间不发放一次性凭证，服务端只做存在性与匹配性校验（账号被封禁或已注销直接拒绝），
+            第二步需再次提交相同的用户名与联系方式。失败统一返回通用提示，避免账号枚举。""")
     @PostMapping("/forgot-password/verify")
     public Result<Map<String, Object>> forgotPasswordVerify(
             @Valid @RequestBody EncryptedFormDTO request) {
@@ -131,7 +181,10 @@ public class AuthController {
         return Result.success(Map.of("verified", true));
     }
 
-    /** 忘记密码第二步：重置密码并注销全部旧令牌。 */
+    @Operation(summary = "忘记密码-重置密码", operationId = "forgotPasswordReset", description = """
+            忘记密码第二步：重置密码并注销全部旧令牌。
+            需重新提交与第一步一致的用户名与联系方式；两次密码不一致或新密码不是 6-64 位返回 400。
+            成功后先同步删除本机会话再异步广播，旧 JWT 与授权码立即失效。""")
     @PostMapping("/forgot-password/reset")
     public Result<Map<String, Object>> forgotPasswordReset(
             @Valid @RequestBody EncryptedFormDTO request) {
@@ -141,11 +194,20 @@ public class AuthController {
         return Result.success(Map.of("reset", true));
     }
 
+    @Operation(summary = "查询本人在线状态", operationId = "getMyOnlineStatus", description = """
+            返回当前账号的会话列表与在线情况（登录时间、来源、是否当前会话），
+            供账号安全页展示「登录设备」。""")
+    @SecurityRequirement(name = "bearer-jwt")
     @GetMapping("/online")
     public Result<OnlineStatusVO> online() {
         return Result.success(authService.online(SecurityUtils.current()));
     }
 
+    @Operation(summary = "退出登录", operationId = "logout", description = """
+            只注销当前会话：先同步删除服务端会话记录（Redis 或进程内），使该 JWT 立即失效，
+            再异步广播清理其他实例的会话缓存，消息丢失也不会让旧令牌继续可用。
+            同一账号的其他设备登录态不受影响。未携带有效 token 时由安全过滤器拦截返回 401。""")
+    @SecurityRequirement(name = "bearer-jwt")
     @PostMapping("/logout")
     public Result<Map<String, Object>> logout() {
         authService.logout(SecurityUtils.current());

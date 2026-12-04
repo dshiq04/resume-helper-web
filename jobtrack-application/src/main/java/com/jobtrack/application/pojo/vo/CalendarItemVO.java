@@ -1,6 +1,7 @@
 package com.jobtrack.application.pojo.vo;
 
 import com.jobtrack.application.pojo.po.PendingEvent;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -13,16 +14,26 @@ import java.time.LocalDateTime;
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
+@Schema(description = "日历事项摘要：月视图单元格里展示的一条日程，只带颜色与标题所需的精简字段")
 public class CalendarItemVO {
 
+    @Schema(description = "待处理事项 ID，点开单日详情或编辑时使用", example = "1853216789901234572")
     private String id;
 
+    @Schema(description = "企业名称，即单元格里的日程标题", example = "字节跳动")
     private String companyName;
 
+    @Schema(description = "事项类型，决定单元格条目的颜色：pending 待定 / written 笔试 / interview 面试",
+            allowableValues = {"pending", "written", "interview"}, example = "interview")
     private String eventType;
 
+    @Schema(description = "事项起始时间，服务器时区的 ISO-8601（秒为 0 时省略秒位）；"
+            + "月视图按它的日期分组，没有起始时间的事项不会出现在日历中",
+            example = "2026-12-10T14:30:00")
     private String startAt;
 
+    @Schema(description = "事项终止时间，格式同起始时间；未填写时为空",
+            example = "2026-12-10T16:00:00")
     private String endAt;
 
     public static CalendarItemVO of(PendingEvent event) {
