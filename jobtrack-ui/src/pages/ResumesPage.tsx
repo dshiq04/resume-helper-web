@@ -212,11 +212,9 @@ export function ResumesPage() {
           notifyDataChanged();
         }}
       />
-      {preview && (
-        <Suspense fallback={null}>
-          <ResumePreviewModal resume={preview} onClose={() => setPreview(null)} />
-        </Suspense>
-      )}
+      <Suspense fallback={null}>
+        <ResumePreviewModal resume={preview} onClose={() => setPreview(null)} />
+      </Suspense>
     </>
   );
 }

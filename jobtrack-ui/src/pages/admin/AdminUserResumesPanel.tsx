@@ -213,15 +213,13 @@ export function AdminUserResumesPanel({ userId }: { userId: string }) {
         onClose={() => setFormOpen(false)}
         onSaved={() => load()}
       />
-      {preview && (
-        <Suspense fallback={null}>
-          <ResumePreviewModal
-            resume={preview}
-            userId={userId}
-            onClose={() => setPreview(null)}
-          />
-        </Suspense>
-      )}
+      <Suspense fallback={null}>
+        <ResumePreviewModal
+          resume={preview}
+          userId={userId}
+          onClose={() => setPreview(null)}
+        />
+      </Suspense>
     </section>
   );
 }

@@ -29,7 +29,7 @@ interface FormValues {
  * 生成只读分享链接弹窗：
  * 限时（起止时间范围）、公开可见、是否支持评论 / 匿名评论。
  *
- * <p>关闭弹窗时保留上一次填写的内容（不重置表单），再次打开继续编辑。</p>
+ * <p>关闭弹窗时先关闭，再清空表单与已生成链接，再次打开重新填写。</p>
  */
 export function ShareLinkModal({
   open,
@@ -59,6 +59,15 @@ export function ShareLinkModal({
   }, [application, open]);
 
   const shareUrl = created ? sharePageUrl(created.shareUuid) : "";
+
+  /** 关闭弹窗：先通知父组件关闭，再清空表单、请求 ID 与已生成链接。 */
+  const close = () => {
+    onClose();
+    form.resetFields();
+    setCreated(null);
+    setLinks([]);
+    setRequestId("");
+  };
 
   const generate = async () => {
     if (!requestId) {
@@ -103,7 +112,7 @@ export function ShareLinkModal({
       onOk={() => {
         void generate();
       }}
-      onCancel={onClose}
+      onCancel={close}
       width={560}
     >
       <Form

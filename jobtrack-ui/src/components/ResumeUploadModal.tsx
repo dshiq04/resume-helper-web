@@ -37,7 +37,12 @@ export function ResumeUploadModal({ open, editing, userId, onClose, onSaved }: P
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      // 关闭后清除已选文件与表单内容。
+      setFile(null);
+      form.resetFields();
+      return;
+    }
     setFile(null);
     form.resetFields();
     if (editing) {

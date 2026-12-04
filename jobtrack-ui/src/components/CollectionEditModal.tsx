@@ -51,11 +51,13 @@ const CATEGORY_OPTIONS: Category[] = ["spring", "autumn", "internship", "social"
  * 表头上方提供「新增投递」，打开投递选择表格后批量加入。</p>
  */
 export function CollectionEditModal({
+  open,
   collection,
   onClose,
   onSaved,
 }: {
-  collection: { id: string; name: string };
+  open: boolean;
+  collection: { id: string; name: string } | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -89,6 +91,7 @@ export function CollectionEditModal({
   const allowComment = Form.useWatch("allowComment", form) ?? true;
 
   useEffect(() => {
+    if (!open || !collection) return;
     let active = true;
     void collectionApi
       .get(collection.id)
@@ -108,9 +111,33 @@ export function CollectionEditModal({
     return () => {
       active = false;
     };
-  }, [collection.id, form, message]);
+  }, [collection, form, message, open]);
+
+  // 关闭动画结束后再清空父子表数据，避免关闭过程中内容立即消失。
+  useEffect(() => {
+    if (open) return;
+    const timer = window.setTimeout(() => {
+      form.resetFields();
+      setDetail(null);
+      setItems([]);
+      setItemTotal(0);
+      setItemPage(1);
+      setItemSearch("");
+      setItemCategory("all");
+      setAddOpen(false);
+      setCandidates([]);
+      setCandidateTotal(0);
+      setCandidatePage(1);
+      setCandidateSearch("");
+      setCandidateCategory("all");
+      setSelectedCandidateKeys([]);
+      setRequestId(crypto.randomUUID());
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [form, open]);
 
   const loadItems = useCallback(async () => {
+    if (!open || !collection) return;
     setItemsLoading(true);
     try {
       const result = await collectionApi.items(collection.id, {
@@ -126,14 +153,14 @@ export function CollectionEditModal({
     } finally {
       setItemsLoading(false);
     }
-  }, [collection.id, itemCategory, itemPage, itemPageSize, itemSearch, message]);
+  }, [collection, itemCategory, itemPage, itemPageSize, itemSearch, message, open]);
 
   useEffect(() => {
     void loadItems();
   }, [loadItems]);
 
   const loadCandidates = useCallback(async () => {
-    if (!addOpen) return;
+    if (!open || !addOpen || !collection) return;
     setCandidateLoading(true);
     try {
       const result = await applicationApi.list({
@@ -149,13 +176,15 @@ export function CollectionEditModal({
     } finally {
       setCandidateLoading(false);
     }
-  }, [addOpen, candidateCategory, candidatePage, candidatePageSize, candidateSearch, message]);
+  }, [addOpen, candidateCategory, candidatePage, candidatePageSize, candidateSearch,
+    collection, message, open]);
 
   useEffect(() => {
     void loadCandidates();
   }, [loadCandidates]);
 
   const saveBasic = async () => {
+    if (!collection) return;
     try {
       const values = await form.validateFields();
       setSaving(true);
@@ -174,6 +203,8 @@ export function CollectionEditModal({
       setRequestId(crypto.randomUUID());
       message.success(t("collection.saved"));
       onSaved();
+      // 保存成功后先关闭窗口，弹窗卸载时会清除全部表单与列表状态。
+      onClose();
     } catch (error) {
       message.error(errorMessage(error));
     } finally {
@@ -182,6 +213,7 @@ export function CollectionEditModal({
   };
 
   const removeItem = async (item: ApplicationCollectionItem) => {
+    if (!collection) return;
     try {
       await collectionApi.removeItem(collection.id, item.id);
       message.success(t("collection.itemRemoved"));
@@ -205,8 +237,20 @@ export function CollectionEditModal({
     setAddOpen(true);
   };
 
+  /** 关闭新增投递弹窗：先关闭，再清除搜索、筛选与选中数据。 */
+  const closeAdd = () => {
+    setAddOpen(false);
+    setSelectedCandidateKeys([]);
+    setCandidateSearch("");
+    setCandidateCategory("all");
+    setCandidatePage(1);
+    setCandidates([]);
+    setCandidateTotal(0);
+  };
+
   const addSelected = async () => {
     // 前端先校验是否选中；后端仍会逐条校验投递存在与是否重复。
+    if (!collection) return;
     if (selectedCandidateKeys.length === 0) {
       message.warning(t("collection.selectAtLeastOne"));
       return;
@@ -215,8 +259,7 @@ export function CollectionEditModal({
     try {
       await collectionApi.addItems(collection.id, selectedCandidateKeys);
       message.success(t("collection.itemsAdded", { count: selectedCandidateKeys.length }));
-      setAddOpen(false);
-      setSelectedCandidateKeys([]);
+      closeAdd();
       await loadItems();
       onSaved();
     } catch (error) {
@@ -311,9 +354,9 @@ export function CollectionEditModal({
 
   return (
     <Modal
-      open
-      title={t("collection.editTitle", { name: detail?.name || collection.name })}
-      width={980}
+      open={open}
+      title={t("collection.editTitle", { name: detail?.name || collection?.name || "" })}
+      width={996}
       onCancel={onClose}
       footer={[
         <Button key="close" onClick={onClose}>
@@ -452,9 +495,9 @@ export function CollectionEditModal({
         open={addOpen}
         title={t("collection.addTitle")}
         width={860}
-        onCancel={() => setAddOpen(false)}
+        onCancel={closeAdd}
         footer={[
-          <Button key="cancel" onClick={() => setAddOpen(false)}>
+          <Button key="cancel" onClick={closeAdd}>
             {t("common.cancel")}
           </Button>,
           <Button

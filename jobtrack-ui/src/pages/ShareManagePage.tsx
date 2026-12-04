@@ -352,28 +352,30 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
         />
       </section>
 
-      {editing && (
-        <ShareEditModal
-          link={editing}
-          adminUserId={adminUserId}
-          onClose={() => setEditing(null)}
-          onSaved={() => {
-            setEditing(null);
-            void load();
-          }}
-        />
-      )}
+      <ShareEditModal
+        open={editing !== null}
+        link={editing}
+        adminUserId={adminUserId}
+        onClose={() => setEditing(null)}
+        onSaved={() => {
+          setEditing(null);
+          void load();
+        }}
+      />
 
-      {editingCollection && editingCollection.collectionId && (
-        <CollectionEditModal
-          collection={{
-            id: editingCollection.collectionId,
-            name: editingCollection.collectionName || editingCollection.companyName,
-          }}
-          onClose={() => setEditingCollection(null)}
-          onSaved={() => void load()}
-        />
-      )}
+      <CollectionEditModal
+        open={editingCollection !== null && Boolean(editingCollection.collectionId)}
+        collection={
+          editingCollection?.collectionId
+            ? {
+                id: editingCollection.collectionId,
+                name: editingCollection.collectionName || editingCollection.companyName,
+              }
+            : null
+        }
+        onClose={() => setEditingCollection(null)}
+        onSaved={() => void load()}
+      />
 
       <ShareInfoModal info={shareInfo} onClose={() => setShareInfo(null)} />
 
@@ -392,29 +394,54 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
 
 /** 修改链接弹窗：限时范围（时间范围组件）、公开方式、评论与匿名评论开关。 */
 function ShareEditModal({
+  open,
   link,
   adminUserId,
   onClose,
   onSaved,
 }: {
-  link: ShareLinkManage;
+  open: boolean;
+  link: ShareLinkManage | null;
   adminUserId?: string;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const { t } = useI18n();
   const { message } = AntdApp.useApp();
-  const [range, setRange] = useState<[Dayjs, Dayjs] | null>(
-    link.startAt && link.endAt ? [dayjs(link.startAt), dayjs(link.endAt)] : null,
-  );
-  const [isPublic, setIsPublic] = useState(link.isPublic);
-  const [password, setPassword] = useState(link.password ?? "");
-  const [allowComment, setAllowComment] = useState(link.allowComment);
-  const [allowAnonymous, setAllowAnonymous] = useState(link.allowAnonymousComment);
+  const [range, setRange] = useState<[Dayjs, Dayjs] | null>(null);
+  const [isPublic, setIsPublic] = useState(true);
+  const [password, setPassword] = useState("");
+  const [allowComment, setAllowComment] = useState(true);
+  const [allowAnonymous, setAllowAnonymous] = useState(false);
   const [saving, setSaving] = useState(false);
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
 
+  useEffect(() => {
+    if (!open || !link) return;
+    setRange(link.startAt && link.endAt ? [dayjs(link.startAt), dayjs(link.endAt)] : null);
+    setIsPublic(link.isPublic);
+    setPassword(link.password ?? "");
+    setAllowComment(link.allowComment);
+    setAllowAnonymous(link.allowAnonymousComment);
+    setRequestId(crypto.randomUUID());
+  }, [link, open]);
+
+  // 关闭动画结束后再清空编辑数据，保证窗口仍有完整的退场过渡。
+  useEffect(() => {
+    if (open) return;
+    const timer = window.setTimeout(() => {
+      setRange(null);
+      setIsPublic(true);
+      setPassword("");
+      setAllowComment(true);
+      setAllowAnonymous(false);
+      setRequestId(crypto.randomUUID());
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [open]);
+
   const save = async () => {
+    if (!link) return;
     if (range && range[1].isBefore(range[0])) {
       message.error(t("board.endAfterStart"));
       return;
@@ -452,8 +479,8 @@ function ShareEditModal({
 
   return (
     <Modal
-      open
-      title={t("share.manage.editTitle", { company: link.companyName })}
+      open={open}
+      title={t("share.manage.editTitle", { company: link?.companyName ?? "" })}
       okText={t("common.save")}
       cancelText={t("common.cancel")}
       confirmLoading={saving}

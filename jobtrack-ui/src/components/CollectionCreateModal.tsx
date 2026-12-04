@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  Alert,
   App as AntdApp,
-  Button,
   Checkbox,
   DatePicker,
   Form,
@@ -10,11 +8,9 @@ import {
   Modal,
   Segmented,
   Space,
-  Typography,
 } from "antd";
 import type { Dayjs } from "dayjs";
 import { collectionApi } from "../api/collections";
-import { sharePageUrl } from "../api/share";
 import type { ApplicationCollection } from "../api/types";
 import { useI18n } from "../i18n";
 import { errorMessage } from "../utils/errors";
@@ -48,13 +44,11 @@ export function CollectionCreateModal({
   const [form] = Form.useForm<FormValues>();
   const [submitting, setSubmitting] = useState(false);
   const [requestId, setRequestId] = useState("");
-  const [created, setCreated] = useState<ApplicationCollection | null>(null);
 
   useEffect(() => {
     if (!open) return;
     // 每次打开生成新的请求 ID；同一次提交被重试时沿用同一个，后端据此拒绝重复。
     setRequestId(crypto.randomUUID());
-    setCreated(null);
     form.setFieldsValue({
       name: "",
       range: undefined,
@@ -68,7 +62,12 @@ export function CollectionCreateModal({
   const isPublic = Form.useWatch("isPublic", form) ?? true;
   const allowComment = Form.useWatch("allowComment", form) ?? true;
 
-  const shareUrl = created?.shareUuid ? sharePageUrl(created.shareUuid) : "";
+  /** 关闭弹窗：先通知父组件关闭，再清空表单与请求 ID。 */
+  const close = () => {
+    onClose();
+    form.resetFields();
+    setRequestId("");
+  };
 
   const generate = async () => {
     if (applicationIds.length < 2) {
@@ -93,9 +92,10 @@ export function CollectionCreateModal({
         applicationIds,
         requestId,
       });
-      setCreated(collection);
       message.success(t("collection.generated"));
       onCreated(collection);
+      // 添加成功后先关闭，再清空全部表单内容。
+      close();
     } catch (error) {
       message.error(errorMessage(error));
     } finally {
@@ -107,44 +107,14 @@ export function CollectionCreateModal({
     <Modal
       open={open}
       title={t("collection.createTitle")}
-      okText={created ? t("common.close") : t("collection.generate")}
+      okText={t("collection.generate")}
       cancelText={t("common.cancel")}
       confirmLoading={submitting}
-      onOk={() => {
-        if (created) {
-          onClose();
-          return;
-        }
-        void generate();
-      }}
-      onCancel={onClose}
+      onOk={() => void generate()}
+      onCancel={close}
       width={600}
     >
-      {created ? (
-        <Alert
-          type="success"
-          showIcon
-          message={
-            <Space direction="vertical" size={8} style={{ width: "100%" }}>
-              <span>{t("collection.createdHint")}</span>
-              <Typography.Text copyable={{ text: shareUrl }}>{shareUrl}</Typography.Text>
-              {!created.isPublic && created.password && (
-                <Typography.Text type="secondary">
-                  {t("share.password")}: <strong>{created.password}</strong>
-                </Typography.Text>
-              )}
-              <Button
-                type="link"
-                style={{ padding: 0 }}
-                onClick={() => window.open(shareUrl, "_blank")}
-              >
-                {t("collection.preview")}
-              </Button>
-            </Space>
-          }
-        />
-      ) : (
-        <Form
+      <Form
           form={form}
           layout="vertical"
           initialValues={{
@@ -225,8 +195,7 @@ export function CollectionCreateModal({
               </Form.Item>
             </Space>
           </Form.Item>
-        </Form>
-      )}
+      </Form>
     </Modal>
   );
 }

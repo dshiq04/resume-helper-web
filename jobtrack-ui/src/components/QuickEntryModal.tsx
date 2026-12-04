@@ -36,22 +36,33 @@ export function QuickEntryModal({ open, defaultCategory, onClose, onSaved }: Pro
   const [config, setConfig] = useState<PublicConfig | null>(null);
 
   useEffect(() => {
-    if (open) {
-      form.setFieldValue("category", defaultCategory);
-      form.setFieldValue("year", currentYear());
-      void configApi.get().then(setConfig).catch(() => setConfig(null));
-      // 年度以服务端时间为准，避免本机时钟偏差把跨年度补录归错年度。
-      void quickEntryApi
-        .defaults()
-        .then((defaults) => {
-          const year = Number(defaults.serverTime?.slice(0, 4));
-          if (Number.isInteger(year) && year > 0) {
-            form.setFieldValue("year", year);
-          }
-        })
-        .catch(() => undefined);
+    if (!open) {
+      // 关闭后清除全部表单与配置数据，避免下次打开看到旧内容。
+      form.resetFields();
+      setConfig(null);
+      return;
     }
+    form.setFieldValue("category", defaultCategory);
+    form.setFieldValue("year", currentYear());
+    void configApi.get().then(setConfig).catch(() => setConfig(null));
+    // 年度以服务端时间为准，避免本机时钟偏差把跨年度补录归错年度。
+    void quickEntryApi
+      .defaults()
+      .then((defaults) => {
+        const year = Number(defaults.serverTime?.slice(0, 4));
+        if (Number.isInteger(year) && year > 0) {
+          form.setFieldValue("year", year);
+        }
+      })
+      .catch(() => undefined);
   }, [defaultCategory, form, open]);
+
+  /** 先关闭，再清除表单数据。 */
+  const close = () => {
+    onClose();
+    form.resetFields();
+    setConfig(null);
+  };
 
   const submit = async (values: Values) => {
     setSaving(true);
@@ -63,9 +74,8 @@ export function QuickEntryModal({ open, defaultCategory, onClose, onSaved }: Pro
       message.success(t("quick.success"));
       notifyDataChanged();
       onSaved();
-      form.resetFields();
-      form.setFieldValue("category", defaultCategory);
-      form.setFieldValue("year", currentYear());
+      // 添加成功后先关闭，再清空全部数据。
+      close();
     } catch (error) {
       message.error(errorMessage(error));
     } finally {
@@ -76,7 +86,7 @@ export function QuickEntryModal({ open, defaultCategory, onClose, onSaved }: Pro
   return (
     <Modal
       open={open}
-      onCancel={onClose}
+      onCancel={close}
       title={t("quick.title")}
       footer={null}
       width={460}
@@ -118,7 +128,7 @@ export function QuickEntryModal({ open, defaultCategory, onClose, onSaved }: Pro
           <Input placeholder={t("common.optional")} />
         </Form.Item>
         <div className="modal-actions">
-          <Button onClick={onClose}>{t("common.close")}</Button>
+          <Button onClick={close}>{t("common.close")}</Button>
           <Button type="primary" htmlType="submit" loading={saving}>
             {t("common.add")}
           </Button>

@@ -72,7 +72,12 @@ export function ApplicationFormDrawer({
   }, [open]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      // 关闭抽屉后清除表单内容，避免下一次新增时残留上一次数据。
+      form.resetFields();
+      setConfig(null);
+      return;
+    }
     if (editing) {
       form.setFieldsValue({
         ...editing,
