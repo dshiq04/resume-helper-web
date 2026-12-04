@@ -28,7 +28,9 @@ import { canViewOperations } from "../../utils/permissions";
 import { AdminUserApplicationsPanel } from "./AdminUserApplicationsPanel";
 import { AdminUserAgreementPanel } from "./AdminUserAgreementPanel";
 import { AdminUserOperationsPanel } from "./AdminUserOperationsPanel";
+import { AdminUserPendingEventsPanel } from "./AdminUserPendingEventsPanel";
 import { AdminUserResumesPanel } from "./AdminUserResumesPanel";
+import { AdminUserSharesPanel } from "./AdminUserSharesPanel";
 import { AdminUserTokensPanel } from "./AdminUserTokensPanel";
 
 interface AccountValues {
@@ -563,6 +565,16 @@ export function AdminUserDetailPage() {
               key: "applications",
               label: t("admin.tabApplications"),
               children: <AdminUserApplicationsPanel userId={user.id} />,
+            },
+            {
+              key: "shares",
+              label: t("admin.tabShares"),
+              children: <AdminUserSharesPanel userId={user.id} />,
+            },
+            {
+              key: "pending-events",
+              label: t("admin.tabPendingEvents"),
+              children: <AdminUserPendingEventsPanel userId={user.id} />,
             },
             {
               key: "resumes",

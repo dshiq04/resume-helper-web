@@ -4,6 +4,7 @@ import com.jobtrack.application.pojo.dto.PendingEventDTO;
 import com.jobtrack.application.pojo.dto.PendingEventUpdateDTO;
 import com.jobtrack.application.pojo.po.PendingEvent;
 import com.jobtrack.application.pojo.vo.PendingEventVO;
+import com.jobtrack.common.api.PageResult;
 
 /**
  * 仪表盘待处理事项（待定 / 笔试 / 面试）的新增、修改与详情。
@@ -18,6 +19,9 @@ public interface PendingEventService {
 
     /** 修改事项（不涉及 requestId）。 */
     PendingEventVO update(String id, PendingEventUpdateDTO request);
+
+    /** 当前租户待处理事项分页：支持关键字与类型筛选。 */
+    PageResult<PendingEventVO> list(String search, String eventType, int page, int pageSize);
 
     /** 事项详情。 */
     PendingEventVO get(String id);

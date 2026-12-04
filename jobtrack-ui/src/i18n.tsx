@@ -204,6 +204,9 @@ const zh: Record<string, string> = {
   "board.link": "链接",
   "board.linkRequired": "请输入链接",
   "board.deleted": "删除成功",
+  "board.deleteConfirm": "确认删除「{name}」这条事项？",
+  "board.searchPlaceholder": "搜索公司、链接或备注",
+  "board.empty": "暂无待处理事项",
   "dash.total": "累计投递",
   "dash.active": "推进中",
   "dash.interview": "面试中",
@@ -1428,6 +1431,9 @@ const en: Record<string, string> = {
   "board.link": "Link",
   "board.linkRequired": "Enter the link",
   "board.deleted": "Deleted",
+  "board.deleteConfirm": "Delete the event for \"{name}\"?",
+  "board.searchPlaceholder": "Search company, link or notes",
+  "board.empty": "No pending events",
 };
 
 const dictionaries: Record<Lang, Record<string, string>> = {

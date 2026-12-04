@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AutoComplete } from "antd";
+import { adminApi } from "../api/admin";
 import { applicationApi } from "../api/applications";
 import type { ApplicationSuggest } from "../api/types";
 import { useI18n } from "../i18n";
@@ -67,6 +68,7 @@ export function ApplicationSuggestAutoComplete({
   onApplicationSelect,
   selectedCompanyName,
   placeholder,
+  adminUserId,
 }: {
   value?: string;
   onChange?: (value: string) => void;
@@ -74,6 +76,8 @@ export function ApplicationSuggestAutoComplete({
   /** 当前已关联投递的公司名：值与它一致视为选中回显，不发起联想请求。 */
   selectedCompanyName?: string | null;
   placeholder?: string;
+  /** 管理员代指定用户操作时，联想使用目标用户的投递记录。 */
+  adminUserId?: string;
 }) {
   const { t } = useI18n();
   const [options, setOptions] = useState<SuggestOption[]>([]);
@@ -106,8 +110,10 @@ export function ApplicationSuggestAutoComplete({
   const fetchPage = (keyword: string, page: number) => {
     const seq = ++seqRef.current;
     loadingRef.current = true;
-    applicationApi
-      .suggest(keyword || undefined, page, PAGE_SIZE)
+    const request = adminUserId
+      ? adminApi.suggestApplications(adminUserId, keyword || undefined, page, PAGE_SIZE)
+      : applicationApi.suggest(keyword || undefined, page, PAGE_SIZE);
+    request
       .then((result) => {
         if (seq !== seqRef.current) {
           return; // 过期响应：已有更新的输入在等待结果，直接丢弃。

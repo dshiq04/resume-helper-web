@@ -6,12 +6,23 @@ import com.jobtrack.application.pojo.po.ApplicationRecord;
 import com.jobtrack.application.pojo.po.Resume;
 import com.jobtrack.application.pojo.dto.ApplicationDTO;
 import com.jobtrack.application.pojo.dto.ApplicationUpdateDTO;
+import com.jobtrack.application.pojo.dto.PendingEventDTO;
+import com.jobtrack.application.pojo.dto.PendingEventUpdateDTO;
 import com.jobtrack.application.pojo.dto.ResumeUpdateDTO;
+import com.jobtrack.application.pojo.dto.ShareLinkUpdateDTO;
+import com.jobtrack.application.pojo.vo.ApplicationSuggestVO;
 import com.jobtrack.application.pojo.vo.HistoryVO;
+import com.jobtrack.application.pojo.vo.PendingEventVO;
 import com.jobtrack.application.pojo.vo.ResumeListVO;
 import com.jobtrack.application.pojo.vo.ResumeVO;
+import com.jobtrack.application.pojo.vo.ShareLinkDetailVO;
+import com.jobtrack.application.pojo.vo.ShareLinkInfoVO;
+import com.jobtrack.application.pojo.vo.ShareLinkManageVO;
+import com.jobtrack.application.pojo.vo.ShareLinkVO;
 import com.jobtrack.application.service.ApplicationService;
+import com.jobtrack.application.service.PendingEventService;
 import com.jobtrack.application.service.ResumeService;
+import com.jobtrack.application.service.ShareLinkService;
 import com.jobtrack.common.api.PageResult;
 import com.jobtrack.common.context.TenantContext;
 import com.jobtrack.common.exception.BusinessException;
@@ -54,6 +65,8 @@ public class AdminUserDataController {
     private final SysUserMapper userMapper;
     private final ApplicationService applicationService;
     private final ResumeService resumeService;
+    private final ShareLinkService shareLinkService;
+    private final PendingEventService pendingEventService;
 
     @GetMapping("/applications")
     public Result<PageResult<ApplicationRecord>> applications(
@@ -129,6 +142,129 @@ public class AdminUserDataController {
             applicationService.delete(applicationId);
             return Map.of("deleted", 1);
         }));
+    }
+
+    /** 管理员查看目标用户生成的全部分享链接。 */
+    @GetMapping("/share-links")
+    public Result<List<ShareLinkManageVO>> shareLinks(@PathVariable String userId) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(), shareLinkService::listAll));
+    }
+
+    /** 管理员代目标用户修改分享链接（有效期、公开方式、评论开关、启用状态）。 */
+    @PutMapping("/share-links/{uuid}")
+    public Result<ShareLinkVO> updateShareLink(@PathVariable String userId,
+                                               @PathVariable String uuid,
+                                               @Valid @RequestBody ShareLinkUpdateDTO request) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> shareLinkService.update(uuid, request)));
+    }
+
+    /** 管理员代目标用户关闭分享链接。 */
+    @PutMapping("/share-links/{uuid}/close")
+    public Result<Map<String, Object>> closeShareLink(@PathVariable String userId,
+                                                      @PathVariable String uuid) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(), () -> {
+            shareLinkService.revoke(uuid);
+            return Map.of("revoked", 1);
+        }));
+    }
+
+    /** 管理员代目标用户删除已关闭的分享链接。 */
+    @DeleteMapping("/share-links/{uuid}")
+    public Result<Map<String, Object>> deleteShareLink(@PathVariable String userId,
+                                                       @PathVariable String uuid) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(), () -> {
+            shareLinkService.delete(uuid);
+            return Map.of("deleted", 1);
+        }));
+    }
+
+    /** 管理员查看目标用户分享链接的评论与赞踩详情。 */
+    @GetMapping("/share-links/{uuid}")
+    public Result<ShareLinkDetailVO> shareLinkDetail(@PathVariable String userId,
+                                                     @PathVariable String uuid) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> shareLinkService.detail(uuid)));
+    }
+
+    /** 管理员打开目标用户的分享操作弹窗信息。 */
+    @GetMapping("/share-links/{id}/share-info")
+    public Result<ShareLinkInfoVO> shareLinkInfo(@PathVariable String userId,
+                                                 @PathVariable String id) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> shareLinkService.info(id)));
+    }
+
+    /** 管理员查看目标用户的待处理事项分页。 */
+    @GetMapping("/pending-events")
+    public Result<PageResult<PendingEventVO>> pendingEvents(
+            @PathVariable String userId,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String eventType,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "10") int pageSize) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> pendingEventService.list(search, eventType, page, pageSize)));
+    }
+
+    /** 管理员代目标用户新增待处理事项。 */
+    @PostMapping("/pending-events")
+    public Result<PendingEventVO> createPendingEvent(@PathVariable String userId,
+                                                     @Valid @RequestBody
+                                                     PendingEventDTO request) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> pendingEventService.create(request)));
+    }
+
+    /** 管理员查看目标用户的待处理事项详情。 */
+    @GetMapping("/pending-events/{eventId}")
+    public Result<PendingEventVO> pendingEvent(@PathVariable String userId,
+                                               @PathVariable String eventId) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> pendingEventService.get(eventId)));
+    }
+
+    /** 管理员代目标用户修改待处理事项。 */
+    @PutMapping("/pending-events/{eventId}")
+    public Result<PendingEventVO> updatePendingEvent(@PathVariable String userId,
+                                                     @PathVariable String eventId,
+                                                     @Valid @RequestBody
+                                                     PendingEventUpdateDTO request) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> pendingEventService.update(eventId, request)));
+    }
+
+    /** 管理员代目标用户删除待处理事项。 */
+    @DeleteMapping("/pending-events/{eventId}")
+    public Result<Map<String, Object>> deletePendingEvent(@PathVariable String userId,
+                                                          @PathVariable String eventId) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(), () -> {
+            pendingEventService.delete(eventId);
+            return Map.of("deleted", 1);
+        }));
+    }
+
+    /** 管理员代目标用户编辑事项时的投递联想。 */
+    @GetMapping("/applications/suggest")
+    public Result<PageResult<ApplicationSuggestVO>> applicationSuggest(
+            @PathVariable String userId,
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int pageSize) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> applicationService.suggest(search, page, pageSize)));
     }
 
     @GetMapping("/resumes")

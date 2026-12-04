@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   App as AntdApp,
   Avatar,
@@ -29,6 +29,7 @@ import {
   UserOutlined,
 } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
+import { adminApi } from "../api/admin";
 import { shareApi, sharePageUrl } from "../api/share";
 import type { ShareInfo, ShareLinkDetail, ShareLinkManage } from "../api/types";
 import { CollectionEditModal } from "../components/CollectionEditModal";
@@ -44,9 +45,24 @@ import { errorMessage } from "../utils/errors";
  * <p>提供查看评论（含赞/踩人数与人员信息）、修改限时范围与公开方式、
  * 关闭 / 重新启用，以及在新标签页预览访客视角的分享页。</p>
  */
-export function ShareManagePage() {
+export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) {
   const { t } = useI18n();
   const { message } = AntdApp.useApp();
+  // 管理员查看指定用户的分享时，复用同一套界面，仅切换数据接口。
+  const shareClient = useMemo(
+    () =>
+      adminUserId
+        ? {
+            listAll: () => adminApi.userShareLinks(adminUserId),
+            update: (uuid: string, input: Parameters<typeof shareApi.update>[1]) =>
+              adminApi.updateUserShareLink(adminUserId, uuid, input),
+            remove: (uuid: string) => adminApi.deleteUserShareLink(adminUserId, uuid),
+            detail: (uuid: string) => adminApi.userShareLinkDetail(adminUserId, uuid),
+            info: (id: string) => adminApi.userShareLinkInfo(adminUserId, id),
+          }
+        : shareApi,
+    [adminUserId],
+  );
   const [links, setLinks] = useState<ShareLinkManage[]>([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<ShareLinkManage | null>(null);
@@ -59,13 +75,13 @@ export function ShareManagePage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      setLinks(await shareApi.listAll());
+      setLinks(await shareClient.listAll());
     } catch (error) {
       message.error(errorMessage(error));
     } finally {
       setLoading(false);
     }
-  }, [message]);
+  }, [message, shareClient]);
 
   useEffect(() => {
     void load();
@@ -74,7 +90,7 @@ export function ShareManagePage() {
   const openComments = async (link: ShareLinkManage) => {
     setDetailLoading(true);
     try {
-      setDetail(await shareApi.detail(link.shareUuid));
+      setDetail(await shareClient.detail(link.shareUuid));
     } catch (error) {
       message.error(errorMessage(error));
     } finally {
@@ -89,7 +105,7 @@ export function ShareManagePage() {
   const openShare = async (link: ShareLinkManage) => {
     setSharingId(link.id);
     try {
-      setShareInfo(await shareApi.info(link.id));
+      setShareInfo(await shareClient.info(link.id));
     } catch (error) {
       message.error(errorMessage(error));
     } finally {
@@ -99,7 +115,7 @@ export function ShareManagePage() {
 
   const toggleEnabled = async (link: ShareLinkManage, enabled: boolean) => {
     try {
-      await shareApi.update(link.shareUuid, {
+      await shareClient.update(link.shareUuid, {
         requestId: crypto.randomUUID(),
         enabled,
       });
@@ -112,7 +128,7 @@ export function ShareManagePage() {
 
   const remove = async (link: ShareLinkManage) => {
     try {
-      await shareApi.remove(link.shareUuid);
+      await shareClient.remove(link.shareUuid);
       message.success(t("share.manage.deleted"));
       await load();
     } catch (error) {
@@ -339,6 +355,7 @@ export function ShareManagePage() {
       {editing && (
         <ShareEditModal
           link={editing}
+          adminUserId={adminUserId}
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
@@ -376,10 +393,12 @@ export function ShareManagePage() {
 /** 修改链接弹窗：限时范围（时间范围组件）、公开方式、评论与匿名评论开关。 */
 function ShareEditModal({
   link,
+  adminUserId,
   onClose,
   onSaved,
 }: {
   link: ShareLinkManage;
+  adminUserId?: string;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -406,7 +425,7 @@ function ShareEditModal({
     }
     setSaving(true);
     try {
-      await shareApi.update(link.shareUuid, {
+      const input = {
         requestId,
         startAt: range ? range[0].startOf("day").toISOString() : null,
         endAt: range ? range[1].endOf("day").toISOString() : null,
@@ -415,7 +434,12 @@ function ShareEditModal({
         password: isPublic ? "" : password,
         allowComment,
         allowAnonymousComment: allowAnonymous && allowComment,
-      });
+      };
+      if (adminUserId) {
+        await adminApi.updateUserShareLink(adminUserId, link.shareUuid, input);
+      } else {
+        await shareApi.update(link.shareUuid, input);
+      }
       setRequestId(crypto.randomUUID());
       message.success(t("share.manage.saved"));
       onSaved();

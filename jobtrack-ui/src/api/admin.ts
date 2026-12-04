@@ -10,18 +10,25 @@ import type {
   Application,
   ApplicationInput,
   ApplicationList,
+  ApplicationSuggest,
   ApplicationUpdate,
   DeleteResult,
   OnlineUser,
+  PendingEvent,
+  PendingEventInput,
   PermissionItem,
   Resume,
   ResumeList,
   HistoryResponse,
+  ShareInfo,
+  ShareLinkDetail,
+  ShareLinkManage,
   Status,
   UserAgreementRecord,
   UserOperationPage,
   UserProfile,
 } from "./types";
+import type { ShareLinkUpdateInput } from "./share";
 
 /** 管理员控制台接口，对应后端 /api/admin/**。 */
 export const adminApi = {
@@ -189,6 +196,75 @@ export const adminApi = {
     if (search) query.set("search", search);
     const suffix = query.toString() ? `?${query.toString()}` : "";
     return request<{ items: string[] }>(`/admin/users/${id}/applications/companies${suffix}`);
+  },
+  suggestApplications(id: string, search?: string, page = 1, pageSize = 20) {
+    const query = new URLSearchParams();
+    query.set("page", String(page));
+    query.set("pageSize", String(pageSize));
+    if (search) query.set("search", search);
+    return request<{
+      items: ApplicationSuggest[];
+      total: number;
+      page: number;
+      pageSize: number;
+    }>(`/admin/users/${id}/applications/suggest?${query.toString()}`);
+  },
+  userShareLinks(id: string) {
+    return request<ShareLinkManage[]>(`/admin/users/${id}/share-links`);
+  },
+  updateUserShareLink(id: string, uuid: string, input: ShareLinkUpdateInput) {
+    return request(`/admin/users/${id}/share-links/${uuid}`, {
+      method: "PUT",
+      data: input,
+    });
+  },
+  deleteUserShareLink(id: string, uuid: string) {
+    return request<DeleteResult>(`/admin/users/${id}/share-links/${uuid}`, {
+      method: "DELETE",
+    });
+  },
+  userShareLinkDetail(id: string, uuid: string) {
+    return request<ShareLinkDetail>(`/admin/users/${id}/share-links/${uuid}`);
+  },
+  userShareLinkInfo(id: string, shareId: string) {
+    return request<ShareInfo>(`/admin/users/${id}/share-links/${shareId}/share-info`);
+  },
+  pendingEvents(
+    id: string,
+    params: { search?: string; eventType?: string; page?: number; pageSize?: number } = {},
+  ) {
+    const query = new URLSearchParams();
+    query.set("page", String(params.page ?? 1));
+    query.set("pageSize", String(params.pageSize ?? 10));
+    if (params.search) query.set("search", params.search);
+    if (params.eventType) query.set("eventType", params.eventType);
+    return request<{
+      items: PendingEvent[];
+      total: number;
+      page: number;
+      pageSize: number;
+    }>(`/admin/users/${id}/pending-events?${query.toString()}`);
+  },
+  createUserPendingEvent(id: string, input: PendingEventInput) {
+    return request<PendingEvent>(`/admin/users/${id}/pending-events`, {
+      method: "POST",
+      data: input,
+    });
+  },
+  updateUserPendingEvent(
+    id: string,
+    eventId: string,
+    input: Omit<PendingEventInput, "requestId">,
+  ) {
+    return request<PendingEvent>(`/admin/users/${id}/pending-events/${eventId}`, {
+      method: "PUT",
+      data: input,
+    });
+  },
+  deleteUserPendingEvent(id: string, eventId: string) {
+    return request<DeleteResult>(`/admin/users/${id}/pending-events/${eventId}`, {
+      method: "DELETE",
+    });
   },
   resumes(id: string, search?: string) {
     const query = new URLSearchParams();

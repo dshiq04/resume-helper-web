@@ -9,6 +9,7 @@ import com.jobtrack.application.pojo.po.PendingEvent;
 import com.jobtrack.application.pojo.vo.PendingEventVO;
 import com.jobtrack.application.service.ApplicationService;
 import com.jobtrack.application.service.PendingEventService;
+import com.jobtrack.common.api.PageResult;
 import com.jobtrack.common.constant.DomainConstants;
 import com.jobtrack.common.context.TenantContext;
 import com.jobtrack.common.exception.BusinessException;
@@ -16,6 +17,7 @@ import com.jobtrack.common.exception.ErrorCodes;
 import com.jobtrack.common.util.FlexibleTimes;
 import com.jobtrack.system.messaging.ApplicationRecordMessage;
 import com.jobtrack.system.messaging.AsyncTaskPublisher;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
@@ -24,6 +26,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * 待处理事项实现。
@@ -199,6 +203,37 @@ public class PendingEventServiceImpl implements PendingEventService {
             return false;
         }
         return applicationService.syncEventStatusOnUpdate(applicationId, eventType);
+    }
+
+    @Override
+    public PageResult<PendingEventVO> list(String search, String eventType, int page, int pageSize) {
+        int currentPage = Math.max(page, 1);
+        int currentSize = Math.min(Math.max(pageSize, 1), 100);
+        QueryWrapper<PendingEvent> query = new QueryWrapper<>();
+        if (search != null && !search.isBlank()) {
+            String keyword = search.trim();
+            query.and(wrapper -> wrapper
+                    .like("company_name", keyword)
+                    .or().like("link", keyword)
+                    .or().like("notes", keyword));
+        }
+        if (eventType != null && !eventType.isBlank()) {
+            String normalized = DomainConstants.normalize(eventType);
+            if (!DomainConstants.isValidEventType(normalized)) {
+                throw BusinessException.badRequest(ErrorCodes.INVALID_EVENT_TYPE,
+                        "事项类型不存在，请选择待定、笔试或面试");
+            }
+            query.eq("event_type", normalized);
+        }
+        query.orderByDesc("start_at").orderByDesc("id");
+        Page<PendingEvent> result = pendingEventMapper.selectPage(
+                new Page<>(currentPage, currentSize), query);
+        LocalDateTime now = LocalDateTime.now();
+        List<PendingEventVO> items = new ArrayList<>();
+        for (PendingEvent event : result.getRecords()) {
+            items.add(PendingEventVO.of(event, now));
+        }
+        return PageResult.of(items, result.getTotal(), currentPage, currentSize);
     }
 
     @Override

@@ -9,6 +9,7 @@ import {
   Select,
 } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
+import { adminApi } from "../api/admin";
 import { pendingEventApi } from "../api/dashboard";
 import type { PendingEvent, PendingEventType } from "../api/types";
 import { useI18n } from "../i18n";
@@ -26,6 +27,8 @@ interface Props {
   defaultType?: PendingEventType;
   onClose: () => void;
   onSaved: () => void;
+  /** 管理员代指定用户操作时，新增/修改使用目标用户接口。 */
+  adminUserId?: string;
 }
 
 interface FormValues {
@@ -50,6 +53,7 @@ export function PendingEventFormModal({
   defaultType,
   onClose,
   onSaved,
+  adminUserId,
 }: Props) {
   const { t } = useI18n();
   const { message } = AntdApp.useApp();
@@ -128,14 +132,21 @@ export function PendingEventFormModal({
       let saved: PendingEvent | null = null;
       if (editing) {
         // 修改不使用 requestId。
-        saved = await pendingEventApi.update(editing.id, payload);
+        saved = adminUserId
+          ? await adminApi.updateUserPendingEvent(adminUserId, editing.id, payload)
+          : await pendingEventApi.update(editing.id, payload);
       } else {
         const current = requestIdRef.current;
         if (!current) {
           message.error(t("board.requestIdMissing"));
           return;
         }
-        saved = await pendingEventApi.create({ ...payload, requestId: current });
+        saved = adminUserId
+          ? await adminApi.createUserPendingEvent(adminUserId, {
+              ...payload,
+              requestId: current,
+            })
+          : await pendingEventApi.create({ ...payload, requestId: current });
         // 提交成功后 UUID 已消费，作废防止误用。
         setRequestId(null);
       }
@@ -145,7 +156,9 @@ export function PendingEventFormModal({
       } else {
         message.success(t("board.saved"));
       }
-      notifyDataChanged();
+      if (!adminUserId) {
+        notifyDataChanged();
+      }
       onSaved();
       close();
     } catch (error) {
@@ -179,6 +192,7 @@ export function PendingEventFormModal({
             placeholder={t("form.companyPlaceholder")}
             onApplicationSelect={handleApplicationSelect}
             selectedCompanyName={linkedApplication?.companyName ?? null}
+            adminUserId={adminUserId}
           />
         </Form.Item>
         <div className="form-grid two">
