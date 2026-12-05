@@ -133,6 +133,27 @@ public interface ErrorCodes {
     public static final String INVALID_TARGET = "invalid_target";
     public static final String INVALID_REACTION = "invalid_reaction";
 
+    // ==================== 招聘会 / 意向企业 ====================
+    public static final String JOB_FAIR_NOT_FOUND = "job_fair_not_found";
+    public static final String JOB_FAIR_INSERT_FAILED = "job_fair_insert_failed";
+    public static final String JOB_FAIR_UPDATE_FAILED = "job_fair_update_failed";
+    public static final String JOB_FAIR_DELETE_FAILED = "job_fair_delete_failed";
+    public static final String JOB_FAIR_COMPANY_NOT_FOUND = "job_fair_company_not_found";
+    public static final String JOB_FAIR_COMPANY_MISMATCH = "job_fair_company_mismatch";
+    public static final String JOB_FAIR_COMPANY_INSERT_FAILED = "job_fair_company_insert_failed";
+    public static final String JOB_FAIR_COMPANY_UPDATE_FAILED = "job_fair_company_update_failed";
+    public static final String JOB_FAIR_COMPANY_DELETE_FAILED = "job_fair_company_delete_failed";
+    public static final String JOB_FAIR_CLOSED = "job_fair_closed";
+    public static final String JOB_FAIR_UPDATE_FORBIDDEN = "job_fair_update_forbidden";
+    public static final String JOB_FAIR_PUBLIC_LINK_ENABLED = "job_fair_public_link_enabled";
+    public static final String JOB_FAIR_SHARE_NOT_FOUND = "job_fair_share_not_found";
+    public static final String JOB_FAIR_SHARE_INSERT_FAILED = "job_fair_share_insert_failed";
+    public static final String JOB_FAIR_SHARE_UPDATE_FAILED = "job_fair_share_update_failed";
+    public static final String JOB_FAIR_COMMENT_INSERT_FAILED = "job_fair_comment_insert_failed";
+    public static final String LOCATION_REQUIRED = "location_required";
+    public static final String ADDRESS_REQUIRED = "address_required";
+    public static final String BOOTH_REQUIRED = "booth_required";
+
     // ==================== 文件 / 导入导出 / 存储 ====================
     public static final String FILE_REQUIRED = "file_required";
     public static final String FILE_TOO_LARGE = "file_too_large";

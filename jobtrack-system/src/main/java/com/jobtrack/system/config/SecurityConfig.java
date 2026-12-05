@@ -85,6 +85,8 @@ public class SecurityConfig {
                         // 分享页公开接口：访客无需登录即可查看与评论（服务层校验
                         // 链接有效性、公开开关与有效期；带 token 时过滤器仍会识别身份）。
                         .requestMatchers("/api/share/**").permitAll()
+                        // 招聘会公开页独立于投递分享：只读查看招聘会并发表评论。
+                        .requestMatchers("/api/job-fair-share/**").permitAll()
                         // 管理员接口按功能拆分权限：授权、在线用户、用户管理。
                         // 授权码不会获得 ROLE_*，因此扩展授权码无法访问这里。
                         .requestMatchers(
@@ -113,6 +115,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/applications", "/api/applications/**",
                                 "/api/application/**", "/api/application-collections",
                                 "/api/application-collections/**",
+                                "/api/job-fairs", "/api/job-fairs/**",
                                 "/api/trash", "/api/trash/**")
                         .access(ResourceScopeAuthorizationManager.of("applications"))
                         .requestMatchers("/api/resumes", "/api/resumes/**", "/api/resume/**")

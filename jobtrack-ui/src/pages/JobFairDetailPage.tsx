@@ -1,0 +1,369 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  App as AntdApp,
+  Button,
+  Empty,
+  Input,
+  Popconfirm,
+  Spin,
+  Table,
+  type TableColumnsType,
+} from "antd";
+import {
+  ArrowLeftOutlined,
+  DeleteOutlined,
+  EditOutlined,
+  InfoCircleOutlined,
+  LinkOutlined,
+  PlusOutlined,
+  ReloadOutlined,
+} from "@ant-design/icons";
+import { useNavigate, useParams } from "react-router-dom";
+import { jobFairApi } from "../api/jobFairs";
+import type { JobFair, JobFairCompany } from "../api/types";
+import { JobFairCompanyModal } from "../components/JobFairCompanyModal";
+import { JobFairPrintButton } from "../components/JobFairPrintButton";
+import { JobFairShareModal } from "../components/JobFairShareModal";
+import { JobFairStatusTag, isJobFairClosed } from "../components/JobFairStatusTag";
+import { PageHeader } from "../components/PageHeader";
+import { useI18n } from "../i18n";
+import { errorMessage } from "../utils/errors";
+import { formatDate } from "../utils/format";
+import { uuidv4 } from "../utils/uuid";
+
+/**
+ * 招聘会查看页：上方展示基本信息与实时状态，下方维护意向企业。
+ *
+ * <p>状态由后端按服务器时间计算；招聘会进行中或已结束后，新增、修改企业
+ * 都会被后端拒绝，前端同时禁用相关操作并给出提示；删除仅校验记录是否存在。</p>
+ */
+export function JobFairDetailPage() {
+  const { t } = useI18n();
+  const { message } = AntdApp.useApp();
+  const navigate = useNavigate();
+  const params = useParams<{ id: string }>();
+  const id = params.id ?? "";
+  const [fair, setFair] = useState<JobFair | null>(null);
+  const [companies, setCompanies] = useState<JobFairCompany[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [companyLoading, setCompanyLoading] = useState(false);
+  const [notFound, setNotFound] = useState(false);
+  const [search, setSearch] = useState("");
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingCompany, setEditingCompany] = useState<JobFairCompany | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
+
+  const loadDetail = useCallback(async () => {
+    if (!id) {
+      setNotFound(true);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    try {
+      const data = await jobFairApi.detail(id);
+      setFair(data);
+      setCompanies(data.companies ?? []);
+      setNotFound(false);
+    } catch (error) {
+      setFair(null);
+      setCompanies([]);
+      setNotFound(true);
+      message.error(errorMessage(error));
+    } finally {
+      setLoading(false);
+    }
+  }, [id, message]);
+
+  useEffect(() => {
+    void loadDetail();
+  }, [loadDetail]);
+
+  const searchCompanies = async (value: string) => {
+    if (!id) {
+      return;
+    }
+    setCompanyLoading(true);
+    try {
+      setCompanies(await jobFairApi.companies(id, value.trim()));
+      setSearch(value);
+    } catch (error) {
+      message.error(errorMessage(error));
+    } finally {
+      setCompanyLoading(false);
+    }
+  };
+
+  const removeCompany = async (company: JobFairCompany) => {
+    if (!id) {
+      return;
+    }
+    try {
+      await jobFairApi.removeCompany(id, company.id, uuidv4());
+      message.success(t("jobFair.detail.companyDeleted"));
+      await loadDetail();
+    } catch (error) {
+      message.error(errorMessage(error));
+    }
+  };
+
+  const closed = fair ? isJobFairClosed(fair.status) : false;
+  const linkLocked = Boolean(fair?.publicLinkEnabled);
+  const companyLocked = closed || linkLocked;
+
+  const columns = useMemo<TableColumnsType<JobFairCompany>>(
+    () => [
+      {
+        title: t("jobFair.detail.companyName"),
+        dataIndex: "companyName",
+        width: 240,
+        render: (value: string) => <strong>{value}</strong>,
+      },
+      {
+        title: t("jobFair.detail.booth"),
+        dataIndex: "booth",
+        width: 120,
+      },
+      {
+        title: t("jobFair.detail.industry"),
+        dataIndex: "industry",
+        width: 150,
+        render: (value?: string) => value || "—",
+      },
+      {
+        title: t("jobFair.detail.position"),
+        dataIndex: "position",
+        width: 200,
+        render: (value?: string) => value || "—",
+      },
+      {
+        title: t("jobFair.detail.contact"),
+        dataIndex: "contact",
+        width: 130,
+        render: (value?: string) => value || "—",
+      },
+      {
+        title: t("jobFair.detail.contactPhone"),
+        dataIndex: "contactPhone",
+        width: 150,
+        render: (value?: string) => value || "—",
+      },
+      {
+        title: t("jobFair.detail.remark"),
+        dataIndex: "remark",
+        width: 220,
+        ellipsis: true,
+        render: (value?: string) => value || "—",
+      },
+      {
+        title: t("jobFair.column.operations"),
+        width: 170,
+        render: (_, record) => (
+          <div className="row-actions">
+            <Button
+              type="link"
+              size="small"
+              icon={<EditOutlined />}
+              disabled={companyLocked}
+              title={linkLocked ? t("jobFair.detail.linkEnabledHint") : undefined}
+              onClick={() => {
+                setEditingCompany(record);
+                setModalOpen(true);
+              }}
+            >
+              {t("common.edit")}
+            </Button>
+            <Popconfirm
+              title={t("jobFair.detail.companyDeleteConfirm", { name: record.companyName })}
+              onConfirm={() => void removeCompany(record)}
+              okText={t("common.confirm")}
+              cancelText={t("common.cancel")}
+            >
+              <Button type="link" size="small" danger icon={<DeleteOutlined />}>
+                {t("common.delete")}
+              </Button>
+            </Popconfirm>
+          </div>
+        ),
+      },
+    ],
+    [companyLocked, linkLocked, t],
+  );
+
+  if (loading) {
+    return (
+      <div className="page-loading">
+        <Spin />
+      </div>
+    );
+  }
+
+  if (notFound || !fair) {
+    return (
+      <Empty
+        image={<div className="empty-mark">会</div>}
+        description={
+          <div className="empty-copy">
+            <strong>{t("jobFair.detail.notFound")}</strong>
+          </div>
+        }
+      >
+        <Button type="primary" icon={<ArrowLeftOutlined />} onClick={() => navigate("/job-fairs")}>
+          {t("jobFair.detail.back")}
+        </Button>
+      </Empty>
+    );
+  }
+
+  return (
+    <>
+      <PageHeader
+        eyebrow={t("nav.jobFairs")}
+        title={fair.name}
+        titleExtra={<JobFairStatusTag status={fair.status} />}
+        subtitle={fair.location}
+        actions={
+          <>
+            <JobFairPrintButton fair={fair} />
+            <Button icon={<LinkOutlined />} onClick={() => setShareOpen(true)}>
+              {t("jobFair.share.button")}
+            </Button>
+            <Button
+              icon={<ReloadOutlined />}
+              onClick={() => void loadDetail()}
+            >
+              {t("jobFair.refresh")}
+            </Button>
+            <Button icon={<ArrowLeftOutlined />} onClick={() => navigate("/job-fairs")}>
+              {t("jobFair.detail.back")}
+            </Button>
+          </>
+        }
+      />
+
+      <section className="job-fair-info">
+        <div className="job-fair-info-grid">
+          <div>
+            <span>{t("jobFair.detail.time")}</span>
+            <strong>
+              {formatDate(fair.startAt, true)} → {formatDate(fair.endAt, true)}
+            </strong>
+          </div>
+          <div>
+            <span>{t("jobFair.detail.location")}</span>
+            <strong>{fair.location}</strong>
+          </div>
+          <div>
+            <span>{t("jobFair.detail.expected")}</span>
+            <strong>{fair.expectedCompanyCount == null ? "—" : fair.expectedCompanyCount}</strong>
+          </div>
+          <div>
+            <span>{t("jobFair.column.companies")}</span>
+            <strong>{t("jobFair.unit.companies", { count: fair.companyCount })}</strong>
+          </div>
+        </div>
+        {fair.remarks && (
+          <p className="job-fair-remarks">
+            <span>{t("jobFair.detail.remarks")}</span>
+            {fair.remarks}
+          </p>
+        )}
+      </section>
+
+      <div className="ledger-toolbar compact-toolbar">
+        <Input.Search
+          className="toolbar-search"
+          allowClear
+          placeholder={t("jobFair.detail.searchPlaceholder")}
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          onSearch={(value) => void searchCompanies(value)}
+          loading={companyLoading}
+        />
+        <span className="toolbar-count">
+          {companies.length} {t("common.items")}
+        </span>
+        <Button
+          type="primary"
+          icon={<PlusOutlined />}
+          disabled={companyLocked}
+          title={linkLocked ? t("jobFair.detail.linkEnabledHint") : undefined}
+          onClick={() => {
+            setEditingCompany(null);
+            setModalOpen(true);
+          }}
+        >
+          {t("jobFair.detail.addCompany")}
+        </Button>
+      </div>
+
+      {linkLocked && (
+        <div className="job-fair-closed-hint">
+          <InfoCircleOutlined />
+          <span>{t("jobFair.detail.linkEnabledHint")}</span>
+        </div>
+      )}
+      {closed && (
+        <div className="job-fair-closed-hint">
+          <InfoCircleOutlined />
+          <span>{t("jobFair.detail.closedHint")}</span>
+        </div>
+      )}
+
+      {companies.length === 0 ? (
+        <Empty
+          image={<div className="empty-mark">企</div>}
+          description={
+            <div className="empty-copy">
+              <strong>{t("jobFair.detail.empty")}</strong>
+              <span>{t("jobFair.detail.emptyHint")}</span>
+            </div>
+          }
+        >
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            disabled={companyLocked}
+            title={linkLocked ? t("jobFair.detail.linkEnabledHint") : undefined}
+            onClick={() => {
+              setEditingCompany(null);
+              setModalOpen(true);
+            }}
+          >
+            {t("jobFair.detail.addCompany")}
+          </Button>
+        </Empty>
+      ) : (
+        <section className="ledger-panel">
+          <Table
+            rowKey="id"
+            size="middle"
+            className="ledger-table"
+            columns={columns}
+            dataSource={companies}
+            loading={companyLoading}
+            pagination={false}
+            scroll={{ x: 1280 }}
+          />
+        </section>
+      )}
+
+      <JobFairCompanyModal
+        open={modalOpen}
+        jobFairId={id}
+        editing={editingCompany}
+        onClose={() => {
+          setModalOpen(false);
+          setEditingCompany(null);
+        }}
+        onSaved={() => void loadDetail()}
+      />
+
+      <JobFairShareModal
+        open={shareOpen}
+        jobFairId={id}
+        onClose={() => setShareOpen(false)}
+      />
+    </>
+  );
+}

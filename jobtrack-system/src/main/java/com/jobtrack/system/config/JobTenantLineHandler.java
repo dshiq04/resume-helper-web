@@ -38,6 +38,10 @@ public class JobTenantLineHandler implements TenantLineHandler {
                 // 查询时没有租户上下文；归属校验由服务层按 share_link.tenant_id 手工完成。
                 || "share_link".equalsIgnoreCase(tableName)
                 || "share_comment".equalsIgnoreCase(tableName)
-                || "share_reaction".equalsIgnoreCase(tableName);
+                || "share_reaction".equalsIgnoreCase(tableName)
+                // 招聘会公开链接与公开评论会被未登录访客按 share_uuid 访问，
+                // 查询时没有租户上下文；归属校验由招聘会分享服务按 tenant_id 手工完成。
+                || "job_fair_share".equalsIgnoreCase(tableName)
+                || "job_fair_comment".equalsIgnoreCase(tableName);
     }
 }

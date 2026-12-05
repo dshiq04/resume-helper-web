@@ -2,6 +2,21 @@ const DEFAULT_HOST = "http://127.0.0.1";
 const DEFAULT_PORT = "18080";
 const SERVER_KEY = "jobtrack.serverUrl";
 const CODE_KEY = "jobtrack.accessCode";
+const REQUEST_ID_HEADER = "X-Request-Id";
+
+/** 生成防重复提交的 UUID；扩展页面属于安全上下文，优先使用原生实现。 */
+function newRequestId() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}`
+    + `-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
 
 const state = {
   serverUrl: `${DEFAULT_HOST}:${DEFAULT_PORT}`,
@@ -72,7 +87,7 @@ async function validate(silent = false) {
   try {
     const response = await fetch(`${state.serverUrl}/api/tokens/validate`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", [REQUEST_ID_HEADER]: newRequestId() },
       body: JSON.stringify({ code }),
     });
     let payload = null;

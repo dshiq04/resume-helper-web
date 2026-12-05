@@ -803,3 +803,144 @@ export interface DashboardData {
   pending: PendingEvent[];
   calendar: DashboardCalendar;
 }
+
+/** 招聘会状态：由后端按服务器时间计算。 */
+export type JobFairStatus = "not_started" | "coming_soon" | "ongoing" | "ended";
+
+/** 招聘会意向企业。 */
+export interface JobFairCompany {
+  id: string;
+  jobFairId: string;
+  companyName: string;
+  booth: string;
+  industry?: string;
+  position?: string;
+  contact?: string;
+  contactPhone?: string;
+  remark?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+/** 招聘会列表 / 详情：详情接口额外返回 companies 与实时状态。 */
+export interface JobFair {
+  id: string;
+  name: string;
+  province: string;
+  city: string;
+  district: string;
+  address: string;
+  location: string;
+  expectedCompanyCount?: number;
+  startAt: string;
+  endAt: string;
+  remarks?: string;
+  status: JobFairStatus;
+  companyCount: number;
+  /** 公开链接是否处于启用状态；启用期间禁止修改或删除招聘会基本信息。 */
+  publicLinkEnabled?: boolean;
+  companies?: JobFairCompany[];
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+/** 招聘会分页返回。 */
+export interface JobFairPage {
+  items: JobFair[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+/** 新增 / 修改招聘会请求体（requestId 通过 X-Request-Id 请求头发送）。 */
+export interface JobFairInput {
+  name: string;
+  province: string;
+  city: string;
+  district: string;
+  address: string;
+  expectedCompanyCount?: number | null;
+  startAt: string;
+  endAt: string;
+  remarks?: string;
+}
+
+/** 新增 / 修改意向企业请求体（requestId 通过 X-Request-Id 请求头发送）。 */
+export interface JobFairCompanyInput {
+  companyName: string;
+  booth: string;
+  industry?: string;
+  position?: string;
+  contact?: string;
+  contactPhone?: string;
+  remark?: string;
+}
+
+/** 招聘会公开链接设置（本人端）。 */
+export interface JobFairShare {
+  id: string;
+  jobFairId: string;
+  shareUuid: string;
+  isPublic: boolean;
+  password?: string;
+  allowComment: boolean;
+  allowAnonymousComment: boolean;
+  enabled: boolean;
+  startAt: string;
+  endAt: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+/** 生成 / 修改招聘会公开链接的请求体（requestId 通过 X-Request-Id 请求头发送）。 */
+export interface JobFairShareInput {
+  startAt: string;
+  endAt: string;
+  isPublic: boolean;
+  password?: string;
+  allowComment: boolean;
+  allowAnonymousComment: boolean;
+}
+
+/** 招聘会公开页评论。 */
+export interface JobFairComment {
+  id: string;
+  parentId?: string | null;
+  nickname: string;
+  content: string;
+  anonymous: boolean;
+  likes: number;
+  dislikes: number;
+  liked: boolean;
+  disliked: boolean;
+  /** 登录评论者头像地址；匿名或未设置头像时为空。 */
+  avatarUrl?: string | null;
+  createdAt: string;
+  children: JobFairComment[];
+}
+
+/** 招聘会公开页视图：只读内容 + 评论设置 + 评论列表。 */
+export interface JobFairPublicView {
+  jobFair: JobFair;
+  allowComment: boolean;
+  allowAnonymousComment: boolean;
+  startAt: string;
+  endAt: string;
+  comments: JobFairComment[];
+}
+
+/** 招聘会公开页评论请求体。 */
+export interface JobFairCommentInput {
+  content: string;
+  parentId?: string | null;
+  nickname?: string;
+  contact?: string;
+  anonymous?: boolean;
+}
+
+/** 招聘会公开页评论点赞 / 点踩请求体。 */
+export interface JobFairReactionInput {
+  reaction: "like" | "dislike";
+  action?: "add" | "remove";
+  visitorId: string;
+}

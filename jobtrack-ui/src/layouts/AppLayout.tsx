@@ -24,6 +24,7 @@ import {
   SettingOutlined,
   ShareAltOutlined,
   SafetyCertificateOutlined,
+  ShopOutlined,
   SolutionOutlined,
   StarOutlined,
   SunOutlined,
@@ -74,6 +75,7 @@ const PATH_KEYS: Record<string, string> = {
   "/internship": "nav.internship",
   "/social": "nav.social",
   "/resumes": "nav.resumes",
+  "/job-fairs": "nav.jobFairs",
   "/shares": "nav.shares",
   "/statistics": "nav.statistics",
   "/trash": "nav.trash",
@@ -97,6 +99,7 @@ const PATH_CRUMB: Record<string, { group?: string; key: string }> = {
   "/internship": { group: "dash.eyebrow", key: "nav.internship" },
   "/social": { group: "dash.eyebrow", key: "nav.social" },
   "/resumes": { group: "nav.resumes", key: "nav.resumeList" },
+  "/job-fairs": { key: "nav.jobFairs" },
   "/shares": { key: "nav.shares" },
   "/statistics": { key: "nav.statistics" },
   "/trash": { key: "nav.trash" },
@@ -114,6 +117,9 @@ const PATH_CRUMB: Record<string, { group?: string; key: string }> = {
 function tabForPath(path: string): PageTab | null {
   if (path.startsWith("/applications/")) {
     return { path, labelKey: "detail.title", closable: true };
+  }
+  if (path.startsWith("/job-fairs/")) {
+    return { path, labelKey: "nav.jobFairs", closable: true };
   }
   if (/^\/admin\/users\/\d+\/applications\/\d+$/.test(path)) {
     return { path, labelKey: "detail.title", closable: true };
@@ -234,6 +240,7 @@ export function AppLayout() {
         ],
       },
       // 一级菜单：投递分享（分享链接管理，见 ShareManagePage）。
+      { key: "/job-fairs", icon: <ShopOutlined />, label: t("nav.jobFairs") },
       { key: "/shares", icon: <ShareAltOutlined />, label: t("nav.shares") },
       { key: "/statistics", icon: <BarChartOutlined />, label: t("nav.statistics") },
       { key: "/trash", icon: <DeleteOutlined />, label: t("nav.trash") },
@@ -268,8 +275,11 @@ export function AppLayout() {
     if (path.startsWith("/admin/users/")) {
       return ["/admin/users"];
     }
+    if (path.startsWith("/job-fairs/")) {
+      return ["/job-fairs"];
+    }
     const known = ["/dashboard", "/all", "/spring", "/autumn", "/internship", "/social",
-      "/resumes", "/shares", "/statistics", "/trash", "/settings",
+      "/resumes", "/job-fairs", "/shares", "/statistics", "/trash", "/settings",
       "/admin/users", "/admin/operations", "/admin/online", "/admin/permissions"];
     return known.includes(path) ? [path] : [];
   }, [location.pathname]);
@@ -279,6 +289,9 @@ export function AppLayout() {
     const path = location.pathname;
     if (path.startsWith("/applications/")) {
       return { trail: [t("dash.eyebrow"), t("nav.all"), t("detail.title")] };
+    }
+    if (path.startsWith("/job-fairs/")) {
+      return { trail: [t("nav.jobFairs"), t("jobFair.title")] };
     }
     if (path.startsWith("/admin/users/")) {
       if (/^\/admin\/users\/\d+\/applications\/\d+$/.test(path)) {

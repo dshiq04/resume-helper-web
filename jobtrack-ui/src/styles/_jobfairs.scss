@@ -1,0 +1,408 @@
+// 招聘会：基本信息卡、状态标签与意向企业工具栏。
+.job-fair-status {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+/* 公开链接状态是 grid 子项，默认会被拉伸成整行宽；这里保持标签正常尺寸。 */
+.job-fair-share-status-tag {
+  justify-self: start;
+  align-self: start;
+  width: fit-content;
+  margin-inline-end: 0;
+}
+/* 列表页省市区筛选。 */
+.job-fair-region-filter {
+  width: 220px;
+  max-width: 100%;
+}
+.job-fair-info {
+  margin-bottom: 16px;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg-elev);
+}
+.job-fair-info-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 14px 24px;
+}
+.job-fair-info-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.job-fair-info-grid span {
+  color: var(--muted);
+  font-size: 10.5px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+.job-fair-info-grid strong {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.6;
+  word-break: break-word;
+}
+.job-fair-remarks {
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+  font-size: 12px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+.job-fair-remarks span {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--muted);
+  font-size: 10.5px;
+}
+.job-fair-time {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11.5px;
+}
+.job-fair-location {
+  display: block;
+  font-size: 11.5px;
+  line-height: 1.6;
+  word-break: break-word;
+}
+.job-fair-closed-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -4px 0 12px;
+  padding: 9px 14px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: rgba(200, 162, 74, 0.08);
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.job-fair-closed-hint .anticon {
+  color: var(--gold);
+}
+
+/* 招聘会公开页：只读提示、内容分区与评论。 */
+.public-share-readonly {
+  margin: -6px 0 14px;
+  color: var(--muted);
+  font-size: 11.5px;
+  letter-spacing: 0.02em;
+}
+.public-share-section {
+  margin-top: 18px;
+}
+.public-share-section h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.job-fair-comments {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.job-fair-comment {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg-elev);
+}
+.job-fair-comment p {
+  margin: 7px 0 8px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+.job-fair-comment-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.job-fair-comment-head .muted {
+  margin-left: auto;
+  font-size: 10.5px;
+}
+.job-fair-comment-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.reaction-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+  transition: color 180ms ease, border-color 180ms ease, background-color 180ms ease;
+}
+.reaction-button:hover:not(:disabled) {
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+.reaction-button.is-active {
+  color: var(--accent-ink);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.reaction-button:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+.job-fair-comment-form,
+.job-fair-comment-login {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg-elev);
+}
+.job-fair-comment-login {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+.job-fair-anonymous-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.job-fair-print-root {
+  height: 0;
+  overflow: visible;
+}
+
+/* ---------- 招聘会 A5 竖版打印模板 ---------- */
+/* PrintKit 会克隆打印源到预览 / 打印窗口，源本身保持在视口外渲染。 */
+.job-fair-print-source {
+  position: fixed;
+  top: 0;
+  left: -10000px;
+  width: 148mm;
+  pointer-events: none;
+  z-index: -1;
+}
+.job-fair-print-sheet {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 148mm;
+  min-height: 210mm;
+  padding: 9mm 9mm 8mm;
+  background: #ffffff;
+  color: #17202a;
+  font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif;
+  font-size: 9pt;
+  line-height: 1.55;
+}
+.jfp-brand {
+  color: #6b7280;
+  font-size: 7.5pt;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.jfp-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 3mm;
+}
+.jfp-title-row h1 {
+  margin: 2mm 0 0;
+  font-size: 17pt;
+  font-weight: 700;
+  line-height: 1.25;
+  word-break: break-word;
+}
+.jfp-status {
+  flex: none;
+  padding: 0.8mm 2.2mm;
+  border: 0.4pt solid #17202a;
+  border-radius: 999px;
+  font-size: 7.5pt;
+  white-space: nowrap;
+}
+.jfp-status.is-not_started {
+  border-color: #2563eb;
+  color: #1d4ed8;
+}
+.jfp-status.is-coming_soon {
+  border-color: #b7791f;
+  background: #fff6dd;
+  color: #8a5a00;
+}
+.jfp-status.is-ongoing {
+  border-color: #15803d;
+  background: #e9f8ee;
+  color: #166534;
+}
+.jfp-status.is-ended {
+  border-color: #9ca3af;
+  color: #6b7280;
+}
+.jfp-location {
+  margin: 2mm 0 0;
+  color: #4b5563;
+  font-size: 8.5pt;
+}
+.jfp-info {
+  display: grid;
+  grid-template-columns: 1.2fr 0.8fr;
+  gap: 2mm 5mm;
+  margin-top: 4mm;
+  padding-top: 3mm;
+  border-top: 0.5pt solid #d1d5db;
+}
+.jfp-info > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6mm;
+  min-width: 0;
+}
+.jfp-info span {
+  color: #6b7280;
+  font-size: 7pt;
+  letter-spacing: 0.04em;
+}
+.jfp-info strong {
+  font-size: 9pt;
+  font-weight: 600;
+  word-break: break-word;
+}
+.jfp-remarks {
+  margin-top: 3mm;
+  padding: 2.5mm 3mm;
+  border-left: 1.2mm solid #17202a;
+  background: #f4f5f7;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.jfp-remarks span {
+  color: #6b7280;
+  font-size: 7pt;
+}
+.jfp-remarks p {
+  margin: 0.8mm 0 0;
+  font-size: 8.5pt;
+  white-space: pre-wrap;
+}
+.jfp-companies {
+  margin-top: 4mm;
+}
+.jfp-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 3mm;
+  padding-bottom: 1.5mm;
+  border-bottom: 0.8pt solid #17202a;
+}
+.jfp-section-head h2 {
+  margin: 0;
+  font-size: 11pt;
+}
+.jfp-section-head span {
+  color: #6b7280;
+  font-size: 7.5pt;
+}
+.jfp-company-list {
+  display: flex;
+  flex-direction: column;
+}
+.jfp-company {
+  display: grid;
+  grid-template-columns: 7mm minmax(0, 1fr) auto;
+  gap: 2.5mm;
+  align-items: start;
+  padding: 2.2mm 0;
+  border-bottom: 0.35pt solid #e2e8f0;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.jfp-index {
+  padding-top: 0.4mm;
+  color: #9ca3af;
+  font-size: 7.5pt;
+  font-variant-numeric: tabular-nums;
+}
+.jfp-company-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5mm;
+  min-width: 0;
+}
+.jfp-company-main strong {
+  font-size: 9.5pt;
+  font-weight: 600;
+  word-break: break-word;
+}
+.jfp-company-main span {
+  color: #6b7280;
+  font-size: 7.5pt;
+  word-break: break-word;
+}
+.jfp-company-side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6mm;
+  align-items: flex-end;
+  color: #4b5563;
+  font-size: 7.5pt;
+  text-align: right;
+}
+.jfp-booth {
+  color: #17202a;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.jfp-empty {
+  margin: 3mm 0 0;
+  color: #6b7280;
+  font-size: 8.5pt;
+}
+.jfp-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 3mm;
+  margin-top: auto;
+  padding-top: 3mm;
+  border-top: 0.4pt solid #d1d5db;
+  color: #6b7280;
+  font-size: 6.5pt;
+}
+@media print {
+  @page {
+    size: A5 portrait;
+    margin: 0;
+  }
+  html,
+  body {
+    background: #ffffff !important;
+  }
+}
+
+@media (max-width: 767px) {
+  .job-fair-info-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .job-fair-comment-login {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

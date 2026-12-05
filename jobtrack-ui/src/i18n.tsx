@@ -24,6 +24,7 @@ import { adminEn, adminZh, adminZhTW } from "./i18n/admin";
 import { adminJa } from "./i18n/adminJa";
 import { adminKo } from "./i18n/adminKo";
 import { adminRu } from "./i18n/adminRu";
+import { jobFairEn, jobFairJa, jobFairKo, jobFairRu, jobFairZh, jobFairZhTW } from "./i18n/jobFair";
 import { ja, ko, ru } from "./i18n/extra";
 import { zhTW } from "./i18n/zhTW";
 
@@ -1437,12 +1438,12 @@ const en: Record<string, string> = {
 };
 
 const dictionaries: Record<Lang, Record<string, string>> = {
-  "zh-CN": { ...zh, ...adminZh },
-  "zh-TW": { ...zhTW, ...adminZhTW },
-  en: { ...en, ...adminEn },
-  ja: { ...ja, ...adminJa },
-  ko: { ...ko, ...adminKo },
-  ru: { ...ru, ...adminRu },
+  "zh-CN": { ...zh, ...adminZh, ...jobFairZh },
+  "zh-TW": { ...zhTW, ...adminZhTW, ...jobFairZhTW },
+  en: { ...en, ...adminEn, ...jobFairEn },
+  ja: { ...ja, ...adminJa, ...jobFairJa },
+  ko: { ...ko, ...adminKo, ...jobFairKo },
+  ru: { ...ru, ...adminRu, ...jobFairRu },
 };
 
 /** Vite 8 对部分 CommonJS 语言包会多包一层 default，这里统一解包。 */

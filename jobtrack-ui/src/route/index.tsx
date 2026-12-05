@@ -11,6 +11,7 @@ import { AccountProfilePage } from "../pages/AccountProfilePage";
 import { AccountTokensPage } from "../pages/AccountTokensPage";
 import { ApplicationDetailPage } from "../pages/ApplicationDetailPage";
 import { DashboardPage } from "../pages/DashboardPage";
+import { JobFairSharedPage } from "../pages/JobFairSharedPage";
 import { OverviewPage } from "../pages/OverviewPage";
 import { ResumesPage } from "../pages/ResumesPage";
 import { ShareManagePage } from "../pages/ShareManagePage";
@@ -36,6 +37,19 @@ import {
 const StatisticsPage = lazy(() =>
   import("../pages/StatisticsPage").then((module) => ({
     default: module.StatisticsPage,
+  })),
+);
+
+// 招聘会页面依赖省市区级联数据（体积较大），同样按路由懒加载。
+const JobFairsPage = lazy(() =>
+  import("../pages/JobFairsPage").then((module) => ({
+    default: module.JobFairsPage,
+  })),
+);
+
+const JobFairDetailPage = lazy(() =>
+  import("../pages/JobFairDetailPage").then((module) => ({
+    default: module.JobFairDetailPage,
   })),
 );
 
@@ -110,6 +124,8 @@ export const appRoutes: RouteObject[] = [
   { path: "/account/cancel/flow", element: <AccountCancelPage /> },
   // 分享页是公开只读页面：访客无需登录即可查看，不套控制台外壳。
   { path: "resume-detail/:uuid", element: <SharedApplicationPage /> },
+  // 招聘会公开页同样无需登录，只读查看招聘会、意向企业与评论。
+  { path: "job-fair-share/:uuid", element: <JobFairSharedPage /> },
   {
     element: <AppLayout />,
     children: [
@@ -122,6 +138,8 @@ export const appRoutes: RouteObject[] = [
       { path: "internship", element: <DashboardPage category="internship" /> },
       { path: "social", element: <DashboardPage category="social" /> },
       { path: "resumes", element: <ResumesPage /> },
+      { path: "job-fairs", element: <PageSuspense><JobFairsPage /></PageSuspense> },
+      { path: "job-fairs/:id", element: <PageSuspense><JobFairDetailPage /></PageSuspense> },
       { path: "shares", element: <ShareManagePage /> },
       { path: "statistics", element: <PageSuspense><StatisticsPage /></PageSuspense> },
       { path: "trash", element: <TrashPage /> },

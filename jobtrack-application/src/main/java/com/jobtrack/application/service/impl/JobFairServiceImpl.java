@@ -1,0 +1,561 @@
+package com.jobtrack.application.service.impl;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.jobtrack.application.mapper.JobFairCompanyMapper;
+import com.jobtrack.application.mapper.JobFairMapper;
+import com.jobtrack.application.mapper.JobFairShareMapper;
+import com.jobtrack.application.pojo.dto.JobFairCompanyCreateDTO;
+import com.jobtrack.application.pojo.dto.JobFairCompanyUpdateDTO;
+import com.jobtrack.application.pojo.dto.JobFairCreateDTO;
+import com.jobtrack.application.pojo.dto.JobFairUpdateDTO;
+import com.jobtrack.application.pojo.po.JobFair;
+import com.jobtrack.application.pojo.po.JobFairCompany;
+import com.jobtrack.application.pojo.po.JobFairShare;
+import com.jobtrack.application.pojo.vo.JobFairCompanyVO;
+import com.jobtrack.application.pojo.vo.JobFairVO;
+import com.jobtrack.application.service.JobFairService;
+import com.jobtrack.common.api.PageResult;
+import com.jobtrack.common.context.TenantContext;
+import com.jobtrack.common.exception.BusinessException;
+import com.jobtrack.common.exception.ErrorCodes;
+import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 招聘会与意向企业实现。
+ *
+ * <p>所有新增、修改、删除操作都先从请求头读取 requestId，并在
+ * {@code job_fair_request} 中占位：已存在说明同一请求此前已经成功执行，
+ * 直接返回 409 拒绝重复执行。占位记录与业务写入处于同一事务，失败时一起回滚。</p>
+ *
+ * <p>新增招聘会：校验请求格式 → 校验必填与时间范围 → 插入并检查受影响行数是否为 1。
+ * 意向企业：新增与修改还要求招聘会存在且尚未开始；修改与删除会校验企业记录
+ * 存在且属于该招聘会。所有写操作都检查受影响行数，不符合预期即抛出异常并回滚。</p>
+ */
+@Service
+@RequiredArgsConstructor
+public class JobFairServiceImpl implements JobFairService {
+
+    private final JobFairMapper jobFairMapper;
+    private final JobFairCompanyMapper companyMapper;
+    private final JobFairShareMapper shareMapper;
+    private final JobFairRequestGuard requestGuard;
+
+    @Override
+    public PageResult<JobFairVO> list(String search, String province, String city,
+                                      String district, int page, int pageSize) {
+        int currentPage = Math.max(page, 1);
+        int currentSize = Math.min(Math.max(pageSize, 1), 100);
+        LambdaQueryWrapper<JobFair> query = Wrappers.lambdaQuery();
+        String keyword = trimToNull(search);
+        if (keyword != null) {
+            query.and(wrapper -> wrapper
+                    .like(JobFair::getName, keyword)
+                    .or().like(JobFair::getProvince, keyword)
+                    .or().like(JobFair::getCity, keyword)
+                    .or().like(JobFair::getDistrict, keyword)
+                    .or().like(JobFair::getAddress, keyword)
+                    .or().like(JobFair::getRemarks, keyword));
+        }
+        // 省市区筛选：只传省份时筛全省，继续选择市 / 区时逐级收窄。
+        String provinceFilter = trimToNull(province);
+        String cityFilter = trimToNull(city);
+        String districtFilter = trimToNull(district);
+        if (provinceFilter != null) {
+            query.eq(JobFair::getProvince, provinceFilter);
+        }
+        if (cityFilter != null) {
+            query.eq(JobFair::getCity, cityFilter);
+        }
+        if (districtFilter != null) {
+            query.eq(JobFair::getDistrict, districtFilter);
+        }
+        query.orderByDesc(JobFair::getCreatedAt);
+
+        Page<JobFair> result = jobFairMapper.selectPage(new Page<>(currentPage, currentSize), query);
+        Map<String, Boolean> shareEnabled = shareEnabledMap(result.getRecords());
+        List<JobFairVO> items = new ArrayList<>();
+        for (JobFair fair : result.getRecords()) {
+            JobFairVO vo = JobFairVO.of(fair, companyCountOf(fair), null);
+            vo.setPublicLinkEnabled(shareEnabled.getOrDefault(fair.getId(), false));
+            items.add(vo);
+        }
+        return PageResult.of(items, result.getTotal(), currentPage, currentSize);
+    }
+
+    @Override
+    public JobFairVO detail(String id) {
+        JobFair fair = requireFair(id);
+        List<JobFairCompany> companies = companyMapper.selectList(
+                Wrappers.<JobFairCompany>lambdaQuery()
+                        .eq(JobFairCompany::getJobFairId, fair.getId())
+                        .orderByAsc(JobFairCompany::getCreatedAt));
+        List<JobFairCompanyVO> companyVOs = new ArrayList<>();
+        for (JobFairCompany company : companies) {
+            companyVOs.add(JobFairCompanyVO.of(company));
+        }
+        JobFairVO vo = JobFairVO.of(fair, companyCountOf(fair), companyVOs);
+        vo.setPublicLinkEnabled(isPublicLinkEnabled(fair.getId()));
+        return vo;
+    }
+
+    @Override
+    @Transactional
+    public JobFairVO create(JobFairCreateDTO request, String requestId) {
+        String normalizedRequestId = requestGuard.normalize(requestId);
+        requestGuard.reserve(normalizedRequestId, "job_fair.create");
+        ensureFairRequestIdUnused(normalizedRequestId);
+
+        JobFair fair = new JobFair();
+        fair.setTenantId(TenantContext.require());
+        fair.setRequestId(normalizedRequestId);
+        fair.setCompanyCount(0);
+        applyFairFields(fair, request);
+
+        int inserted;
+        try {
+            inserted = jobFairMapper.insert(fair);
+        } catch (DuplicateKeyException exception) {
+            throw BusinessException.conflict(ErrorCodes.DUPLICATE_REQUEST,
+                    "请勿重复提交，请关闭后重新打开");
+        }
+        if (inserted != 1) {
+            throw BusinessException.internal(ErrorCodes.JOB_FAIR_INSERT_FAILED,
+                    "招聘会创建失败，请稍后重试");
+        }
+        return JobFairVO.of(fair, 0, List.of());
+    }
+
+    @Override
+    @Transactional
+    public JobFairVO update(String id, JobFairUpdateDTO request, String requestId) {
+        String normalizedRequestId = requestGuard.normalize(requestId);
+        requestGuard.reserve(normalizedRequestId, "job_fair.update");
+        ensureFairRequestIdUnused(normalizedRequestId);
+        JobFair fair = requireFair(id);
+        // 只有「未开始」可以修改；即将开始（开始前 1 天内）、进行中、已结束都拒绝。
+        String status = JobFairVO.resolveStatus(fair.getStartAt(), fair.getEndAt(),
+                LocalDateTime.now());
+        if (!JobFairVO.STATUS_NOT_STARTED.equals(status)) {
+            throw BusinessException.conflict(ErrorCodes.JOB_FAIR_UPDATE_FORBIDDEN,
+                    "招聘会即将开始、进行中或已结束，不能修改基本信息");
+        }
+        // 公开链接启用期间禁止修改基本信息，避免访客看到的内容在分享过程中变化。
+        if (isPublicLinkEnabled(fair.getId())) {
+            throw BusinessException.conflict(ErrorCodes.JOB_FAIR_PUBLIC_LINK_ENABLED,
+                    "公开链接已开启，请先关闭公开链接后再修改招聘会基本信息");
+        }
+
+        fair.setRequestId(normalizedRequestId);
+        applyFairFields(fair, request);
+        fair.setUpdatedAt(LocalDateTime.now());
+
+        int updated;
+        try {
+            updated = jobFairMapper.updateById(fair);
+        } catch (DuplicateKeyException exception) {
+            throw BusinessException.conflict(ErrorCodes.DUPLICATE_REQUEST,
+                    "请勿重复提交，请重新打开编辑窗口");
+        }
+        if (updated != 1) {
+            throw BusinessException.internal(ErrorCodes.JOB_FAIR_UPDATE_FAILED,
+                    "招聘会修改失败，已回滚");
+        }
+        return JobFairVO.of(fair, companyCountOf(fair), null);
+    }
+
+    @Override
+    @Transactional
+    public void delete(String id, String requestId) {
+        String normalizedRequestId = requestGuard.normalize(requestId);
+        requestGuard.reserve(normalizedRequestId, "job_fair.delete");
+        JobFair fair = requireFair(id);
+        assertPublicLinkDisabled(fair.getId());
+        deleteFairData(fair);
+    }
+
+    @Override
+    @Transactional
+    public int batchDelete(List<String> ids, String requestId) {
+        String normalizedRequestId = requestGuard.normalize(requestId);
+        requestGuard.reserve(normalizedRequestId, "job_fair.batch_delete");
+        List<String> normalized = normalizeIds(ids);
+        if (normalized.isEmpty()) {
+            throw BusinessException.badRequest(ErrorCodes.IDS_REQUIRED, "请至少选择一场招聘会");
+        }
+        // 先收集实际存在的招聘会并统一检查公开链接，避免部分删除后才发现被禁止。
+        List<JobFair> fairs = new ArrayList<>();
+        for (String id : normalized) {
+            // 批量删除跳过不存在或不属于当前工作区的记录，与投递批量删除保持一致。
+            JobFair fair = jobFairMapper.selectById(id);
+            if (fair != null) {
+                fairs.add(fair);
+            }
+        }
+        Map<String, Boolean> shareEnabled = shareEnabledMap(fairs);
+        for (JobFair fair : fairs) {
+            if (Boolean.TRUE.equals(shareEnabled.get(fair.getId()))) {
+                throw BusinessException.conflict(ErrorCodes.JOB_FAIR_PUBLIC_LINK_ENABLED,
+                        "所选招聘会中存在已开启的公开链接，请先关闭链接后再删除");
+            }
+        }
+        for (JobFair fair : fairs) {
+            deleteFairData(fair);
+        }
+        return fairs.size();
+    }
+
+    @Override
+    public List<JobFairCompanyVO> companies(String id, String search) {
+        JobFair fair = requireFair(id);
+        LambdaQueryWrapper<JobFairCompany> query = Wrappers.<JobFairCompany>lambdaQuery()
+                .eq(JobFairCompany::getJobFairId, fair.getId());
+        String keyword = trimToNull(search);
+        if (keyword != null) {
+            query.and(wrapper -> wrapper
+                    .like(JobFairCompany::getCompanyName, keyword)
+                    .or().like(JobFairCompany::getBooth, keyword)
+                    .or().like(JobFairCompany::getIndustry, keyword)
+                    .or().like(JobFairCompany::getPosition, keyword)
+                    .or().like(JobFairCompany::getContact, keyword)
+                    .or().like(JobFairCompany::getContactPhone, keyword)
+                    .or().like(JobFairCompany::getRemark, keyword));
+        }
+        query.orderByAsc(JobFairCompany::getCreatedAt);
+        List<JobFairCompany> companies = companyMapper.selectList(query);
+        List<JobFairCompanyVO> result = new ArrayList<>();
+        for (JobFairCompany company : companies) {
+            result.add(JobFairCompanyVO.of(company));
+        }
+        return result;
+    }
+
+    @Override
+    @Transactional
+    public JobFairCompanyVO addCompany(String id, JobFairCompanyCreateDTO request,
+                                       String requestId) {
+        String normalizedRequestId = requestGuard.normalize(requestId);
+        requestGuard.reserve(normalizedRequestId, "job_fair.company.create");
+        ensureCompanyRequestIdUnused(normalizedRequestId);
+        JobFair fair = requireFair(id);
+        assertCompanyEditable(fair);
+
+        JobFairCompany company = new JobFairCompany();
+        company.setTenantId(TenantContext.require());
+        company.setJobFairId(fair.getId());
+        company.setRequestId(normalizedRequestId);
+        applyCompanyFields(company, request);
+
+        int inserted;
+        try {
+            inserted = companyMapper.insert(company);
+        } catch (DuplicateKeyException exception) {
+            throw BusinessException.conflict(ErrorCodes.DUPLICATE_REQUEST,
+                    "请勿重复提交，请关闭后重新打开");
+        }
+        if (inserted != 1) {
+            throw BusinessException.internal(ErrorCodes.JOB_FAIR_COMPANY_INSERT_FAILED,
+                    "意向企业新增失败，已回滚");
+        }
+        // 企业数量同步到主表；更新失败时抛异常，连同企业插入一起回滚。
+        changeCompanyCount(fair.getId(), 1);
+        return JobFairCompanyVO.of(company);
+    }
+
+    @Override
+    @Transactional
+    public JobFairCompanyVO updateCompany(String id, String companyId,
+                                          JobFairCompanyUpdateDTO request, String requestId) {
+        String normalizedRequestId = requestGuard.normalize(requestId);
+        requestGuard.reserve(normalizedRequestId, "job_fair.company.update");
+        ensureCompanyRequestIdUnused(normalizedRequestId);
+        JobFair fair = requireFair(id);
+        assertCompanyEditable(fair);
+        JobFairCompany company = requireCompany(companyId, fair.getId());
+
+        company.setRequestId(normalizedRequestId);
+        applyCompanyFields(company, request);
+        company.setUpdatedAt(LocalDateTime.now());
+
+        int updated;
+        try {
+            updated = companyMapper.updateById(company);
+        } catch (DuplicateKeyException exception) {
+            throw BusinessException.conflict(ErrorCodes.DUPLICATE_REQUEST,
+                    "请勿重复提交，请重新打开编辑窗口");
+        }
+        if (updated != 1) {
+            throw BusinessException.internal(ErrorCodes.JOB_FAIR_COMPANY_UPDATE_FAILED,
+                    "意向企业修改失败，已回滚");
+        }
+        return JobFairCompanyVO.of(company);
+    }
+
+    @Override
+    @Transactional
+    public void deleteCompany(String id, String companyId, String requestId) {
+        String normalizedRequestId = requestGuard.normalize(requestId);
+        requestGuard.reserve(normalizedRequestId, "job_fair.company.delete");
+        JobFair fair = requireFair(id);
+        JobFairCompany company = requireCompany(companyId, fair.getId());
+        int deleted = companyMapper.deleteById(company.getId());
+        if (deleted != 1) {
+            throw BusinessException.internal(ErrorCodes.JOB_FAIR_COMPANY_DELETE_FAILED,
+                    "意向企业删除失败，已回滚");
+        }
+        // 企业数量同步到主表；更新失败时抛异常，连同企业删除一起回滚。
+        changeCompanyCount(fair.getId(), -1);
+    }
+
+    /** 公开链接启用或招聘会开始后（含进行中与已结束）不允许新增、修改意向企业。 */
+    private void assertCompanyEditable(JobFair fair) {
+        if (isPublicLinkEnabled(fair.getId())) {
+            throw BusinessException.conflict(ErrorCodes.JOB_FAIR_PUBLIC_LINK_ENABLED,
+                    "公开链接已开启，请先关闭公开链接后再维护意向企业");
+        }
+        if (fair.getStartAt() != null && !LocalDateTime.now().isBefore(fair.getStartAt())) {
+            throw BusinessException.conflict(ErrorCodes.JOB_FAIR_CLOSED,
+                    "招聘会已开始或已结束，不能继续维护意向企业");
+        }
+    }
+
+    private void applyFairFields(JobFair fair, JobFairCreateDTO request) {
+        String name = requireText(request.getName(), ErrorCodes.NAME_REQUIRED,
+                "请输入招聘会名称", 128, ErrorCodes.NAME_TOO_LONG,
+                "招聘会名称不能超过 128 个字符");
+        String province = requireText(request.getProvince(), ErrorCodes.LOCATION_REQUIRED,
+                "请选择省份", 64, ErrorCodes.LOCATION_REQUIRED,
+                "省份不能超过 64 个字符");
+        String city = requireText(request.getCity(), ErrorCodes.LOCATION_REQUIRED,
+                "请选择城市", 64, ErrorCodes.LOCATION_REQUIRED,
+                "城市不能超过 64 个字符");
+        String district = requireText(request.getDistrict(), ErrorCodes.LOCATION_REQUIRED,
+                "请选择区县", 64, ErrorCodes.LOCATION_REQUIRED,
+                "区县不能超过 64 个字符");
+        String address = requireText(request.getAddress(), ErrorCodes.ADDRESS_REQUIRED,
+                "请输入详细地点", 255, ErrorCodes.ADDRESS_REQUIRED,
+                "详细地点不能超过 255 个字符");
+        if (request.getStartAt() == null || request.getEndAt() == null) {
+            throw BusinessException.badRequest(ErrorCodes.RANGE_REQUIRED, "请选择招聘会起止时间");
+        }
+        if (!request.getEndAt().isAfter(request.getStartAt())) {
+            throw BusinessException.badRequest(ErrorCodes.INVALID_RANGE,
+                    "结束时间必须晚于开始时间");
+        }
+        if (request.getExpectedCompanyCount() != null && request.getExpectedCompanyCount() < 0) {
+            throw BusinessException.badRequest(ErrorCodes.INVALID_PARAMS,
+                    "预期企业数量不能为负数");
+        }
+        String remarks = trimToNull(request.getRemarks());
+        if (remarks != null && remarks.length() > 1000) {
+            throw BusinessException.badRequest(ErrorCodes.TEXT_TOO_LONG,
+                    "备注不能超过 1000 个字符");
+        }
+
+        fair.setName(name);
+        fair.setProvince(province);
+        fair.setCity(city);
+        fair.setDistrict(district);
+        fair.setAddress(address);
+        fair.setExpectedCompanyCount(request.getExpectedCompanyCount());
+        fair.setStartAt(request.getStartAt());
+        fair.setEndAt(request.getEndAt());
+        fair.setRemarks(remarks);
+    }
+
+    private void applyCompanyFields(JobFairCompany company, JobFairCompanyCreateDTO request) {
+        String companyName = requireText(request.getCompanyName(), ErrorCodes.COMPANY_REQUIRED,
+                "请输入企业名称", 128, ErrorCodes.COMPANY_TOO_LONG,
+                "企业名称不能超过 128 个字符");
+        String booth = requireText(request.getBooth(), ErrorCodes.BOOTH_REQUIRED,
+                "请输入展位", 64, ErrorCodes.BOOTH_REQUIRED,
+                "展位不能超过 64 个字符");
+        String industry = optionalText(request.getIndustry(), 64, "行业不能超过 64 个字符");
+        String position = optionalText(request.getPosition(), 128, "意向岗位不能超过 128 个字符");
+        String contact = optionalText(request.getContact(), 64, "联系人不能超过 64 个字符");
+        String contactPhone = optionalText(request.getContactPhone(), 64,
+                "联系电话不能超过 64 个字符");
+        String remark = optionalText(request.getRemark(), 500, "备注不能超过 500 个字符");
+
+        company.setCompanyName(companyName);
+        company.setBooth(booth);
+        company.setIndustry(industry);
+        company.setPosition(position);
+        company.setContact(contact);
+        company.setContactPhone(contactPhone);
+        company.setRemark(remark);
+    }
+
+    private String requireText(String value, String emptyCode, String emptyMessage,
+                               int maxLength, String tooLongCode, String tooLongMessage) {
+        String text = trimToNull(value);
+        if (text == null) {
+            throw BusinessException.badRequest(emptyCode, emptyMessage);
+        }
+        if (text.length() > maxLength) {
+            throw BusinessException.badRequest(tooLongCode, tooLongMessage);
+        }
+        return text;
+    }
+
+    private String optionalText(String value, int maxLength, String message) {
+        String text = trimToNull(value);
+        if (text != null && text.length() > maxLength) {
+            throw BusinessException.badRequest(ErrorCodes.TEXT_TOO_LONG, message);
+        }
+        return text;
+    }
+
+    private void ensureFairRequestIdUnused(String requestId) {
+        Long existing = jobFairMapper.selectCount(
+                new QueryWrapper<JobFair>().eq("request_id", requestId));
+        if (existing != null && existing > 0) {
+            throw BusinessException.conflict(ErrorCodes.DUPLICATE_REQUEST,
+                    "请勿重复提交，请关闭后重新打开");
+        }
+    }
+
+    private void ensureCompanyRequestIdUnused(String requestId) {
+        Long existing = companyMapper.selectCount(
+                new QueryWrapper<JobFairCompany>().eq("request_id", requestId));
+        if (existing != null && existing > 0) {
+            throw BusinessException.conflict(ErrorCodes.DUPLICATE_REQUEST,
+                    "请勿重复提交，请关闭后重新打开");
+        }
+    }
+
+    /** 公开链接处于启用状态时，禁止修改或删除招聘会基本信息。 */
+    private void assertPublicLinkDisabled(String jobFairId) {
+        if (isPublicLinkEnabled(jobFairId)) {
+            throw BusinessException.conflict(ErrorCodes.JOB_FAIR_PUBLIC_LINK_ENABLED,
+                    "公开链接已开启，请先关闭公开链接后再删除招聘会");
+        }
+    }
+
+    private boolean isPublicLinkEnabled(String jobFairId) {
+        JobFairShare share = shareMapper.selectOne(Wrappers.<JobFairShare>lambdaQuery()
+                .eq(JobFairShare::getTenantId, TenantContext.require())
+                .eq(JobFairShare::getJobFairId, jobFairId));
+        return share != null && Boolean.TRUE.equals(share.getEnabled());
+    }
+
+    /** 批量查询当前租户下指定招聘会的公开链接启用状态。 */
+    private Map<String, Boolean> shareEnabledMap(List<JobFair> fairs) {
+        Map<String, Boolean> result = new HashMap<>();
+        if (fairs == null || fairs.isEmpty()) {
+            return result;
+        }
+        List<String> ids = new ArrayList<>();
+        for (JobFair fair : fairs) {
+            if (fair != null && fair.getId() != null) {
+                ids.add(fair.getId());
+            }
+        }
+        if (ids.isEmpty()) {
+            return result;
+        }
+        List<JobFairShare> shares = shareMapper.selectList(Wrappers.<JobFairShare>lambdaQuery()
+                .eq(JobFairShare::getTenantId, TenantContext.require())
+                .in(JobFairShare::getJobFairId, ids));
+        for (JobFairShare share : shares) {
+            result.put(share.getJobFairId(), Boolean.TRUE.equals(share.getEnabled()));
+        }
+        return result;
+    }
+
+    private JobFair requireFair(String id) {
+        if (id == null || id.isBlank()) {
+            throw BusinessException.badRequest(ErrorCodes.INVALID_ID, "招聘会编号不正确");
+        }
+        JobFair fair = jobFairMapper.selectById(id);
+        if (fair == null) {
+            throw BusinessException.notFound(ErrorCodes.JOB_FAIR_NOT_FOUND, "招聘会不存在");
+        }
+        return fair;
+    }
+
+    private JobFairCompany requireCompany(String companyId, String jobFairId) {
+        if (companyId == null || companyId.isBlank()) {
+            throw BusinessException.badRequest(ErrorCodes.INVALID_ID, "意向企业编号不正确");
+        }
+        JobFairCompany company = companyMapper.selectById(companyId);
+        if (company == null) {
+            throw BusinessException.notFound(ErrorCodes.JOB_FAIR_COMPANY_NOT_FOUND,
+                    "意向企业不存在");
+        }
+        if (!jobFairId.equals(company.getJobFairId())) {
+            throw BusinessException.notFound(ErrorCodes.JOB_FAIR_COMPANY_MISMATCH,
+                    "该意向企业不属于此招聘会");
+        }
+        return company;
+    }
+
+    private void deleteFairData(JobFair fair) {
+        // 先清理子表再删招聘会；招聘会删除失败会连同子表一起回滚。
+        companyMapper.delete(Wrappers.<JobFairCompany>lambdaQuery()
+                .eq(JobFairCompany::getJobFairId, fair.getId()));
+        int deleted = jobFairMapper.deleteById(fair.getId());
+        if (deleted != 1) {
+            throw BusinessException.internal(ErrorCodes.JOB_FAIR_DELETE_FAILED,
+                    "招聘会删除失败，已回滚");
+        }
+    }
+
+    private long countCompanies(String jobFairId) {
+        Long count = companyMapper.selectCount(Wrappers.<JobFairCompany>lambdaQuery()
+                .eq(JobFairCompany::getJobFairId, jobFairId));
+        return count == null ? 0L : count;
+    }
+
+    /** 优先使用主表同步的企业数量；旧数据为空时回源子表统计。 */
+    private long companyCountOf(JobFair fair) {
+        return fair.getCompanyCount() == null
+                ? countCompanies(fair.getId())
+                : Math.max(fair.getCompanyCount(), 0);
+    }
+
+    /** 企业新增 / 删除后同步主表 company_count，失败时由事务整体回滚。 */
+    private void changeCompanyCount(String jobFairId, int delta) {
+        int updated = jobFairMapper.update(null, Wrappers.<JobFair>lambdaUpdate()
+                .eq(JobFair::getId, jobFairId)
+                .setSql("company_count = GREATEST(COALESCE(company_count, 0) + "
+                        + delta + ", 0)"));
+        if (updated != 1) {
+            throw BusinessException.internal(ErrorCodes.JOB_FAIR_UPDATE_FAILED,
+                    "招聘会企业数量同步失败，已回滚");
+        }
+    }
+
+    private List<String> normalizeIds(List<String> ids) {
+        LinkedHashSet<String> unique = new LinkedHashSet<>();
+        if (ids != null) {
+            for (String id : ids) {
+                String value = trimToNull(id);
+                if (value != null) {
+                    unique.add(value);
+                }
+            }
+        }
+        return new ArrayList<>(unique);
+    }
+
+    private String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String text = value.trim();
+        return text.isEmpty() ? null : text;
+    }
+}

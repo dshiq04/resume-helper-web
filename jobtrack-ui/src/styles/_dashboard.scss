@@ -21,6 +21,20 @@
   letter-spacing: 0.18em;
   text-transform: uppercase;
 }
+.page-head-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.page-head-title-row h1 {
+  margin: 0;
+}
+.page-head-title-extra {
+  display: inline-flex;
+  align-items: center;
+}
 .page-head h1 {
   margin: 0 0 6px;
   font-family: var(--serif);
