@@ -50,6 +50,7 @@ export const adminKo: Record<string, string> = {
   "admin.tabProfile": "프로필",
   "admin.tabTokens": "액세스 코드 및 사용 현황",
   "admin.tabApplications": "지원 내역",
+  "admin.tabJobFairs": "채용 설명회",
   "admin.tabResumes": "이력서 라이브러리",
   "admin.tabSecurity": "계정 보안",
   "admin.tabAgreement": "사용자 약관",

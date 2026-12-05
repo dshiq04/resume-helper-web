@@ -32,11 +32,24 @@ public interface JobFairService {
     /** 修改招聘会基本信息；requestId 来自请求头 X-Request-Id。 */
     JobFairVO update(String id, JobFairUpdateDTO request, String requestId);
 
+    /**
+     * 管理员代用户修改招聘会基本信息，忽略公开链接启用限制。
+     *
+     * <p>除公开链接外，其余校验与本人端完全一致（仍要求未开始状态）。</p>
+     */
+    JobFairVO updateAsAdmin(String id, JobFairUpdateDTO request, String requestId);
+
     /** 删除招聘会并清理其下的意向企业；requestId 来自请求头 X-Request-Id。 */
     void delete(String id, String requestId);
 
+    /** 管理员代用户删除招聘会，忽略公开链接启用限制。 */
+    void deleteAsAdmin(String id, String requestId);
+
     /** 批量删除招聘会，返回实际删除条数；requestId 来自请求头 X-Request-Id。 */
     int batchDelete(List<String> ids, String requestId);
+
+    /** 管理员代用户批量删除招聘会，忽略公开链接启用限制。 */
+    int batchDeleteAsAdmin(List<String> ids, String requestId);
 
     /** 查询某场招聘会的意向企业，search 模糊匹配企业名称、展位、行业、岗位等。 */
     List<JobFairCompanyVO> companies(String id, String search);
@@ -44,9 +57,16 @@ public interface JobFairService {
     /** 新增意向企业：校验请求 ID、招聘会存在且尚未开始；requestId 来自请求头 X-Request-Id。 */
     JobFairCompanyVO addCompany(String id, JobFairCompanyCreateDTO request, String requestId);
 
+    /** 管理员代用户新增意向企业，忽略公开链接启用限制，仍要求招聘会尚未开始。 */
+    JobFairCompanyVO addCompanyAsAdmin(String id, JobFairCompanyCreateDTO request, String requestId);
+
     /** 修改意向企业：校验请求 ID、招聘会存在且尚未开始、记录存在且属于该招聘会。 */
     JobFairCompanyVO updateCompany(String id, String companyId,
                                    JobFairCompanyUpdateDTO request, String requestId);
+
+    /** 管理员代用户修改意向企业，忽略公开链接启用限制，仍要求招聘会尚未开始。 */
+    JobFairCompanyVO updateCompanyAsAdmin(String id, String companyId,
+                                          JobFairCompanyUpdateDTO request, String requestId);
 
     /** 删除意向企业：校验请求 ID、招聘会存在、记录存在且属于该招聘会。 */
     void deleteCompany(String id, String companyId, String requestId);

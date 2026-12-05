@@ -1,5 +1,6 @@
 package com.jobtrack.application.pojo.vo;
 
+import com.jobtrack.application.pojo.po.JobFair;
 import com.jobtrack.application.pojo.po.PendingEvent;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
@@ -27,6 +28,11 @@ public class CalendarItemVO {
             allowableValues = {"pending", "written", "interview"}, example = "interview")
     private String eventType;
 
+    @Schema(description = "记录来源：pendingEvent 手工事项 / jobFair 招聘会",
+            allowableValues = {"pendingEvent", "jobFair"}, accessMode = Schema.AccessMode.READ_ONLY,
+            example = "jobFair")
+    private String sourceType;
+
     @Schema(description = "事项起始时间，服务器时区的 ISO-8601（秒为 0 时省略秒位）；"
             + "月视图按它的日期分组，没有起始时间的事项不会出现在日历中",
             example = "2026-12-10T14:30:00")
@@ -41,8 +47,21 @@ public class CalendarItemVO {
         vo.setId(event.getId());
         vo.setCompanyName(event.getCompanyName());
         vo.setEventType(event.getEventType());
+        vo.setSourceType(PendingEventVO.SOURCE_PENDING_EVENT);
         vo.setStartAt(event.getStartAt() == null ? null : event.getStartAt().toString());
         vo.setEndAt(event.getEndAt() == null ? null : event.getEndAt().toString());
+        return vo;
+    }
+
+    /** 招聘会进入日历时统一按「待定」颜色展示，并标记来源以便前端跳转招聘会详情。 */
+    public static CalendarItemVO of(JobFair fair) {
+        CalendarItemVO vo = new CalendarItemVO();
+        vo.setId(fair.getId());
+        vo.setCompanyName(fair.getName());
+        vo.setEventType("pending");
+        vo.setSourceType(PendingEventVO.SOURCE_JOB_FAIR);
+        vo.setStartAt(fair.getStartAt() == null ? null : fair.getStartAt().toString());
+        vo.setEndAt(fair.getEndAt() == null ? null : fair.getEndAt().toString());
         return vo;
     }
 

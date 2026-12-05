@@ -624,6 +624,7 @@ export const zhTW: Record<string, string> = {
   "share.manage.reopen": "重新啟用",
   "share.manage.reopened": "連結已重新啟用",
   "share.manage.closed": "連結已關閉",
+  "share.manage.enabledLocked": "分享連結已開啟，請先關閉後再修改或刪除",
   "share.manage.deleteTitle": "刪除分享連結",
   "share.manage.deleteConfirm": "刪除後該連結及其留言、讚踩紀錄都會一併清除，且無法復原。確認刪除？",
   "share.manage.deleted": "分享連結已刪除",

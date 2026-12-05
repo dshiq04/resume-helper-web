@@ -1,5 +1,6 @@
 package com.jobtrack.application.pojo.vo;
 
+import com.jobtrack.application.pojo.po.JobFair;
 import com.jobtrack.application.pojo.po.PendingEvent;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
@@ -15,8 +16,9 @@ import java.time.LocalDateTime;
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
-@Schema(description = "待处理事项视图：仪表盘上的一条待定/笔试/面试日程，被仪表盘聚合、事项分页列表、"
-        + "事项详情与新增/修改接口返回（管理端查看用户数据同样复用）；state 由服务端按当前时间推导")
+@Schema(description = "待处理事项视图：仪表盘上的一条待定/笔试/面试日程，或由 job_fair 表转换的招聘会；"
+        + "被仪表盘聚合、事项分页列表、事项详情与新增/修改接口返回（管理端查看用户数据同样复用）；"
+        + "sourceType 区分来源，state 由服务端按当前时间推导")
 public class PendingEventVO {
 
     /** 暂未开始：距起始时间超过 20 分钟。 */
@@ -28,11 +30,28 @@ public class PendingEventVO {
     /** 已结束：当前时间晚于终止时间。 */
     public static final String STATE_ENDED = "ended";
 
-    @Schema(description = "事项编号（雪花算法字符串），修改、删除、查看详情接口都使用它",
-            accessMode = Schema.AccessMode.READ_ONLY, example = "1853216789901234567")
+    /** 来源：pending_events 表中手工维护的待处理事项。 */
+    public static final String SOURCE_PENDING_EVENT = "pendingEvent";
+    /** 来源：job_fair 表中维护的招聘会。 */
+    public static final String SOURCE_JOB_FAIR = "jobFair";
+
+    @Schema(description = "事项编号（雪花算法字符串），修改、删除、查看详情接口都使用它；"
+            + "来源为招聘会时即招聘会编号", accessMode = Schema.AccessMode.READ_ONLY,
+            example = "1853216789901234567")
     private String id;
 
-    @Schema(description = "事项关联的公司名称，新增时必填，最长 255 字符", example = "字节跳动")
+    /**
+     * 记录来源：pendingEvent 手工事项 / jobFair 招聘会。
+     * 招聘会条目只参与展示，修改、删除应回到招聘会管理页处理。
+     */
+    @Schema(description = "记录来源：pendingEvent 手工维护的待处理事项 / jobFair 招聘会；"
+            + "招聘会条目只读，修改与删除请前往招聘会管理页",
+            allowableValues = {"pendingEvent", "jobFair"}, accessMode = Schema.AccessMode.READ_ONLY,
+            example = "jobFair")
+    private String sourceType;
+
+    @Schema(description = "事项关联的公司名称（招聘会条目为招聘会名称），新增时必填，最长 255 字符",
+            example = "字节跳动")
     private String companyName;
 
     @Schema(description = "事项类型：pending 待定 / written 笔试 / interview 面试",
@@ -76,6 +95,7 @@ public class PendingEventVO {
     public static PendingEventVO of(PendingEvent event, LocalDateTime now) {
         PendingEventVO vo = new PendingEventVO();
         vo.setId(event.getId());
+        vo.setSourceType(SOURCE_PENDING_EVENT);
         vo.setCompanyName(event.getCompanyName());
         vo.setEventType(event.getEventType());
         vo.setState(stateAt(now, event.getStartAt(), event.getEndAt()));
@@ -85,6 +105,47 @@ public class PendingEventVO {
         vo.setNotes(event.getNotes());
         vo.setApplicationId(event.getApplicationId());
         return vo;
+    }
+
+    /**
+     * 招聘会转成仪表盘待处理事项：统一归入「待定」页签，保留名称、起止时间与地点备注，
+     * 并标记 sourceType=jobFair，前端点击时跳转招聘会详情而不是待处理事项详情。
+     */
+    public static PendingEventVO ofJobFair(JobFair fair, LocalDateTime now) {
+        PendingEventVO vo = new PendingEventVO();
+        vo.setId(fair.getId());
+        vo.setSourceType(SOURCE_JOB_FAIR);
+        vo.setCompanyName(fair.getName());
+        vo.setEventType("pending");
+        vo.setState(stateAt(now, fair.getStartAt(), fair.getEndAt()));
+        vo.setStartAt(fair.getStartAt() == null ? null : fair.getStartAt().toString());
+        vo.setEndAt(fair.getEndAt() == null ? null : fair.getEndAt().toString());
+        vo.setLink("");
+        vo.setNotes(buildJobFairNotes(fair));
+        return vo;
+    }
+
+    /** 招聘会备注：地点在前，用户备注追加在后。 */
+    private static String buildJobFairNotes(JobFair fair) {
+        StringBuilder builder = new StringBuilder();
+        append(builder, fair.getProvince());
+        append(builder, fair.getCity());
+        append(builder, fair.getDistrict());
+        append(builder, fair.getAddress());
+        if (fair.getRemarks() != null && !fair.getRemarks().isBlank()) {
+            append(builder, fair.getRemarks().trim());
+        }
+        return builder.length() == 0 ? null : builder.toString();
+    }
+
+    private static void append(StringBuilder builder, String value) {
+        if (value == null || value.isBlank()) {
+            return;
+        }
+        if (builder.length() > 0) {
+            builder.append(' ');
+        }
+        builder.append(value.trim());
     }
 
     /**

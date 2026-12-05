@@ -19,7 +19,7 @@ import {
   ReloadOutlined,
 } from "@ant-design/icons";
 import { useNavigate, useParams } from "react-router-dom";
-import { jobFairApi } from "../api/jobFairs";
+import { jobFairApiFor } from "../api/jobFairs";
 import type { JobFair, JobFairCompany } from "../api/types";
 import { JobFairCompanyModal } from "../components/JobFairCompanyModal";
 import { JobFairPrintButton } from "../components/JobFairPrintButton";
@@ -37,12 +37,15 @@ import { uuidv4 } from "../utils/uuid";
  * <p>状态由后端按服务器时间计算；招聘会进行中或已结束后，新增、修改企业
  * 都会被后端拒绝，前端同时禁用相关操作并给出提示；删除仅校验记录是否存在。</p>
  */
-export function JobFairDetailPage() {
+export function JobFairDetailPage({ adminUserId }: { adminUserId?: string } = {}) {
   const { t } = useI18n();
   const { message } = AntdApp.useApp();
   const navigate = useNavigate();
   const params = useParams<{ id: string }>();
   const id = params.id ?? "";
+  // 管理员代管指定用户的招聘会时，复用同一套界面，仅切换数据接口与返回路径。
+  const api = useMemo(() => jobFairApiFor(adminUserId), [adminUserId]);
+  const backTarget = adminUserId ? `/admin/users/${adminUserId}?tab=job-fairs` : "/job-fairs";
   const [fair, setFair] = useState<JobFair | null>(null);
   const [companies, setCompanies] = useState<JobFairCompany[]>([]);
   const [loading, setLoading] = useState(true);
@@ -61,7 +64,7 @@ export function JobFairDetailPage() {
     }
     setLoading(true);
     try {
-      const data = await jobFairApi.detail(id);
+      const data = await api.detail(id);
       setFair(data);
       setCompanies(data.companies ?? []);
       setNotFound(false);
@@ -73,7 +76,7 @@ export function JobFairDetailPage() {
     } finally {
       setLoading(false);
     }
-  }, [id, message]);
+  }, [api, id, message]);
 
   useEffect(() => {
     void loadDetail();
@@ -85,7 +88,7 @@ export function JobFairDetailPage() {
     }
     setCompanyLoading(true);
     try {
-      setCompanies(await jobFairApi.companies(id, value.trim()));
+      setCompanies(await api.companies(id, value.trim()));
       setSearch(value);
     } catch (error) {
       message.error(errorMessage(error));
@@ -99,7 +102,7 @@ export function JobFairDetailPage() {
       return;
     }
     try {
-      await jobFairApi.removeCompany(id, company.id, uuidv4());
+      await api.removeCompany(id, company.id, uuidv4());
       message.success(t("jobFair.detail.companyDeleted"));
       await loadDetail();
     } catch (error) {
@@ -108,7 +111,7 @@ export function JobFairDetailPage() {
   };
 
   const closed = fair ? isJobFairClosed(fair.status) : false;
-  const linkLocked = Boolean(fair?.publicLinkEnabled);
+  const linkLocked = !adminUserId && Boolean(fair?.publicLinkEnabled);
   const companyLocked = closed || linkLocked;
 
   const columns = useMemo<TableColumnsType<JobFairCompany>>(
@@ -208,7 +211,7 @@ export function JobFairDetailPage() {
           </div>
         }
       >
-        <Button type="primary" icon={<ArrowLeftOutlined />} onClick={() => navigate("/job-fairs")}>
+        <Button type="primary" icon={<ArrowLeftOutlined />} onClick={() => navigate(backTarget)}>
           {t("jobFair.detail.back")}
         </Button>
       </Empty>
@@ -234,7 +237,7 @@ export function JobFairDetailPage() {
             >
               {t("jobFair.refresh")}
             </Button>
-            <Button icon={<ArrowLeftOutlined />} onClick={() => navigate("/job-fairs")}>
+            <Button icon={<ArrowLeftOutlined />} onClick={() => navigate(backTarget)}>
               {t("jobFair.detail.back")}
             </Button>
           </>
@@ -352,6 +355,7 @@ export function JobFairDetailPage() {
         open={modalOpen}
         jobFairId={id}
         editing={editingCompany}
+        adminUserId={adminUserId}
         onClose={() => {
           setModalOpen(false);
           setEditingCompany(null);
@@ -362,6 +366,7 @@ export function JobFairDetailPage() {
       <JobFairShareModal
         open={shareOpen}
         jobFairId={id}
+        adminUserId={adminUserId}
         onClose={() => setShareOpen(false)}
       />
     </>

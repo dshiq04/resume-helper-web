@@ -83,6 +83,7 @@ public class ApplicationCollectionController {
     @Operation(summary = "修改投递集", operationId = "updateApplicationCollection", description = """
             修改投递集基本信息（名称、有效期、公开方式、密码、评论设置）。
             规则与创建一致，并额外要求 requestId；重复提交返回 409。
+            关联分享链接处于已开启状态时禁止修改，需先在分享管理页关闭链接。
             变更会同步到关联的 share_link 并清理其门禁缓存，访客侧立即生效；
             分享记录缺失或更新条数不符时整体回滚。""")
     @PutMapping("/{id}")

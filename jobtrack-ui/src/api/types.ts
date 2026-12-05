@@ -726,6 +726,8 @@ export type PendingEventState = "notStarted" | "comingSoon" | "ongoing" | "ended
 
 export interface PendingEvent {
   id: string;
+  /** 来源：pendingEvent 手工事项 / jobFair 招聘会；招聘会条目只读，点击跳转招聘会详情。 */
+  sourceType?: "pendingEvent" | "jobFair";
   companyName: string;
   eventType: PendingEventType;
   state?: PendingEventState;
@@ -781,6 +783,8 @@ export interface CalendarItem {
   id: string;
   companyName: string;
   eventType: PendingEventType;
+  /** 来源：pendingEvent 手工事项 / jobFair 招聘会。 */
+  sourceType?: "pendingEvent" | "jobFair";
   startAt: string;
   endAt: string;
 }

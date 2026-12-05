@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { App as AntdApp, Avatar, Modal, Skeleton, Tag } from "antd";
 import { UserOutlined } from "@ant-design/icons";
+import { useNavigate } from "react-router-dom";
 import { dashboardApi, pendingEventApi } from "../api/dashboard";
 import type { DashboardData, PendingEvent } from "../api/types";
 import { CalendarBoard } from "./CalendarBoard";
@@ -22,6 +23,7 @@ import { formatDate, notifyDataChanged, openExternalLink } from "../utils/format
 export function DashboardPanel() {
   const { t } = useI18n();
   const { message } = AntdApp.useApp();
+  const navigate = useNavigate();
   const user = useAppSelector((state) => state.auth.user);
 
   const [data, setData] = useState<DashboardData | null>(null);
@@ -66,6 +68,11 @@ export function DashboardPanel() {
   }, [load, month]);
 
   const openDetail = (event: PendingEvent) => {
+    // 招聘会来自 job_fair 表，点击后直接跳到招聘会详情页，不走待处理事项的修改/删除接口。
+    if (event.sourceType === "jobFair") {
+      navigate(`/job-fairs/${event.id}`);
+      return;
+    }
     setDetailEvent(event);
     setDetailOpen(true);
   };
@@ -123,7 +130,13 @@ export function DashboardPanel() {
     }
   };
 
-  const goToLink = (event: PendingEvent) => openExternalLink(event.link);
+  const goToLink = (event: PendingEvent) => {
+    if (event.sourceType === "jobFair") {
+      navigate(`/job-fairs/${event.id}`);
+      return;
+    }
+    openExternalLink(event.link);
+  };
 
   /**
    * 删除当日详情中的事项：先校验事项是否仍存在（不存在时后端报错，不执行删除），
@@ -239,6 +252,9 @@ export function DashboardPanel() {
                   <Tag className={`board-tag type-${item.eventType}`}>
                     {t(`board.type.${item.eventType}`)}
                   </Tag>
+                  {item.sourceType === "jobFair" && (
+                    <Tag className="board-tag is-job-fair">{t("nav.jobFairs")}</Tag>
+                  )}
                   {item.state && (
                     <Tag className={`board-tag state-${item.state}`}>
                       {t(`board.state.${item.state}`)}
@@ -250,20 +266,24 @@ export function DashboardPanel() {
                   <button type="button" className="board-link-btn" onClick={() => goToLink(item)}>
                     {t("board.go")}
                   </button>
-                  <button
-                    type="button"
-                    className="board-link-btn is-edit"
-                    onClick={() => void openEdit(item)}
-                  >
-                    {t("common.edit")}
-                  </button>
-                  <button
-                    type="button"
-                    className="board-link-btn is-delete"
-                    onClick={() => void removeDayItem(item)}
-                  >
-                    {t("common.delete")}
-                  </button>
+                  {item.sourceType !== "jobFair" && (
+                    <>
+                      <button
+                        type="button"
+                        className="board-link-btn is-edit"
+                        onClick={() => void openEdit(item)}
+                      >
+                        {t("common.edit")}
+                      </button>
+                      <button
+                        type="button"
+                        className="board-link-btn is-delete"
+                        onClick={() => void removeDayItem(item)}
+                      >
+                        {t("common.delete")}
+                      </button>
+                    </>
+                  )}
                 </div>
               </article>
             ))}

@@ -6,12 +6,22 @@ import com.jobtrack.application.pojo.po.ApplicationRecord;
 import com.jobtrack.application.pojo.po.Resume;
 import com.jobtrack.application.pojo.dto.ApplicationDTO;
 import com.jobtrack.application.pojo.dto.ApplicationUpdateDTO;
+import com.jobtrack.application.pojo.dto.IdsDTO;
+import com.jobtrack.application.pojo.dto.JobFairCompanyCreateDTO;
+import com.jobtrack.application.pojo.dto.JobFairCompanyUpdateDTO;
+import com.jobtrack.application.pojo.dto.JobFairCreateDTO;
+import com.jobtrack.application.pojo.dto.JobFairShareSettingsDTO;
+import com.jobtrack.application.pojo.dto.JobFairShareStatusDTO;
+import com.jobtrack.application.pojo.dto.JobFairUpdateDTO;
 import com.jobtrack.application.pojo.dto.PendingEventDTO;
 import com.jobtrack.application.pojo.dto.PendingEventUpdateDTO;
 import com.jobtrack.application.pojo.dto.ResumeUpdateDTO;
 import com.jobtrack.application.pojo.dto.ShareLinkUpdateDTO;
 import com.jobtrack.application.pojo.vo.ApplicationSuggestVO;
 import com.jobtrack.application.pojo.vo.HistoryVO;
+import com.jobtrack.application.pojo.vo.JobFairCompanyVO;
+import com.jobtrack.application.pojo.vo.JobFairShareVO;
+import com.jobtrack.application.pojo.vo.JobFairVO;
 import com.jobtrack.application.pojo.vo.PendingEventVO;
 import com.jobtrack.application.pojo.vo.ResumeListVO;
 import com.jobtrack.application.pojo.vo.ResumeVO;
@@ -20,6 +30,8 @@ import com.jobtrack.application.pojo.vo.ShareLinkInfoVO;
 import com.jobtrack.application.pojo.vo.ShareLinkManageVO;
 import com.jobtrack.application.pojo.vo.ShareLinkVO;
 import com.jobtrack.application.service.ApplicationService;
+import com.jobtrack.application.service.JobFairService;
+import com.jobtrack.application.service.JobFairShareService;
 import com.jobtrack.application.service.PendingEventService;
 import com.jobtrack.application.service.ResumeService;
 import com.jobtrack.application.service.ShareLinkService;
@@ -40,10 +52,12 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -57,17 +71,17 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 /**
- * 管理员查看指定用户的投递与简历库。
+ * 管理员查看指定用户的投递、简历库与招聘会。
  *
  * <p>管理员请求默认携带自己的租户上下文，这里临时切换到目标用户的租户，
- * 复用现有的投递 / 简历查询逻辑，返回结果不会串到管理员自己的工作区。</p>
+ * 复用现有的投递 / 简历 / 招聘会查询逻辑，返回结果不会串到管理员自己的工作区。</p>
  */
 @Tag(name = "管理后台-用户数据代管", description = """
-        管理员以目标用户身份访问其业务数据：投递台账、状态时间线、分享链接、待处理事项与简历库，
+        管理员以目标用户身份访问其业务数据：投递台账、状态时间线、分享链接、待处理事项、简历库与招聘会，
         路径统一以 /api/admin/users/{userId} 开头。
 
         实现方式：请求默认携带管理员自己的租户上下文，这里临时切换到目标用户的租户，
-        复用现有的投递 / 简历 / 分享服务逻辑，返回结果不会串到管理员自己的工作区，
+        复用现有的投递 / 简历 / 分享 / 招聘会服务逻辑，返回结果不会串到管理员自己的工作区，
         目标用户不存在时返回 404。需要 ADMIN / ADMIN_CONSOLE / ADMIN_USERS 角色。""")
 @RestController
 @RequestMapping("/api/admin/users/{userId}")
@@ -75,11 +89,16 @@ import java.util.function.Supplier;
 @SecurityRequirement(name = "bearer-jwt")
 public class AdminUserDataController {
 
+    /** 防重复提交的请求标识请求头：由 axios 统一生成 UUID 后随请求发送。 */
+    private static final String REQUEST_ID_HEADER = "X-Request-Id";
+
     private final SysUserMapper userMapper;
     private final ApplicationService applicationService;
     private final ResumeService resumeService;
     private final ShareLinkService shareLinkService;
     private final PendingEventService pendingEventService;
+    private final JobFairService jobFairService;
+    private final JobFairShareService jobFairShareService;
 
     @Operation(summary = "查询用户投递列表", operationId = "listUserApplications", description = """
             管理员分页查看指定用户的投递台账，筛选与排序规则与本人端完全一致
@@ -509,6 +528,225 @@ public class AdminUserDataController {
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
         response.setContentLength(file.content().length);
         response.getOutputStream().write(file.content());
+    }
+
+    @Operation(summary = "查询用户招聘会列表", operationId = "listUserJobFairs", description = """
+            管理员分页查看目标用户创建的招聘会，筛选与排序规则与本人端完全一致。
+            每条记录附带意向企业数量、实时状态与公开链接启用状态。""")
+    @GetMapping("/job-fairs")
+    public Result<PageResult<JobFairVO>> jobFairs(
+            @Parameter(description = "目标用户 ID", required = true)
+            @PathVariable String userId,
+            @Parameter(description = "关键字：招聘会名称 / 地点 / 备注")
+            @RequestParam(required = false) String search,
+            @Parameter(description = "省份筛选，例如：辽宁省")
+            @RequestParam(required = false) String province,
+            @Parameter(description = "城市筛选，例如：抚顺市")
+            @RequestParam(required = false) String city,
+            @Parameter(description = "区县筛选，例如：新抚区")
+            @RequestParam(required = false) String district,
+            @Parameter(description = "页码，从 1 开始", example = "1")
+            @RequestParam(defaultValue = "1") int page,
+            @Parameter(description = "每页条数，最大 100", example = "10")
+            @RequestParam(defaultValue = "10") int pageSize) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(), () -> jobFairService.list(
+                search, province, city, district, page, pageSize)));
+    }
+
+    @Operation(summary = "查询用户招聘会详情", operationId = "getUserJobFair", description = """
+            管理员查看目标用户的招聘会详情：基本信息、意向企业与实时状态。""")
+    @GetMapping("/job-fairs/{jobFairId}")
+    public Result<JobFairVO> jobFair(
+            @Parameter(description = "目标用户 ID", required = true)
+            @PathVariable String userId,
+            @Parameter(description = "招聘会 ID", required = true)
+            @PathVariable String jobFairId) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> jobFairService.detail(jobFairId)));
+    }
+
+    @Operation(summary = "代用户新增招聘会", operationId = "createUserJobFair", description = """
+            管理员代目标用户新增招聘会，校验规则与本人端完全一致，
+            数据落在目标用户的工作区下。""")
+    @PostMapping("/job-fairs")
+    public Result<JobFairVO> createJobFair(
+            @Parameter(description = "目标用户 ID", required = true)
+            @PathVariable String userId,
+            @Parameter(description = "防重复提交的 UUID，由 axios 写入请求头", required = true)
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
+            @Valid @RequestBody JobFairCreateDTO request) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> jobFairService.create(request, requestId)));
+    }
+
+    @Operation(summary = "代用户修改招聘会", operationId = "updateUserJobFair", description = """
+            管理员代目标用户修改招聘会基本信息。与本人端一致，仍要求招聘会处于「未开始」状态；
+            但会忽略公开链接启用限制，管理员可直接修改内容，无需先关闭链接。""")
+    @PutMapping("/job-fairs/{jobFairId}")
+    public Result<JobFairVO> updateJobFair(
+            @Parameter(description = "目标用户 ID", required = true)
+            @PathVariable String userId,
+            @Parameter(description = "招聘会 ID", required = true)
+            @PathVariable String jobFairId,
+            @Parameter(description = "防重复提交的 UUID，由 axios 写入请求头", required = true)
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
+            @Valid @RequestBody JobFairUpdateDTO request) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> jobFairService.updateAsAdmin(jobFairId, request, requestId)));
+    }
+
+    @Operation(summary = "代用户删除招聘会", operationId = "deleteUserJobFair", description = """
+            管理员代目标用户删除招聘会及其意向企业。与本人端一致会清理子表，
+            但忽略公开链接启用限制，可直接删除违规内容。""")
+    @DeleteMapping("/job-fairs/{jobFairId}")
+    public Result<Map<String, Object>> deleteJobFair(
+            @Parameter(description = "目标用户 ID", required = true)
+            @PathVariable String userId,
+            @Parameter(description = "招聘会 ID", required = true)
+            @PathVariable String jobFairId,
+            @Parameter(description = "防重复提交的 UUID，由 axios 写入请求头", required = true)
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(), () -> {
+            jobFairService.deleteAsAdmin(jobFairId, requestId);
+            return Map.of("deleted", 1);
+        }));
+    }
+
+    @Operation(summary = "代用户批量删除招聘会", operationId = "batchDeleteUserJobFairs", description = """
+            管理员代目标用户批量删除招聘会，忽略公开链接启用限制，返回实际删除条数。""")
+    @PostMapping("/job-fairs/batch-delete")
+    public Result<Map<String, Object>> batchDeleteJobFairs(
+            @Parameter(description = "目标用户 ID", required = true)
+            @PathVariable String userId,
+            @Parameter(description = "防重复提交的 UUID，由 axios 写入请求头", required = true)
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
+            @Valid @RequestBody IdsDTO request) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> Map.of("deleted",
+                        jobFairService.batchDeleteAsAdmin(request.getIds(), requestId))));
+    }
+
+    @Operation(summary = "查询用户招聘会意向企业", operationId = "listUserJobFairCompanies", description = """
+            管理员查看目标用户某场招聘会下的意向企业，支持关键字搜索。""")
+    @GetMapping("/job-fairs/{jobFairId}/companies")
+    public Result<List<JobFairCompanyVO>> jobFairCompanies(
+            @Parameter(description = "目标用户 ID", required = true)
+            @PathVariable String userId,
+            @Parameter(description = "招聘会 ID", required = true)
+            @PathVariable String jobFairId,
+            @Parameter(description = "关键字：企业名称 / 展位 / 行业 / 岗位 / 联系人")
+            @RequestParam(required = false) String search) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> jobFairService.companies(jobFairId, search)));
+    }
+
+    @Operation(summary = "代用户新增意向企业", operationId = "addUserJobFairCompany", description = """
+            管理员代目标用户新增意向企业。校验规则与本人端一致，仍要求招聘会尚未开始；
+            但忽略公开链接启用限制。""")
+    @PostMapping("/job-fairs/{jobFairId}/companies")
+    public Result<JobFairCompanyVO> addJobFairCompany(
+            @Parameter(description = "目标用户 ID", required = true)
+            @PathVariable String userId,
+            @Parameter(description = "招聘会 ID", required = true)
+            @PathVariable String jobFairId,
+            @Parameter(description = "防重复提交的 UUID，由 axios 写入请求头", required = true)
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
+            @Valid @RequestBody JobFairCompanyCreateDTO request) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> jobFairService.addCompanyAsAdmin(jobFairId, request, requestId)));
+    }
+
+    @Operation(summary = "代用户修改意向企业", operationId = "updateUserJobFairCompany", description = """
+            管理员代目标用户修改意向企业。校验规则与本人端一致，仍要求招聘会尚未开始；
+            但忽略公开链接启用限制。""")
+    @PutMapping("/job-fairs/{jobFairId}/companies/{companyId}")
+    public Result<JobFairCompanyVO> updateJobFairCompany(
+            @Parameter(description = "目标用户 ID", required = true)
+            @PathVariable String userId,
+            @Parameter(description = "招聘会 ID", required = true)
+            @PathVariable String jobFairId,
+            @Parameter(description = "意向企业 ID", required = true)
+            @PathVariable String companyId,
+            @Parameter(description = "防重复提交的 UUID，由 axios 写入请求头", required = true)
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
+            @Valid @RequestBody JobFairCompanyUpdateDTO request) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> jobFairService.updateCompanyAsAdmin(
+                        jobFairId, companyId, request, requestId)));
+    }
+
+    @Operation(summary = "代用户删除意向企业", operationId = "deleteUserJobFairCompany", description = """
+            管理员代目标用户删除意向企业，同步维护招聘会企业数量。""")
+    @DeleteMapping("/job-fairs/{jobFairId}/companies/{companyId}")
+    public Result<Map<String, Object>> deleteJobFairCompany(
+            @Parameter(description = "目标用户 ID", required = true)
+            @PathVariable String userId,
+            @Parameter(description = "招聘会 ID", required = true)
+            @PathVariable String jobFairId,
+            @Parameter(description = "意向企业 ID", required = true)
+            @PathVariable String companyId,
+            @Parameter(description = "防重复提交的 UUID，由 axios 写入请求头", required = true)
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(), () -> {
+            jobFairService.deleteCompany(jobFairId, companyId, requestId);
+            return Map.of("deleted", 1);
+        }));
+    }
+
+    @Operation(summary = "查询用户招聘会公开链接", operationId = "getUserJobFairShare", description = """
+            管理员查看目标用户招聘会的公开链接设置，尚未生成时 data 为空。""")
+    @GetMapping("/job-fairs/{jobFairId}/share")
+    public Result<JobFairShareVO> jobFairShare(
+            @Parameter(description = "目标用户 ID", required = true)
+            @PathVariable String userId,
+            @Parameter(description = "招聘会 ID", required = true)
+            @PathVariable String jobFairId) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> jobFairShareService.get(jobFairId)));
+    }
+
+    @Operation(summary = "代用户生成或修改招聘会公开链接", operationId = "saveUserJobFairShare", description = """
+            管理员代目标用户生成或修改招聘会公开链接，校验规则与本人端一致。""")
+    @PostMapping("/job-fairs/{jobFairId}/share")
+    public Result<JobFairShareVO> saveJobFairShare(
+            @Parameter(description = "目标用户 ID", required = true)
+            @PathVariable String userId,
+            @Parameter(description = "招聘会 ID", required = true)
+            @PathVariable String jobFairId,
+            @Parameter(description = "防重复提交的 UUID，由 axios 写入请求头", required = true)
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
+            @Valid @RequestBody JobFairShareSettingsDTO request) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> jobFairShareService.save(jobFairId, request, requestId)));
+    }
+
+    @Operation(summary = "代用户开启或关闭招聘会公开链接", operationId = "setUserJobFairShareEnabled", description = """
+            管理员代目标用户开启或关闭招聘会公开链接，关闭后公开页立即失效。""")
+    @PatchMapping("/job-fairs/{jobFairId}/share/enabled")
+    public Result<JobFairShareVO> setJobFairShareEnabled(
+            @Parameter(description = "目标用户 ID", required = true)
+            @PathVariable String userId,
+            @Parameter(description = "招聘会 ID", required = true)
+            @PathVariable String jobFairId,
+            @Parameter(description = "防重复提交的 UUID，由 axios 写入请求头", required = true)
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
+            @Valid @RequestBody JobFairShareStatusDTO request) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> jobFairShareService.setEnabled(
+                        jobFairId, Boolean.TRUE.equals(request.getEnabled()), requestId)));
     }
 
     private record ResumeDownload(String fileName, String contentType, byte[] content) {

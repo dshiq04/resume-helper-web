@@ -224,6 +224,9 @@ public class ShareLinkServiceImpl implements ShareLinkService {
     /**
      * 修改链接：限时范围、公开方式、评论/匿名评论开关、启用状态。
      * null 字段保持原值；修改后立即清除 Redis 门禁状态缓存。
+     *
+     * <p>已开启的链接必须先关闭才能修改；唯一例外是本次请求把 enabled 置为
+     * false（即关闭动作），避免无法正常关闭链接。</p>
      */
     @Override
     @Transactional
@@ -241,6 +244,12 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         }
 
         ShareLink link = requireOwnedLink(shareUuid);
+        // 已开启的链接禁止修改；仅允许本次请求将 enabled 置为 false 以关闭链接。
+        if (Boolean.TRUE.equals(link.getEnabled())
+                && !Boolean.FALSE.equals(request.getEnabled())) {
+            throw BusinessException.badRequest(ErrorCodes.LINK_NOT_CLOSED,
+                    "链接已开启，请先关闭后再修改");
+        }
         if (request.getStartAt() != null || request.getEndAt() != null) {
             LocalDateTime startAt = request.getStartAt() != null ? request.getStartAt() : link.getStartAt();
             LocalDateTime endAt = request.getEndAt() != null ? request.getEndAt() : link.getEndAt();

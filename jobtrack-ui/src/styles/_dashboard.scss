@@ -663,6 +663,10 @@
   border-color: color-mix(in srgb, #5f6fb4 45%, transparent);
   color: #5f6fb4;
 }
+.board-tag.is-job-fair {
+  border-color: color-mix(in srgb, #7c5cd6 45%, transparent);
+  color: #7c5cd6;
+}
 .board-tag.state-notStarted {
   border-color: color-mix(in srgb, #4f46e5 45%, transparent);
   color: #4f46e5;
@@ -686,6 +690,9 @@
 }
 :root[data-theme="dark"] .board-tag.type-interview {
   color: #9aa8e0;
+}
+:root[data-theme="dark"] .board-tag.is-job-fair {
+  color: #b9a5f2;
 }
 :root[data-theme="dark"] .board-tag.state-notStarted {
   color: #a5a3ff;

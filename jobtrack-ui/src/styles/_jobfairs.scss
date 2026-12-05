@@ -213,6 +213,41 @@
   line-height: 1.55;
 }
 .jfp-brand {
+  display: flex;
+  align-items: center;
+  gap: 2mm;
+  color: #17202a;
+}
+.jfp-brand-logo {
+  display: block;
+  width: 6.5mm;
+  height: 6.5mm;
+  flex: none;
+  border-radius: 1.7mm;
+}
+.jfp-brand-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2mm;
+  line-height: 1.1;
+}
+.jfp-brand-copy strong {
+  color: #17202a;
+  font-size: 9pt;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.jfp-brand-copy span {
+  color: #6b7280;
+  font-size: 5.5pt;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+}
+.jfp-brand-divider {
+  color: #cbd5e1;
+  font-size: 7.5pt;
+}
+.jfp-brand-section {
   color: #6b7280;
   font-size: 7.5pt;
   letter-spacing: 0.12em;
@@ -328,13 +363,24 @@
 }
 .jfp-company {
   display: grid;
-  grid-template-columns: 7mm minmax(0, 1fr) auto;
+  grid-template-columns: 7mm minmax(0, 1fr) 24mm 20mm 14mm 18mm;
   gap: 2.5mm;
   align-items: start;
   padding: 2.2mm 0;
   border-bottom: 0.35pt solid #e2e8f0;
   break-inside: avoid;
   page-break-inside: avoid;
+}
+.jfp-company-head {
+  padding: 1.2mm 0;
+  border-bottom: 0.5pt solid #9ca3af;
+  color: #6b7280;
+  font-size: 6.5pt;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.jfp-company-head .jfp-index {
+  padding-top: 0;
 }
 .jfp-index {
   padding-top: 0.4mm;
@@ -358,19 +404,22 @@
   font-size: 7.5pt;
   word-break: break-word;
 }
-.jfp-company-side {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6mm;
-  align-items: flex-end;
+.jfp-company-cell {
   color: #4b5563;
-  font-size: 7.5pt;
-  text-align: right;
+  font-size: 8pt;
+  line-height: 1.4;
+  word-break: break-word;
 }
 .jfp-booth {
   color: #17202a;
   font-weight: 600;
   white-space: nowrap;
+}
+.jfp-company-submit {
+  align-self: stretch;
+  min-height: 4.5mm;
+  border-left: 0.35pt solid #e2e8f0;
+  border-bottom: 0.35pt solid #d1d5db;
 }
 .jfp-empty {
   margin: 3mm 0 0;

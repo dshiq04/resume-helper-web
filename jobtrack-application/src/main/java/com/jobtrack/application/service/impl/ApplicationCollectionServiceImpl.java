@@ -230,6 +230,18 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
                     "开启匿名评论前请先开启评论");
         }
 
+        // 关联分享链接已开启时禁止修改投递集；需先在分享管理页关闭链接。
+        ShareLink link = shareLinkMapper.selectOne(Wrappers.<ShareLink>lambdaQuery()
+                .eq(ShareLink::getTenantId, TenantContext.require())
+                .eq(ShareLink::getCollectionId, collection.getId()));
+        if (link == null) {
+            throw BusinessException.notFound(ErrorCodes.SHARE_LINK_NOT_FOUND, "投递集分享链接不存在");
+        }
+        if (Boolean.TRUE.equals(link.getEnabled())) {
+            throw BusinessException.badRequest(ErrorCodes.LINK_NOT_CLOSED,
+                    "分享链接已开启，请先关闭后再修改或删除");
+        }
+
         collection.setRequestId(requestId);
         collection.setName(name);
         collection.setStartAt(startAt);
@@ -252,12 +264,6 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
         }
 
         // 同步分享链接：有效地址继续沿用，只更新访问规则与有效期。
-        ShareLink link = shareLinkMapper.selectOne(Wrappers.<ShareLink>lambdaQuery()
-                .eq(ShareLink::getTenantId, TenantContext.require())
-                .eq(ShareLink::getCollectionId, collection.getId()));
-        if (link == null) {
-            throw BusinessException.notFound(ErrorCodes.SHARE_LINK_NOT_FOUND, "投递集分享链接不存在");
-        }
         link.setStartAt(startAt);
         link.setEndAt(endAt);
         link.setIsPublic(isPublic);

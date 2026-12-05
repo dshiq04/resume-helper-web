@@ -1,5 +1,6 @@
 package com.jobtrack.application.pojo.vo;
 
+import com.jobtrack.application.pojo.po.JobFair;
 import com.jobtrack.application.pojo.po.PendingEvent;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
@@ -40,4 +41,10 @@ public class SummarySnapshot {
             + "缓存原始记录，事项状态由控制器在返回前按当前时间推导为 PendingEventVO",
             accessMode = Schema.AccessMode.READ_ONLY)
     private List<PendingEvent> pendingItems;
+
+    /** 招聘会原始记录：与待处理事项同一时间窗口，控制器转换成待处理事项后合并展示。 */
+    @Schema(description = "招聘会原始记录：结束时间在最近 7 天内（未来全部保留）、按开始时间升序、"
+            + "最多 50 条；缓存原始记录，控制器转换成待处理事项后与手工事项合并",
+            accessMode = Schema.AccessMode.READ_ONLY)
+    private List<JobFair> pendingJobFairs;
 }

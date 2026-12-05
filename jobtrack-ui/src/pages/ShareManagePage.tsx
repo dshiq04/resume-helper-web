@@ -43,7 +43,8 @@ import { errorMessage } from "../utils/errors";
  * 投递分享管理页（主菜单）：集中查看与本人创建、管理的所有分享链接。
  *
  * <p>提供查看评论（含赞/踩人数与人员信息）、修改限时范围与公开方式、
- * 关闭 / 重新启用，以及在新标签页预览访客视角的分享页。</p>
+ * 关闭 / 重新启用，以及在新标签页预览访客视角的分享页。
+ * 已开启的链接禁止修改与删除，需先关闭。</p>
  */
 export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) {
   const { t } = useI18n();
@@ -126,6 +127,21 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
     }
   };
 
+  /**
+   * 打开编辑窗口：已开启的分享链接禁止修改，点击时直接提示用户先关闭。
+   */
+  const startEdit = (link: ShareLinkManage) => {
+    if (link.enabled) {
+      message.warning(t("share.manage.enabledLocked"));
+      return;
+    }
+    if (link.shareType === "collection") {
+      setEditingCollection(link);
+    } else {
+      setEditing(link);
+    }
+  };
+
   const remove = async (link: ShareLinkManage) => {
     try {
       await shareClient.remove(link.shareUuid);
@@ -137,11 +153,15 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
   };
 
   /**
-   * 删除确认弹窗：点击「删除」后由后端依次校验链接存在 → 投递存在 →
-   * 链接已关闭，全部通过才真删除（连带评论与赞踩记录，并清理 Redis）；
-   * 点击「取消」不做任何操作。
+   * 删除确认弹窗：已开启的链接直接提示先关闭；已关闭的链接再由后端依次校验
+   * 链接存在 → 投递存在 → 链接已关闭，全部通过才真删除（连带评论与赞踩记录，
+   * 并清理 Redis）；点击「取消」不做任何操作。
    */
   const confirmDelete = (link: ShareLinkManage) => {
+    if (link.enabled) {
+      message.warning(t("share.manage.enabledLocked"));
+      return;
+    }
     Modal.confirm({
       title: t("share.manage.deleteTitle"),
       content: t("share.manage.deleteConfirm"),
@@ -258,13 +278,7 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
             size="small"
             type="text"
             icon={<EditOutlined />}
-            onClick={() => {
-              if (link.shareType === "collection") {
-                setEditingCollection(link);
-              } else {
-                setEditing(link);
-              }
-            }}
+            onClick={() => startEdit(link)}
           >
             {t("common.edit")}
           </Button>
@@ -300,27 +314,25 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
               </Button>
             </Popconfirm>
           ) : (
-            <>
-              <Button
-                size="small"
-                type="text"
-                icon={<CheckCircleOutlined />}
-                onClick={() => void toggleEnabled(link, true)}
-              >
-                {t("share.manage.reopen")}
-              </Button>
-              {/* 仅已关闭的链接可删除；删除前弹确认，取消则不做任何操作。 */}
-              <Button
-                size="small"
-                type="text"
-                danger
-                icon={<DeleteOutlined />}
-                onClick={() => confirmDelete(link)}
-              >
-                {t("common.delete")}
-              </Button>
-            </>
+            <Button
+              size="small"
+              type="text"
+              icon={<CheckCircleOutlined />}
+              onClick={() => void toggleEnabled(link, true)}
+            >
+              {t("share.manage.reopen")}
+            </Button>
           )}
+          {/* 已开启的链接禁止删除，点击时由 confirmDelete 提示先关闭。 */}
+          <Button
+            size="small"
+            type="text"
+            danger
+            icon={<DeleteOutlined />}
+            onClick={() => confirmDelete(link)}
+          >
+            {t("common.delete")}
+          </Button>
         </Space>
       ),
     },

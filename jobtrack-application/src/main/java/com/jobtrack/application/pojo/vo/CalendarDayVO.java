@@ -1,5 +1,6 @@
 package com.jobtrack.application.pojo.vo;
 
+import com.jobtrack.application.pojo.po.JobFair;
 import com.jobtrack.application.pojo.po.PendingEvent;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
@@ -28,4 +29,9 @@ public class CalendarDayVO {
             + "不落库的状态字段在这里为空，转成对外视图时才按服务器时间推导",
             accessMode = Schema.AccessMode.READ_ONLY)
     private List<PendingEvent> items;
+
+    @Schema(description = "当天招聘会原始记录：start_at 落在当天零点内，"
+            + "控制器转换成待处理事项后与手工事项合并",
+            accessMode = Schema.AccessMode.READ_ONLY)
+    private List<JobFair> jobFairs;
 }

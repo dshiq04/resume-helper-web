@@ -2,6 +2,7 @@ package com.jobtrack.application.controller;
 
 import com.jobtrack.application.pojo.dto.PendingEventDTO;
 import com.jobtrack.application.pojo.dto.PendingEventUpdateDTO;
+import com.jobtrack.application.pojo.po.JobFair;
 import com.jobtrack.application.pojo.po.PendingEvent;
 import com.jobtrack.application.pojo.vo.CalendarDayVO;
 import com.jobtrack.application.pojo.vo.CalendarDayDetailVO;
@@ -32,6 +33,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
@@ -66,8 +68,9 @@ public class DashboardController {
             概览与日历来自 Spring Cache，待处理事项的状态在返回前按服务器时间推导。
 
             返回 serverTime、today、greeting（05-11 为 morning、12-17 为 noon、其余 evening）、
-            summary（各招聘类型投递数与今日投递数）、pending（事项清单）与 calendar（指定月份日历）。
-            前端一切时间判断以 serverTime 为准，避免客户端时钟偏差导致「即将开始」计算错误。""")
+            summary（各招聘类型投递数与今日投递数）、pending（事项清单，已合并招聘会）与
+            calendar（指定月份日历，已合并招聘会）。前端一切时间判断以 serverTime 为准，
+            避免客户端时钟偏差导致「即将开始」计算错误。""")
     @GetMapping("/dashboard")
     public Result<DashboardVO> dashboard(@RequestParam(required = false) String month) {
         LocalDateTime now = LocalDateTime.now();
@@ -84,6 +87,18 @@ public class DashboardController {
         List<PendingEventVO> pending = new ArrayList<>();
         for (PendingEvent event : snapshot.getPendingItems()) {
             pending.add(PendingEventVO.of(event, now));
+        }
+        // 招聘会作为待处理事项一并展示：归入「待定」页签，并按开始时间与手工事项统一排序。
+        // 兼容旧版本缓存快照（该字段为 null），避免发布后短期命中旧缓存直接报错。
+        if (snapshot.getPendingJobFairs() != null) {
+            for (JobFair fair : snapshot.getPendingJobFairs()) {
+                pending.add(PendingEventVO.ofJobFair(fair, now));
+            }
+        }
+        pending.sort(Comparator.comparing(PendingEventVO::getStartAt,
+                Comparator.nullsLast(Comparator.naturalOrder())));
+        if (pending.size() > 50) {
+            pending = new ArrayList<>(pending.subList(0, 50));
         }
         vo.setPending(pending);
         vo.setCalendar(calendar);
@@ -105,6 +120,13 @@ public class DashboardController {
         for (PendingEvent event : day.getItems()) {
             items.add(PendingEventVO.of(event, now));
         }
+        if (day.getJobFairs() != null) {
+            for (JobFair fair : day.getJobFairs()) {
+                items.add(PendingEventVO.ofJobFair(fair, now));
+            }
+        }
+        items.sort(Comparator.comparing(PendingEventVO::getStartAt,
+                Comparator.nullsLast(Comparator.naturalOrder())));
         return Result.success(new CalendarDayDetailVO(day.getDate(), items));
     }
 

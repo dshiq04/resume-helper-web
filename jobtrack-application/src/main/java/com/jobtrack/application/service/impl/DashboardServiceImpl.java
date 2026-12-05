@@ -3,8 +3,10 @@ package com.jobtrack.application.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.jobtrack.application.config.CacheNames;
 import com.jobtrack.application.mapper.ApplicationRecordMapper;
+import com.jobtrack.application.mapper.JobFairMapper;
 import com.jobtrack.application.mapper.PendingEventMapper;
 import com.jobtrack.application.pojo.po.ApplicationRecord;
+import com.jobtrack.application.pojo.po.JobFair;
 import com.jobtrack.application.pojo.po.PendingEvent;
 import com.jobtrack.application.pojo.vo.CalendarDayVO;
 import com.jobtrack.application.pojo.vo.CalendarItemVO;
@@ -24,6 +26,7 @@ import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -46,9 +49,11 @@ public class DashboardServiceImpl implements DashboardService {
 
     private final ApplicationRecordMapper applicationMapper;
     private final PendingEventMapper pendingEventMapper;
+    private final JobFairMapper jobFairMapper;
 
     @Override
-    @Cacheable(cacheNames = CacheNames.DASHBOARD)
+    // 缓存键加 v2：招聘会合并进待处理事项后，旧快照缺少 pendingJobFairs 字段，不能复用。
+    @Cacheable(cacheNames = CacheNames.DASHBOARD, key = "'v2:' + #today")
     public SummarySnapshot summary(LocalDate today) {
         if (today == null) {
             today = LocalDate.now();
@@ -84,12 +89,19 @@ public class DashboardServiceImpl implements DashboardService {
                 .last("LIMIT " + PENDING_LIMIT);
         List<PendingEvent> pendingItems = pendingEventMapper.selectList(pendingQuery);
 
+        // 招聘会同样作为待处理事项展示：取同一时间窗口，控制器统一按开始时间排序后合并。
+        QueryWrapper<JobFair> fairQuery = new QueryWrapper<>();
+        fairQuery.ge("end_at", LocalDateTime.now().minusDays(PENDING_WINDOW_DAYS))
+                .orderByAsc("start_at")
+                .last("LIMIT " + PENDING_LIMIT);
+        List<JobFair> pendingJobFairs = jobFairMapper.selectList(fairQuery);
+
         return new SummarySnapshot(categoryCounts, todayCount == null ? 0L : todayCount,
-                today.toString(), pendingItems);
+                today.toString(), pendingItems, pendingJobFairs);
     }
 
     @Override
-    @Cacheable(cacheNames = CacheNames.CALENDAR)
+    @Cacheable(cacheNames = CacheNames.CALENDAR, key = "'v2:' + (#month == null ? '' : #month)")
     public CalendarMonthVO calendar(String month) {
         YearMonth yearMonth = parseMonth(month);
         LocalDate firstDay = yearMonth.atDay(1);
@@ -108,18 +120,40 @@ public class DashboardServiceImpl implements DashboardService {
             String key = startAt.toLocalDate().toString();
             days.computeIfAbsent(key, ignored -> new ArrayList<>()).add(CalendarItemVO.of(event));
         }
+
+        // 招聘会也进入日历：与待处理事项一样按开始时间归入日期单元格。
+        QueryWrapper<JobFair> fairQuery = new QueryWrapper<>();
+        fairQuery.ge("start_at", firstDay.atStartOfDay())
+                .lt("start_at", lastDay.plusDays(1).atStartOfDay());
+        List<JobFair> fairs = jobFairMapper.selectList(fairQuery);
+        for (JobFair fair : fairs) {
+            LocalDateTime startAt = fair.getStartAt();
+            if (startAt == null) {
+                continue;
+            }
+            String key = startAt.toLocalDate().toString();
+            days.computeIfAbsent(key, ignored -> new ArrayList<>()).add(CalendarItemVO.of(fair));
+        }
+        for (List<CalendarItemVO> items : days.values()) {
+            items.sort(Comparator.comparing(CalendarItemVO::getStartAt));
+        }
         return new CalendarMonthVO(yearMonth.toString(), days);
     }
 
     @Override
-    @Cacheable(cacheNames = CacheNames.DASHBOARD_DAY)
+    @Cacheable(cacheNames = CacheNames.DASHBOARD_DAY, key = "'v2:' + #date")
     public CalendarDayVO calendarDay(String date) {
         LocalDate day = parseDate(date);
         QueryWrapper<PendingEvent> query = new QueryWrapper<>();
         query.ge("start_at", day.atStartOfDay()).lt("start_at", day.plusDays(1).atStartOfDay())
                 .orderByAsc("start_at");
         List<PendingEvent> events = pendingEventMapper.selectList(query);
-        return new CalendarDayVO(day.toString(), new ArrayList<>(events));
+
+        QueryWrapper<JobFair> fairQuery = new QueryWrapper<>();
+        fairQuery.ge("start_at", day.atStartOfDay()).lt("start_at", day.plusDays(1).atStartOfDay())
+                .orderByAsc("start_at");
+        List<JobFair> jobFairs = jobFairMapper.selectList(fairQuery);
+        return new CalendarDayVO(day.toString(), new ArrayList<>(events), jobFairs);
     }
 
     private YearMonth parseMonth(String month) {

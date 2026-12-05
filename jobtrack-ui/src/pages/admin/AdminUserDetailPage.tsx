@@ -27,6 +27,7 @@ import { errorMessage } from "../../utils/errors";
 import { canViewOperations } from "../../utils/permissions";
 import { AdminUserApplicationsPanel } from "./AdminUserApplicationsPanel";
 import { AdminUserAgreementPanel } from "./AdminUserAgreementPanel";
+import { AdminUserJobFairsPanel } from "./AdminUserJobFairsPanel";
 import { AdminUserOperationsPanel } from "./AdminUserOperationsPanel";
 import { AdminUserPendingEventsPanel } from "./AdminUserPendingEventsPanel";
 import { AdminUserResumesPanel } from "./AdminUserResumesPanel";
@@ -565,6 +566,11 @@ export function AdminUserDetailPage() {
               key: "applications",
               label: t("admin.tabApplications"),
               children: <AdminUserApplicationsPanel userId={user.id} />,
+            },
+            {
+              key: "job-fairs",
+              label: t("admin.tabJobFairs"),
+              children: <AdminUserJobFairsPanel userId={user.id} />,
             },
             {
               key: "shares",

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   App as AntdApp,
   Button,
@@ -18,7 +18,7 @@ import {
 } from "antd";
 import { CopyOutlined } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
-import { jobFairApi, jobFairShareUrl } from "../api/jobFairs";
+import { jobFairApiFor, jobFairShareUrl } from "../api/jobFairs";
 import type { JobFairShare, JobFairShareInput } from "../api/types";
 import { useI18n } from "../i18n";
 import { errorMessage } from "../utils/errors";
@@ -27,6 +27,8 @@ import { uuidv4 } from "../utils/uuid";
 interface Props {
   open: boolean;
   jobFairId: string;
+  /** 管理员代管目标用户时的用户 ID；为空表示本人端。 */
+  adminUserId?: string;
   onClose: () => void;
   /** 链接生成、修改或开关状态变化后通知父页面刷新。 */
   onChanged?: () => void;
@@ -49,9 +51,16 @@ type ShareTab = "link" | "edit";
  * 「修改设置」模块单独编辑有效期、公开方式、密码与评论开关。两个模块通过 Tab
  * 切换，避免查看链接时误改设置。</p>
  */
-export function JobFairShareModal({ open, jobFairId, onClose, onChanged }: Props) {
+export function JobFairShareModal({
+  open,
+  jobFairId,
+  adminUserId,
+  onClose,
+  onChanged,
+}: Props) {
   const { t } = useI18n();
   const { message } = AntdApp.useApp();
+  const api = useMemo(() => jobFairApiFor(adminUserId), [adminUserId]);
   const [form] = Form.useForm<FormValues>();
   const [share, setShare] = useState<JobFairShare | null>(null);
   const [loading, setLoading] = useState(false);
@@ -67,7 +76,7 @@ export function JobFairShareModal({ open, jobFairId, onClose, onChanged }: Props
     setActiveTab("edit");
     setShare(null);
     form.resetFields();
-    void jobFairApi
+    void api
       .getShare(jobFairId)
       .then((result) => {
         setShare(result ?? null);
@@ -91,7 +100,7 @@ export function JobFairShareModal({ open, jobFairId, onClose, onChanged }: Props
       })
       .catch((error) => message.error(errorMessage(error)))
       .finally(() => setLoading(false));
-  }, [form, jobFairId, message, open]);
+  }, [api, form, jobFairId, message, open]);
 
   const shareUrl = share ? jobFairShareUrl(share.shareUuid) : "";
 
@@ -112,7 +121,7 @@ export function JobFairShareModal({ open, jobFairId, onClose, onChanged }: Props
         allowComment: values.allowComment,
         allowAnonymousComment: values.allowAnonymousComment,
       };
-      const saved = await jobFairApi.saveShare(jobFairId, input);
+      const saved = await api.saveShare(jobFairId, input);
       setShare(saved);
       setActiveTab("link");
       message.success(t("jobFair.share.saved"));
@@ -140,7 +149,7 @@ export function JobFairShareModal({ open, jobFairId, onClose, onChanged }: Props
   const toggleEnabled = async (enabled: boolean) => {
     setToggling(true);
     try {
-      const saved = await jobFairApi.setShareEnabled(jobFairId, enabled, uuidv4());
+      const saved = await api.setShareEnabled(jobFairId, enabled, uuidv4());
       setShare(saved);
       message.success(enabled ? t("jobFair.share.reopened") : t("jobFair.share.closed"));
       onChanged?.();

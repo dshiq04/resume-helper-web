@@ -6,7 +6,7 @@ import {
   Input,
   Modal,
 } from "antd";
-import { jobFairApi } from "../api/jobFairs";
+import { jobFairApiFor } from "../api/jobFairs";
 import type { JobFairCompany, JobFairCompanyInput } from "../api/types";
 import { useI18n } from "../i18n";
 import { errorMessage } from "../utils/errors";
@@ -16,6 +16,8 @@ interface Props {
   open: boolean;
   jobFairId: string;
   editing: JobFairCompany | null;
+  /** 管理员代管目标用户时的用户 ID；为空表示本人端。 */
+  adminUserId?: string;
   onClose: () => void;
   onSaved: () => void;
 }
@@ -40,11 +42,13 @@ export function JobFairCompanyModal({
   open,
   jobFairId,
   editing,
+  adminUserId,
   onClose,
   onSaved,
 }: Props) {
   const { t } = useI18n();
   const { message } = AntdApp.useApp();
+  const api = jobFairApiFor(adminUserId);
   const [form] = Form.useForm<FormValues>();
   const [saving, setSaving] = useState(false);
   const [requestId, setRequestId] = useState<string | null>(null);
@@ -95,9 +99,9 @@ export function JobFairCompanyModal({
     setSaving(true);
     try {
       if (editing) {
-        await jobFairApi.updateCompany(jobFairId, editing.id, input, current);
+        await api.updateCompany(jobFairId, editing.id, input, current);
       } else {
-        await jobFairApi.addCompany(jobFairId, input, current);
+        await api.addCompany(jobFairId, input, current);
       }
       message.success(t("jobFair.detail.companySaved"));
       setRequestId(null);

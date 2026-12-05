@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   App as AntdApp,
   Button,
@@ -19,7 +19,7 @@ import {
   ReloadOutlined,
 } from "@ant-design/icons";
 import { useNavigate } from "react-router-dom";
-import { jobFairApi } from "../api/jobFairs";
+import { jobFairApiFor } from "../api/jobFairs";
 import type { JobFair } from "../api/types";
 import { JobFairFormDrawer } from "../components/JobFairFormDrawer";
 import { JobFairShareModal } from "../components/JobFairShareModal";
@@ -37,10 +37,14 @@ import { uuidv4 } from "../utils/uuid";
  * <p>表格展示名称、预期企业数量、地点、时间与状态，操作列提供查看、修改与删除。
  * 支持关键字搜索和按省市区筛选；新增 / 修改共用右侧滑出的抽屉表单。</p>
  */
-export function JobFairsPage() {
+export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
   const { t } = useI18n();
   const { message } = AntdApp.useApp();
   const navigate = useNavigate();
+  // 管理员查看指定用户的招聘会时，复用同一套界面，仅切换数据接口与详情路由。
+  const api = useMemo(() => jobFairApiFor(adminUserId), [adminUserId]);
+  const detailPath = (id: string) =>
+    adminUserId ? `/admin/users/${adminUserId}/job-fairs/${id}` : `/job-fairs/${id}`;
   const [items, setItems] = useState<JobFair[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -58,7 +62,7 @@ export function JobFairsPage() {
     setLoading(true);
     try {
       const region = regionNames(regionPath);
-      const result = await jobFairApi.list({
+      const result = await api.list({
         search,
         province: region.province || undefined,
         city: region.city || undefined,
@@ -77,7 +81,7 @@ export function JobFairsPage() {
     } finally {
       setLoading(false);
     }
-  }, [message, page, pageSize, regionPath, search]);
+  }, [api, message, page, pageSize, regionPath, search]);
 
   useEffect(() => {
     void load();
@@ -90,7 +94,7 @@ export function JobFairsPage() {
 
   const remove = async (record: JobFair) => {
     try {
-      await jobFairApi.remove(record.id, uuidv4());
+      await api.remove(record.id, uuidv4());
       message.success(t("jobFair.deleted"));
       setSelectedRowKeys((keys) => keys.filter((key) => key !== record.id));
       await load();
@@ -104,7 +108,7 @@ export function JobFairsPage() {
       return;
     }
     try {
-      const result = await jobFairApi.batchDelete(selectedRowKeys.map(String), uuidv4());
+      const result = await api.batchDelete(selectedRowKeys.map(String), uuidv4());
       message.success(t("jobFair.batchDeleted", { count: result.deleted }));
       setSelectedRowKeys([]);
       await load();
@@ -163,13 +167,15 @@ export function JobFairsPage() {
     {
       title: t("jobFair.column.operations"),
       width: 290,
-      render: (_, record) => (
+      render: (_, record) => {
+        const linkLocked = !adminUserId && Boolean(record.publicLinkEnabled);
+        return (
         <div className="row-actions">
           <Button
             type="link"
             size="small"
             icon={<EyeOutlined />}
-            onClick={() => navigate(`/job-fairs/${record.id}`)}
+            onClick={() => navigate(detailPath(record.id))}
           >
             {t("jobFair.view")}
           </Button>
@@ -177,9 +183,9 @@ export function JobFairsPage() {
             type="link"
             size="small"
             icon={<EditOutlined />}
-            disabled={record.status !== "not_started" || Boolean(record.publicLinkEnabled)}
+            disabled={record.status !== "not_started" || linkLocked}
             title={
-              record.publicLinkEnabled
+              linkLocked
                 ? t("jobFair.editLinkEnabledHint")
                 : record.status !== "not_started"
                   ? t("jobFair.editClosedHint")
@@ -205,26 +211,28 @@ export function JobFairsPage() {
             onConfirm={() => void remove(record)}
             okText={t("common.confirm")}
             cancelText={t("common.cancel")}
-            disabled={Boolean(record.publicLinkEnabled)}
+            disabled={linkLocked}
           >
             <Button
               type="link"
               size="small"
               danger
               icon={<DeleteOutlined />}
-              disabled={Boolean(record.publicLinkEnabled)}
-              title={record.publicLinkEnabled ? t("jobFair.deleteLinkEnabledHint") : undefined}
+              disabled={linkLocked}
+              title={linkLocked ? t("jobFair.deleteLinkEnabledHint") : undefined}
             >
               {t("jobFair.delete")}
             </Button>
           </Popconfirm>
         </div>
-      ),
+        );
+      },
     },
   ];
 
-  // 已开启公开链接的招聘会不允许删除，批量删除时整批禁用。
-  const selectedHasEnabledLink = items.some(
+  // 已开启公开链接的招聘会不允许删除，批量删除时整批禁用；
+  // 管理员代管时忽略该限制，可直接修改或删除内容。
+  const selectedHasEnabledLink = !adminUserId && items.some(
     (item) => selectedRowKeys.includes(item.id) && item.publicLinkEnabled,
   );
 
@@ -351,6 +359,7 @@ export function JobFairsPage() {
       <JobFairFormDrawer
         open={drawerOpen}
         editing={editingFair}
+        adminUserId={adminUserId}
         onClose={() => {
           setDrawerOpen(false);
           setEditingFair(null);
@@ -368,6 +377,7 @@ export function JobFairsPage() {
       <JobFairShareModal
         open={shareFairId !== null}
         jobFairId={shareFairId ?? ""}
+        adminUserId={adminUserId}
         onClose={() => setShareFairId(null)}
         onChanged={() => void load()}
       />

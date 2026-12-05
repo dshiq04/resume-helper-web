@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.jobtrack.application.config.CacheNames;
 import com.jobtrack.application.mapper.JobFairCompanyMapper;
 import com.jobtrack.application.mapper.JobFairMapper;
 import com.jobtrack.application.mapper.JobFairShareMapper;
@@ -22,6 +23,7 @@ import com.jobtrack.common.context.TenantContext;
 import com.jobtrack.common.exception.BusinessException;
 import com.jobtrack.common.exception.ErrorCodes;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -113,6 +115,8 @@ public class JobFairServiceImpl implements JobFairService {
 
     @Override
     @Transactional
+    @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY},
+            allEntries = true)
     public JobFairVO create(JobFairCreateDTO request, String requestId) {
         String normalizedRequestId = requestGuard.normalize(requestId);
         requestGuard.reserve(normalizedRequestId, "job_fair.create");
@@ -140,7 +144,22 @@ public class JobFairServiceImpl implements JobFairService {
 
     @Override
     @Transactional
+    @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY},
+            allEntries = true)
     public JobFairVO update(String id, JobFairUpdateDTO request, String requestId) {
+        return updateInternal(id, request, requestId, false);
+    }
+
+    @Override
+    @Transactional
+    @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY},
+            allEntries = true)
+    public JobFairVO updateAsAdmin(String id, JobFairUpdateDTO request, String requestId) {
+        return updateInternal(id, request, requestId, true);
+    }
+
+    private JobFairVO updateInternal(String id, JobFairUpdateDTO request, String requestId,
+                                     boolean ignorePublicLink) {
         String normalizedRequestId = requestGuard.normalize(requestId);
         requestGuard.reserve(normalizedRequestId, "job_fair.update");
         ensureFairRequestIdUnused(normalizedRequestId);
@@ -153,7 +172,8 @@ public class JobFairServiceImpl implements JobFairService {
                     "招聘会即将开始、进行中或已结束，不能修改基本信息");
         }
         // 公开链接启用期间禁止修改基本信息，避免访客看到的内容在分享过程中变化。
-        if (isPublicLinkEnabled(fair.getId())) {
+        // 管理员代管时忽略该限制，便于处置违规内容。
+        if (!ignorePublicLink && isPublicLinkEnabled(fair.getId())) {
             throw BusinessException.conflict(ErrorCodes.JOB_FAIR_PUBLIC_LINK_ENABLED,
                     "公开链接已开启，请先关闭公开链接后再修改招聘会基本信息");
         }
@@ -178,17 +198,48 @@ public class JobFairServiceImpl implements JobFairService {
 
     @Override
     @Transactional
+    @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY},
+            allEntries = true)
     public void delete(String id, String requestId) {
+        deleteInternal(id, requestId, false);
+    }
+
+    @Override
+    @Transactional
+    @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY},
+            allEntries = true)
+    public void deleteAsAdmin(String id, String requestId) {
+        deleteInternal(id, requestId, true);
+    }
+
+    private void deleteInternal(String id, String requestId, boolean ignorePublicLink) {
         String normalizedRequestId = requestGuard.normalize(requestId);
         requestGuard.reserve(normalizedRequestId, "job_fair.delete");
         JobFair fair = requireFair(id);
-        assertPublicLinkDisabled(fair.getId());
+        if (!ignorePublicLink) {
+            assertPublicLinkDisabled(fair.getId());
+        }
         deleteFairData(fair);
     }
 
     @Override
     @Transactional
+    @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY},
+            allEntries = true)
     public int batchDelete(List<String> ids, String requestId) {
+        return batchDeleteInternal(ids, requestId, false);
+    }
+
+    @Override
+    @Transactional
+    @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY},
+            allEntries = true)
+    public int batchDeleteAsAdmin(List<String> ids, String requestId) {
+        return batchDeleteInternal(ids, requestId, true);
+    }
+
+    private int batchDeleteInternal(List<String> ids, String requestId,
+                                    boolean ignorePublicLink) {
         String normalizedRequestId = requestGuard.normalize(requestId);
         requestGuard.reserve(normalizedRequestId, "job_fair.batch_delete");
         List<String> normalized = normalizeIds(ids);
@@ -204,11 +255,13 @@ public class JobFairServiceImpl implements JobFairService {
                 fairs.add(fair);
             }
         }
-        Map<String, Boolean> shareEnabled = shareEnabledMap(fairs);
-        for (JobFair fair : fairs) {
-            if (Boolean.TRUE.equals(shareEnabled.get(fair.getId()))) {
-                throw BusinessException.conflict(ErrorCodes.JOB_FAIR_PUBLIC_LINK_ENABLED,
-                        "所选招聘会中存在已开启的公开链接，请先关闭链接后再删除");
+        if (!ignorePublicLink) {
+            Map<String, Boolean> shareEnabled = shareEnabledMap(fairs);
+            for (JobFair fair : fairs) {
+                if (Boolean.TRUE.equals(shareEnabled.get(fair.getId()))) {
+                    throw BusinessException.conflict(ErrorCodes.JOB_FAIR_PUBLIC_LINK_ENABLED,
+                            "所选招聘会中存在已开启的公开链接，请先关闭链接后再删除");
+                }
             }
         }
         for (JobFair fair : fairs) {
@@ -244,13 +297,29 @@ public class JobFairServiceImpl implements JobFairService {
 
     @Override
     @Transactional
+    @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY},
+            allEntries = true)
     public JobFairCompanyVO addCompany(String id, JobFairCompanyCreateDTO request,
                                        String requestId) {
+        return addCompanyInternal(id, request, requestId, false);
+    }
+
+    @Override
+    @Transactional
+    @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY},
+            allEntries = true)
+    public JobFairCompanyVO addCompanyAsAdmin(String id, JobFairCompanyCreateDTO request,
+                                              String requestId) {
+        return addCompanyInternal(id, request, requestId, true);
+    }
+
+    private JobFairCompanyVO addCompanyInternal(String id, JobFairCompanyCreateDTO request,
+                                                String requestId, boolean ignorePublicLink) {
         String normalizedRequestId = requestGuard.normalize(requestId);
         requestGuard.reserve(normalizedRequestId, "job_fair.company.create");
         ensureCompanyRequestIdUnused(normalizedRequestId);
         JobFair fair = requireFair(id);
-        assertCompanyEditable(fair);
+        assertCompanyEditable(fair, ignorePublicLink);
 
         JobFairCompany company = new JobFairCompany();
         company.setTenantId(TenantContext.require());
@@ -276,13 +345,31 @@ public class JobFairServiceImpl implements JobFairService {
 
     @Override
     @Transactional
+    @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY},
+            allEntries = true)
     public JobFairCompanyVO updateCompany(String id, String companyId,
                                           JobFairCompanyUpdateDTO request, String requestId) {
+        return updateCompanyInternal(id, companyId, request, requestId, false);
+    }
+
+    @Override
+    @Transactional
+    @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY},
+            allEntries = true)
+    public JobFairCompanyVO updateCompanyAsAdmin(String id, String companyId,
+                                                 JobFairCompanyUpdateDTO request,
+                                                 String requestId) {
+        return updateCompanyInternal(id, companyId, request, requestId, true);
+    }
+
+    private JobFairCompanyVO updateCompanyInternal(String id, String companyId,
+                                                   JobFairCompanyUpdateDTO request,
+                                                   String requestId, boolean ignorePublicLink) {
         String normalizedRequestId = requestGuard.normalize(requestId);
         requestGuard.reserve(normalizedRequestId, "job_fair.company.update");
         ensureCompanyRequestIdUnused(normalizedRequestId);
         JobFair fair = requireFair(id);
-        assertCompanyEditable(fair);
+        assertCompanyEditable(fair, ignorePublicLink);
         JobFairCompany company = requireCompany(companyId, fair.getId());
 
         company.setRequestId(normalizedRequestId);
@@ -305,6 +392,8 @@ public class JobFairServiceImpl implements JobFairService {
 
     @Override
     @Transactional
+    @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY},
+            allEntries = true)
     public void deleteCompany(String id, String companyId, String requestId) {
         String normalizedRequestId = requestGuard.normalize(requestId);
         requestGuard.reserve(normalizedRequestId, "job_fair.company.delete");
@@ -320,8 +409,8 @@ public class JobFairServiceImpl implements JobFairService {
     }
 
     /** 公开链接启用或招聘会开始后（含进行中与已结束）不允许新增、修改意向企业。 */
-    private void assertCompanyEditable(JobFair fair) {
-        if (isPublicLinkEnabled(fair.getId())) {
+    private void assertCompanyEditable(JobFair fair, boolean ignorePublicLink) {
+        if (!ignorePublicLink && isPublicLinkEnabled(fair.getId())) {
             throw BusinessException.conflict(ErrorCodes.JOB_FAIR_PUBLIC_LINK_ENABLED,
                     "公开链接已开启，请先关闭公开链接后再维护意向企业");
         }

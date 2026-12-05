@@ -110,6 +110,20 @@ function AdminApplicationDetailRoute() {
   return <ApplicationDetailPage adminUserId={userId} />;
 }
 
+/** 管理员查看指定用户的招聘会详情，详情接口会切换到目标用户的工作区。 */
+function AdminJobFairDetailRoute() {
+  const params = useParams();
+  const userId = params.userId && /^[0-9]{1,50}$/.test(params.userId) ? params.userId : null;
+  if (!userId) {
+    return <Navigate to="/admin/users" replace />;
+  }
+  return (
+    <PageSuspense>
+      <JobFairDetailPage adminUserId={userId} />
+    </PageSuspense>
+  );
+}
+
 /**
  * 应用路由表。
  *
@@ -184,6 +198,14 @@ export const appRoutes: RouteObject[] = [
             element: (
               <AdminRoute permission="ADMIN_USERS">
                 <AdminApplicationDetailRoute />
+              </AdminRoute>
+            ),
+          },
+          {
+            path: "users/:userId/job-fairs/:id",
+            element: (
+              <AdminRoute permission="ADMIN_USERS">
+                <AdminJobFairDetailRoute />
               </AdminRoute>
             ),
           },

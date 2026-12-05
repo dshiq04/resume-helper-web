@@ -10,7 +10,7 @@ import {
   InputNumber,
 } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
-import { jobFairApi } from "../api/jobFairs";
+import { jobFairApiFor } from "../api/jobFairs";
 import type { JobFair } from "../api/types";
 import { useI18n } from "../i18n";
 import { errorMessage } from "../utils/errors";
@@ -21,6 +21,8 @@ interface Props {
   open: boolean;
   /** 传入招聘会时进入修改模式；为空表示新增。 */
   editing?: JobFair | null;
+  /** 管理员代管目标用户时的用户 ID；为空表示本人端。 */
+  adminUserId?: string;
   onClose: () => void;
   onSaved: () => void;
 }
@@ -42,9 +44,16 @@ interface FormValues {
  * 关闭后作废，下一次打开重新生成。修改模式会回填已有数据，后端仅允许
  * 「未开始」状态修改。</p>
  */
-export function JobFairFormDrawer({ open, editing, onClose, onSaved }: Props) {
+export function JobFairFormDrawer({
+  open,
+  editing,
+  adminUserId,
+  onClose,
+  onSaved,
+}: Props) {
   const { t } = useI18n();
   const { message } = AntdApp.useApp();
+  const api = jobFairApiFor(adminUserId);
   const [form] = Form.useForm<FormValues>();
   const [saving, setSaving] = useState(false);
   const [requestId, setRequestId] = useState<string | null>(null);
@@ -98,9 +107,9 @@ export function JobFairFormDrawer({ open, editing, onClose, onSaved }: Props) {
         remarks: values.remarks?.trim() || undefined,
       };
       if (editing) {
-        await jobFairApi.update(editing.id, input, current);
+        await api.update(editing.id, input, current);
       } else {
-        await jobFairApi.create(input, current);
+        await api.create(input, current);
       }
       message.success(t("jobFair.saved"));
       // 提交成功后 UUID 已消费，作废防止误用。

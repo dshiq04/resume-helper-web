@@ -43,6 +43,7 @@ public class DashboardVO {
     private SummaryPart summary;
 
     @Schema(description = "待处理事项：类型在待定/笔试/面试内、且结束时间在最近 7 天内（未来事项全部保留），"
+            + "同时合并 job_fair 表中的招聘会（sourceType=jobFair，归入「待定」），"
             + "按起始时间升序、最多 50 条；状态按服务器时间现算，不受缓存滞后影响",
             accessMode = Schema.AccessMode.READ_ONLY)
     private List<PendingEventVO> pending;

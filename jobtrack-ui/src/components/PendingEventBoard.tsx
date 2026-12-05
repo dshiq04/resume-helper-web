@@ -103,6 +103,9 @@ function PendingRow({ item, onDetail }: { item: PendingEvent; onDetail: (event: 
       <Tag className={`board-tag type-${item.eventType}`}>
         {t(`board.type.${item.eventType}`)}
       </Tag>
+      {item.sourceType === "jobFair" && (
+        <Tag className="board-tag is-job-fair">{t("nav.jobFairs")}</Tag>
+      )}
       {item.state && (
         <Tag className={`board-tag state-${item.state as PendingEventState}`}>
           {t(`board.state.${item.state}`)}

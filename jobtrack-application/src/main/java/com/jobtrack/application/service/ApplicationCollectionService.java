@@ -23,7 +23,7 @@ public interface ApplicationCollectionService {
     /** 投递集详情（含分享链接信息）。 */
     ApplicationCollectionVO get(String id);
 
-    /** 修改投递集基本信息，并同步分享链接的有效期 / 公开方式 / 评论设置。 */
+    /** 修改投递集基本信息，并同步分享链接的有效期 / 公开方式 / 评论设置；链接已开启时禁止修改。 */
     ApplicationCollectionVO update(String id, ApplicationCollectionUpdateDTO request);
 
     /** 投递集子项分页：支持关键字搜索与投递类型筛选。 */

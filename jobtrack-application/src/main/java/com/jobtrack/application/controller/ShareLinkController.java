@@ -79,6 +79,7 @@ public class ShareLinkController {
     /** 修改链接：限时范围、公开方式、评论/匿名评论开关、启用状态。 */
     @Operation(summary = "修改分享链接", operationId = "updateShareLink", description = """
             修改链接：限时范围、公开方式、评论/匿名评论开关、启用状态。
+            已开启的链接必须先关闭后才能修改（仅允许本次请求把 enabled 置为 false 来关闭）；
             未公开（isPublic=false）的可用链接必须设置访问密码；已关闭的链接允许先关闭再补密码，
             以免历史数据无法处理。enabled 置为 true 可重新开启已关闭的链接，
             修改后会立即清理门禁状态缓存，访客侧生效无需等待。""")
