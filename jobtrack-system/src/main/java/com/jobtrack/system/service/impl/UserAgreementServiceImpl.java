@@ -1,5 +1,6 @@
 package com.jobtrack.system.service.impl;
 
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.jobtrack.system.mapper.SysTenantMapper;
 import com.jobtrack.system.mapper.SysUserMapper;
 import com.jobtrack.system.mapper.UserAgreementMapper;
@@ -35,8 +36,8 @@ public class UserAgreementServiceImpl implements UserAgreementService {
     @Override
     public void recordRegistration(String tenantId, String userId, String signerName,
                                    String language, String timezone) {
-        agreementMapper.insertIgnoreTenant(tenantId, userId, LocalDateTime.now(),
-                normalizeLanguage(language, null), trimToNull(signerName),
+        agreementMapper.insertIgnoreTenant(IdWorker.getIdStr(), tenantId, userId,
+                LocalDateTime.now(), normalizeLanguage(language, null), trimToNull(signerName),
                 null, trimToNull(timezone), null);
     }
 
@@ -59,8 +60,9 @@ public class UserAgreementServiceImpl implements UserAgreementService {
 
         UserAgreement existing = agreementMapper.selectByUserIdIgnoreTenant(principal.id());
         if (existing == null) {
-            agreementMapper.insertIgnoreTenant(user.getTenantId(), user.getId(), LocalDateTime.now(),
-                    language, signerName, location, timezone, signedIp);
+            agreementMapper.insertIgnoreTenant(IdWorker.getIdStr(), user.getTenantId(),
+                    user.getId(), LocalDateTime.now(), language, signerName, location,
+                    timezone, signedIp);
         } else {
             // 只补全历史缺失的信息，已签署时间与语言保持不变。
             LocalDateTime acceptedAt = existing.getAcceptedAt() == null

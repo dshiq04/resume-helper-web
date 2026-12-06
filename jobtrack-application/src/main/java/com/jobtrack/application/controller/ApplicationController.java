@@ -36,6 +36,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -63,6 +64,9 @@ import java.util.Map;
 @RequiredArgsConstructor
 @SecurityRequirement(name = "bearer-jwt")
 public class ApplicationController {
+
+    /** 防重复提交的请求标识请求头：由前端 axios 统一生成 UUID 后随请求发送。 */
+    private static final String REQUEST_ID_HEADER = "X-Request-Id";
 
     private final ApplicationService applicationService;
     private final ApplicationImportService applicationImportService;
@@ -190,10 +194,16 @@ public class ApplicationController {
     @Operation(summary = "新增投递记录", operationId = "createApplication", description = """
             新建一条投递。只有公司名称与投递链接必填（投递类型与状态也必须选择），其余字段选填；
             服务端统一 trim 并把空串归一为 NULL。nextActionAt 接受本地时间或带偏移的 ISO 字符串，
-            由服务端换算到服务器时区；到期后会在仪表盘生成待处理事项。""")
+            由服务端换算到服务器时区；到期后会在仪表盘生成待处理事项。
+
+            幂等：从请求头 X-Request-Id 读取前端生成的 UUID，同一标识重复提交返回 409。""")
     @PostMapping("/applications")
-    public Result<ApplicationRecord> create(@Valid @RequestBody ApplicationDTO request) {
-        return Result.success(applicationService.create(request));
+    public Result<ApplicationRecord> create(
+            @Parameter(description = "幂等请求标识（UUID），来自请求头 X-Request-Id",
+                    required = true, example = "6f1c1b2e-5a4d-4c9f-9a77-2d0e8f3c4b51")
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
+            @Valid @RequestBody ApplicationDTO request) {
+        return Result.success(applicationService.create(request, requestId));
     }
 
     @Operation(summary = "查询投递详情", operationId = "getApplication", description = """
@@ -208,23 +218,33 @@ public class ApplicationController {
     @Operation(summary = "修改投递记录", operationId = "updateApplication", description = """
             全量更新一条投递。与新增的区别：选填字段传 null 或空串会被真正写回 NULL
             （字段声明了 updateStrategy = ALWAYS），因此前端清空输入框即可清除该项。
-            状态变更会同步影响时间线与统计。""")
+            状态变更会同步影响时间线与统计。
+
+            幂等：从请求头 X-Request-Id 读取前端生成的 UUID，同一标识重复提交返回 409。""")
     @PutMapping("/application/{id}")
     public Result<ApplicationRecord> update(
             @Parameter(description = "投递记录 ID", required = true)
             @PathVariable String id,
+            @Parameter(description = "幂等请求标识（UUID），来自请求头 X-Request-Id",
+                    required = true, example = "6f1c1b2e-5a4d-4c9f-9a77-2d0e8f3c4b51")
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
             @Valid @RequestBody ApplicationUpdateDTO request) {
-        return Result.success(applicationService.update(id, request));
+        return Result.success(applicationService.update(id, request, requestId));
     }
 
     @Operation(summary = "删除投递记录", operationId = "deleteApplication", description = """
             软删除：记录连同完整状态时间线以 JSON 快照写入回收站后删除原记录，
-            随时可在回收站恢复（恢复时会分配新的记录 ID）。返回 deleted=1。""")
+            随时可在回收站恢复（恢复时会分配新的记录 ID）。返回 deleted=1。
+
+            幂等：从请求头 X-Request-Id 读取前端生成的 UUID，同一标识重复提交返回 409。""")
     @DeleteMapping("/application/{id}")
     public Result<Map<String, Object>> delete(
             @Parameter(description = "投递记录 ID", required = true)
-            @PathVariable String id) {
-        applicationService.delete(id);
+            @PathVariable String id,
+            @Parameter(description = "幂等请求标识（UUID），来自请求头 X-Request-Id",
+                    required = true, example = "6f1c1b2e-5a4d-4c9f-9a77-2d0e8f3c4b51")
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId) {
+        applicationService.delete(id, requestId);
         return Result.success(Map.of("deleted", 1));
     }
 

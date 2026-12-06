@@ -147,9 +147,13 @@ public class AdminUserDataController {
     public Result<ApplicationRecord> createApplication(
             @Parameter(description = "目标用户 ID", required = true)
             @PathVariable String userId,
+            @Parameter(description = "幂等请求标识（UUID），来自请求头 X-Request-Id",
+                    required = true, example = "6f1c1b2e-5a4d-4c9f-9a77-2d0e8f3c4b51")
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
             @Valid @RequestBody ApplicationDTO request) {
         SysUser user = requireUser(userId);
-        return Result.success(inTenant(user.getTenantId(), () -> applicationService.create(request)));
+        return Result.success(inTenant(user.getTenantId(),
+                () -> applicationService.create(request, requestId)));
     }
 
     /** 管理员查看目标用户的单条投递详情。 */
@@ -212,9 +216,13 @@ public class AdminUserDataController {
             @PathVariable String userId,
             @Parameter(description = "投递记录 ID", required = true)
             @PathVariable String applicationId,
+            @Parameter(description = "幂等请求标识（UUID），来自请求头 X-Request-Id",
+                    required = true, example = "6f1c1b2e-5a4d-4c9f-9a77-2d0e8f3c4b51")
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
             @Valid @RequestBody ApplicationUpdateDTO request) {
         SysUser user = requireUser(userId);
-        return Result.success(inTenant(user.getTenantId(), () -> applicationService.update(applicationId, request)));
+        return Result.success(inTenant(user.getTenantId(),
+                () -> applicationService.update(applicationId, request, requestId)));
     }
 
     /** 管理员代目标用户删除投递（与普通用户一致，进入目标用户的回收站）。 */
@@ -226,10 +234,13 @@ public class AdminUserDataController {
             @Parameter(description = "目标用户 ID", required = true)
             @PathVariable String userId,
             @Parameter(description = "投递记录 ID", required = true)
-            @PathVariable String applicationId) {
+            @PathVariable String applicationId,
+            @Parameter(description = "幂等请求标识（UUID），来自请求头 X-Request-Id",
+                    required = true, example = "6f1c1b2e-5a4d-4c9f-9a77-2d0e8f3c4b51")
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId) {
         SysUser user = requireUser(userId);
         return Result.success(inTenant(user.getTenantId(), () -> {
-            applicationService.delete(applicationId);
+            applicationService.delete(applicationId, requestId);
             return Map.of("deleted", 1);
         }));
     }
@@ -574,7 +585,7 @@ public class AdminUserDataController {
     public Result<JobFairVO> createJobFair(
             @Parameter(description = "目标用户 ID", required = true)
             @PathVariable String userId,
-            @Parameter(description = "防重复提交的 UUID，由 axios 写入请求头", required = true)
+            @Parameter(hidden = true)
             @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
             @Valid @RequestBody JobFairCreateDTO request) {
         SysUser user = requireUser(userId);
@@ -591,7 +602,7 @@ public class AdminUserDataController {
             @PathVariable String userId,
             @Parameter(description = "招聘会 ID", required = true)
             @PathVariable String jobFairId,
-            @Parameter(description = "防重复提交的 UUID，由 axios 写入请求头", required = true)
+            @Parameter(hidden = true)
             @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
             @Valid @RequestBody JobFairUpdateDTO request) {
         SysUser user = requireUser(userId);
@@ -608,7 +619,7 @@ public class AdminUserDataController {
             @PathVariable String userId,
             @Parameter(description = "招聘会 ID", required = true)
             @PathVariable String jobFairId,
-            @Parameter(description = "防重复提交的 UUID，由 axios 写入请求头", required = true)
+            @Parameter(hidden = true)
             @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId) {
         SysUser user = requireUser(userId);
         return Result.success(inTenant(user.getTenantId(), () -> {
@@ -623,7 +634,7 @@ public class AdminUserDataController {
     public Result<Map<String, Object>> batchDeleteJobFairs(
             @Parameter(description = "目标用户 ID", required = true)
             @PathVariable String userId,
-            @Parameter(description = "防重复提交的 UUID，由 axios 写入请求头", required = true)
+            @Parameter(hidden = true)
             @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
             @Valid @RequestBody IdsDTO request) {
         SysUser user = requireUser(userId);
@@ -656,7 +667,7 @@ public class AdminUserDataController {
             @PathVariable String userId,
             @Parameter(description = "招聘会 ID", required = true)
             @PathVariable String jobFairId,
-            @Parameter(description = "防重复提交的 UUID，由 axios 写入请求头", required = true)
+            @Parameter(hidden = true)
             @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
             @Valid @RequestBody JobFairCompanyCreateDTO request) {
         SysUser user = requireUser(userId);
@@ -675,7 +686,7 @@ public class AdminUserDataController {
             @PathVariable String jobFairId,
             @Parameter(description = "意向企业 ID", required = true)
             @PathVariable String companyId,
-            @Parameter(description = "防重复提交的 UUID，由 axios 写入请求头", required = true)
+            @Parameter(hidden = true)
             @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
             @Valid @RequestBody JobFairCompanyUpdateDTO request) {
         SysUser user = requireUser(userId);
@@ -694,7 +705,7 @@ public class AdminUserDataController {
             @PathVariable String jobFairId,
             @Parameter(description = "意向企业 ID", required = true)
             @PathVariable String companyId,
-            @Parameter(description = "防重复提交的 UUID，由 axios 写入请求头", required = true)
+            @Parameter(hidden = true)
             @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId) {
         SysUser user = requireUser(userId);
         return Result.success(inTenant(user.getTenantId(), () -> {
@@ -724,7 +735,7 @@ public class AdminUserDataController {
             @PathVariable String userId,
             @Parameter(description = "招聘会 ID", required = true)
             @PathVariable String jobFairId,
-            @Parameter(description = "防重复提交的 UUID，由 axios 写入请求头", required = true)
+            @Parameter(hidden = true)
             @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
             @Valid @RequestBody JobFairShareSettingsDTO request) {
         SysUser user = requireUser(userId);
@@ -740,7 +751,7 @@ public class AdminUserDataController {
             @PathVariable String userId,
             @Parameter(description = "招聘会 ID", required = true)
             @PathVariable String jobFairId,
-            @Parameter(description = "防重复提交的 UUID，由 axios 写入请求头", required = true)
+            @Parameter(hidden = true)
             @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
             @Valid @RequestBody JobFairShareStatusDTO request) {
         SysUser user = requireUser(userId);

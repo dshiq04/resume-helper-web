@@ -4,10 +4,14 @@ import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.info.License;
+import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
+import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springdoc.core.models.GroupedOpenApi;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+
+import java.util.List;
 
 /**
  * springdoc-openapi 配置：自动为全部 REST 接口生成 OpenAPI 文档。
@@ -26,6 +30,19 @@ public class OpenApiConfig {
 
     /** 与 {@code @SecurityRequirement(name = "bearer-jwt")} 保持一致的方案名。 */
     public static final String BEARER_JWT = "bearer-jwt";
+
+    /** 幂等请求 ID 方案名：Swagger UI 的 Authorize 里填一次，所有请求自动带上该请求头。 */
+    public static final String REQUEST_ID_SCHEME = "request-id";
+
+    /** 与控制器 {@code @RequestHeader} 保持一致的头名称。 */
+    public static final String REQUEST_ID_HEADER = "X-Request-Id";
+
+    private static final String REQUEST_ID_DESCRIPTION = """
+            写操作的幂等标识（UUID），对应请求头 X-Request-Id。
+            在 Authorize 中填写一次即可，同一值重复提交会返回 409。
+            投递台账、招聘会等主接口从该请求头读取；投递集 / 分享链接 / 待办事项等
+            接口的 requestId 放在请求体中，仍需在 JSON 里单独填写。
+            只读接口无需填写。""";
 
     /**
      * 同一个 Bearer 位置承载两种凭证：网页登录签发的 JWT 会话令牌，
@@ -58,6 +75,9 @@ public class OpenApiConfig {
                                   先取 `/api/auth/public-key` 公钥，用 RSA 分块加密后提交 `EncryptedFormDTO`。
                                 - 文件类接口（Excel 模板与导入导出、简历文件、头像）直接返回二进制流，
                                   不包裹 `Result`，文件名通过 `Content-Disposition` 传递。
+                                 - 投递台账、招聘会等写操作需要幂等标识：在右上角 Authorize 的 `request-id`
+                                   中填入一个 UUID，所有请求会自动携带 `X-Request-Id` 请求头；
+                                   投递集 / 分享链接 / 待办事项等写操作的 `requestId` 仍在请求体中填写。
 
                                 **鉴权模型**
                                 - `/api/admin/**` 按功能拆分管理员角色（用户、在线、操作记录、权限授权）。
@@ -73,9 +93,39 @@ public class OpenApiConfig {
                                 .scheme("bearer")
                                 .bearerFormat("JWT")
                                 .name(BEARER_JWT)
-                                .description(BEARER_DESCRIPTION)));
+                                .description(BEARER_DESCRIPTION))
+                        // 幂等请求 ID：Authorize 中填一次，后续请求自动携带 X-Request-Id。
+                        .addSecuritySchemes(REQUEST_ID_SCHEME, new SecurityScheme()
+                                .type(SecurityScheme.Type.APIKEY)
+                                .in(SecurityScheme.In.HEADER)
+                                .name(REQUEST_ID_HEADER)
+                                .description(REQUEST_ID_DESCRIPTION)));
         // 是否需要在文档中标注鉴权，由控制器上的 @SecurityRequirement 决定：
         // 需要登录的控制器标注 bearer-jwt，公开接口不标注，避免误判。
+    }
+
+    /**
+     * 把 request-id 追加到每个接口的 security 中（与已有的 bearer-jwt 并列为 AND），
+     * 使 Swagger UI 在 Authorize 填入后对所有请求都自动发送 X-Request-Id。
+     *
+     * <p>仅在securitySchemes里声明方案不会让 UI 真正发送该头，必须同时有 security 引用；
+     * 接口级 security 会覆盖全局配置，因此这里逐个接口补齐，公开接口用独立 requirement。</p>
+     */
+    @Bean
+    public OpenApiCustomizer requestIdSecurityCustomizer() {
+        return openApi -> {
+            if (openApi.getPaths() == null) {
+                return;
+            }
+            openApi.getPaths().values().forEach(pathItem -> pathItem.readOperations().forEach(operation -> {
+                List<SecurityRequirement> requirements = operation.getSecurity();
+                if (requirements == null || requirements.isEmpty()) {
+                    operation.setSecurity(List.of(new SecurityRequirement().addList(REQUEST_ID_SCHEME)));
+                } else {
+                    requirements.forEach(requirement -> requirement.addList(REQUEST_ID_SCHEME));
+                }
+            }));
+        };
     }
 
     /**

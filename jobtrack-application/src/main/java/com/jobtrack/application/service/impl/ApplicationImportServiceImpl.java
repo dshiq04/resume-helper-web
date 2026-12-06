@@ -202,7 +202,7 @@ public class ApplicationImportServiceImpl implements ApplicationImportService {
         for (int index = 0; index < rows.size(); index++) {
             ApplicationImportRow row = rows.get(index);
             try {
-                applicationService.create(toRequest(row));
+                applicationService.create(toRequest(row), null);
                 imported++;
             } catch (BusinessException exception) {
                 skipped++;

@@ -37,6 +37,11 @@ public class ApplicationRecord {
     @JsonIgnore
     private String tenantId;
 
+    /** 前端生成的唯一请求标识，数据库唯一索引用于防止重复提交。 */
+    @JsonIgnore
+    @TableField("request_id")
+    private String requestId;
+
     @Schema(description = "投递类型：spring 春招 / autumn 秋招 / internship 实习 / social 社招",
             allowableValues = {"spring", "autumn", "internship", "social"}, example = "autumn")
     private String category;

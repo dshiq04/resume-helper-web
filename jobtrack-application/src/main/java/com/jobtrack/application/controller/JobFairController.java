@@ -102,7 +102,7 @@ public class JobFairController {
             不存在则插入，命中唯一索引返回 409；插入受影响行数不是 1 时抛出异常并回滚。""")
     @PostMapping
     public Result<JobFairVO> create(
-            @Parameter(description = "防重复提交的 UUID，由 axios 写入请求头", required = true)
+            @Parameter(hidden = true)
             @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
             @Valid @RequestBody JobFairCreateDTO request) {
         return Result.success(jobFairService.create(request, requestId));
@@ -116,7 +116,7 @@ public class JobFairController {
     @PutMapping("/{id}")
     public Result<JobFairVO> update(
             @Parameter(description = "招聘会 ID", required = true) @PathVariable String id,
-            @Parameter(description = "防重复提交的 UUID，由 axios 写入请求头", required = true)
+            @Parameter(hidden = true)
             @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
             @Valid @RequestBody JobFairUpdateDTO request) {
         return Result.success(jobFairService.update(id, request, requestId));
@@ -130,7 +130,7 @@ public class JobFairController {
     @DeleteMapping("/{id}")
     public Result<Map<String, Object>> delete(
             @Parameter(description = "招聘会 ID", required = true) @PathVariable String id,
-            @Parameter(description = "防重复提交的 UUID，由 axios 写入请求头", required = true)
+            @Parameter(hidden = true)
             @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId) {
         jobFairService.delete(id, requestId);
         return Result.success(Map.of("deleted", 1));
@@ -143,7 +143,7 @@ public class JobFairController {
             启用状态时，整批拒绝并回滚。""")
     @PostMapping("/batch-delete")
     public Result<Map<String, Object>> batchDelete(
-            @Parameter(description = "防重复提交的 UUID，由 axios 写入请求头", required = true)
+            @Parameter(hidden = true)
             @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
             @Valid @RequestBody IdsDTO request) {
         return Result.success(Map.of("deleted", jobFairService.batchDelete(request.getIds(), requestId)));
@@ -167,7 +167,7 @@ public class JobFairController {
     @PostMapping("/{id}/companies")
     public Result<JobFairCompanyVO> addCompany(
             @Parameter(description = "招聘会 ID", required = true) @PathVariable String id,
-            @Parameter(description = "防重复提交的 UUID，由 axios 写入请求头", required = true)
+            @Parameter(hidden = true)
             @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
             @Valid @RequestBody JobFairCompanyCreateDTO request) {
         return Result.success(jobFairService.addCompany(id, request, requestId));
@@ -180,7 +180,7 @@ public class JobFairController {
     public Result<JobFairCompanyVO> updateCompany(
             @Parameter(description = "招聘会 ID", required = true) @PathVariable String id,
             @Parameter(description = "意向企业 ID", required = true) @PathVariable String companyId,
-            @Parameter(description = "防重复提交的 UUID，由 axios 写入请求头", required = true)
+            @Parameter(hidden = true)
             @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
             @Valid @RequestBody JobFairCompanyUpdateDTO request) {
         return Result.success(jobFairService.updateCompany(id, companyId, request, requestId));
@@ -194,7 +194,7 @@ public class JobFairController {
     public Result<Map<String, Object>> deleteCompany(
             @Parameter(description = "招聘会 ID", required = true) @PathVariable String id,
             @Parameter(description = "意向企业 ID", required = true) @PathVariable String companyId,
-            @Parameter(description = "防重复提交的 UUID，由 axios 写入请求头", required = true)
+            @Parameter(hidden = true)
             @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId) {
         jobFairService.deleteCompany(id, companyId, requestId);
         return Result.success(Map.of("deleted", 1));
@@ -218,7 +218,7 @@ public class JobFairController {
     @PostMapping("/{id}/share")
     public Result<JobFairShareVO> saveShare(
             @Parameter(description = "招聘会 ID", required = true) @PathVariable String id,
-            @Parameter(description = "防重复提交的 UUID，由 axios 写入请求头", required = true)
+            @Parameter(hidden = true)
             @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
             @Valid @RequestBody JobFairShareSettingsDTO request) {
         return Result.success(jobFairShareService.save(id, request, requestId));
@@ -230,7 +230,7 @@ public class JobFairController {
     @PatchMapping("/{id}/share/enabled")
     public Result<JobFairShareVO> setShareEnabled(
             @Parameter(description = "招聘会 ID", required = true) @PathVariable String id,
-            @Parameter(description = "防重复提交的 UUID，由 axios 写入请求头", required = true)
+            @Parameter(hidden = true)
             @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
             @Valid @RequestBody JobFairShareStatusDTO request) {
         return Result.success(jobFairShareService.setEnabled(

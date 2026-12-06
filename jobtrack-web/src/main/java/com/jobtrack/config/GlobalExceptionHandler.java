@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
@@ -108,6 +109,15 @@ public class GlobalExceptionHandler {
                 exception.getParameterName());
         return badRequest(response, MessageUtils.get(ErrorMessage.MISSING_PARAMETER, "缺少参数")
                 + ": " + exception.getParameterName());
+    }
+
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public Result<Void> handleMissingPart(MissingServletRequestPartException exception,
+                                          HttpServletRequest request, HttpServletResponse response) {
+        log.warn("缺少请求部件 {} {}: {}", request.getMethod(), request.getRequestURI(),
+                exception.getRequestPartName());
+        return badRequest(response, MessageUtils.get(ErrorMessage.MISSING_PARAMETER, "缺少参数")
+                + ": " + exception.getRequestPartName());
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)

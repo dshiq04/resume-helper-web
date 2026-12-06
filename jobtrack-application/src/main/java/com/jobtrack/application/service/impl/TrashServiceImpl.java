@@ -117,6 +117,8 @@ public class TrashServiceImpl implements TrashService {
         ApplicationRecord application = payload.getApplication();
         application.setId(null);
         application.setTenantId(null);
+        // 恢复视为一条新投递，清空旧的幂等标识，避免与 request_id 唯一索引冲突。
+        application.setRequestId(null);
         application.setStatusDays(null);
         application.setScreeningDays(null);
         if (application.getApplyYear() == null) {

@@ -22,13 +22,31 @@ public interface ApplicationService {
 
     YearListVO years();
 
-    ApplicationRecord create(ApplicationDTO request);
+    /** 新增投递；requestId 来自请求头 X-Request-Id，用于幂等去重（可空）。 */
+    ApplicationRecord create(ApplicationDTO request, String requestId);
+
+    /** 内部调用（Excel 导入等）不携带幂等标识。 */
+    default ApplicationRecord create(ApplicationDTO request) {
+        return create(request, null);
+    }
 
     ApplicationRecord get(String id);
 
-    ApplicationRecord update(String id, ApplicationUpdateDTO request);
+    /** 修改投递；requestId 来自请求头 X-Request-Id，用于幂等去重（可空）。 */
+    ApplicationRecord update(String id, ApplicationUpdateDTO request, String requestId);
 
-    void delete(String id);
+    /** 内部调用不携带幂等标识。 */
+    default ApplicationRecord update(String id, ApplicationUpdateDTO request) {
+        return update(id, request, null);
+    }
+
+    /** 删除投递；requestId 来自请求头 X-Request-Id，用于幂等去重（可空）。 */
+    void delete(String id, String requestId);
+
+    /** 内部调用不携带幂等标识。 */
+    default void delete(String id) {
+        delete(id, null);
+    }
 
     int batchDelete(List<String> ids);
 
