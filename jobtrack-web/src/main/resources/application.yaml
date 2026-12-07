@@ -77,7 +77,7 @@ mybatis-plus:
   global-config:
     banner: true
     db-config:
-      id-type: auto
+      id-type: assign-id
       logic-delete-value: 1
       logic-not-delete-value: 0
 
