@@ -130,6 +130,12 @@ export function AccountTokensPage() {
   }));
 
   const openCreate = () => {
+    setCreateOpen(true);
+  };
+
+  // 弹窗打开、表单挂载后再重置并写入默认值，避免在表单未挂载时调用 form 方法。
+  useEffect(() => {
+    if (!createOpen) return;
     form.resetFields();
     form.setFieldsValue({
       scope: "readwrite",
@@ -137,8 +143,7 @@ export function AccountTokensPage() {
       permanent: false,
       expiresOn: dayjs().add(30, "day"),
     });
-    setCreateOpen(true);
-  };
+  }, [createOpen, form]);
 
   const createToken = async (values: CreateValues) => {
     setCreating(true);

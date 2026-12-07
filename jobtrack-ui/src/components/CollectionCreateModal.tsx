@@ -59,8 +59,9 @@ export function CollectionCreateModal({
     });
   }, [form, open]);
 
-  const isPublic = Form.useWatch("isPublic", form) ?? true;
-  const allowComment = Form.useWatch("allowComment", form) ?? true;
+  // 弹窗未打开时表单尚未挂载，传入 undefined 避免触发 useForm 未连接警告。
+  const isPublic = Form.useWatch("isPublic", open ? form : undefined) ?? true;
+  const allowComment = Form.useWatch("allowComment", open ? form : undefined) ?? true;
 
   /** 关闭弹窗：先通知父组件关闭，再清空表单与请求 ID。 */
   const close = () => {

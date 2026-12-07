@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   App as AntdApp,
   Button,
@@ -64,6 +64,8 @@ export function CollectionEditModal({
   const { t } = useI18n();
   const { message } = AntdApp.useApp();
   const [form] = Form.useForm<BasicValues>();
+  // 记录弹窗是否曾经打开过：首次挂载时表单尚未挂载，不能调用 form 方法。
+  const hasOpenedRef = useRef(false);
   const [detail, setDetail] = useState<ApplicationCollection | null>(null);
   const [saving, setSaving] = useState(false);
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
@@ -87,8 +89,9 @@ export function CollectionEditModal({
   const [selectedCandidateKeys, setSelectedCandidateKeys] = useState<string[]>([]);
   const [adding, setAdding] = useState(false);
 
-  const isPublic = Form.useWatch("isPublic", form) ?? true;
-  const allowComment = Form.useWatch("allowComment", form) ?? true;
+  // 弹窗未打开时表单尚未挂载，传入 undefined 避免触发 useForm 未连接警告。
+  const isPublic = Form.useWatch("isPublic", open ? form : undefined) ?? true;
+  const allowComment = Form.useWatch("allowComment", open ? form : undefined) ?? true;
 
   useEffect(() => {
     if (!open || !collection) return;
@@ -115,7 +118,12 @@ export function CollectionEditModal({
 
   // 关闭动画结束后再清空父子表数据，避免关闭过程中内容立即消失。
   useEffect(() => {
-    if (open) return;
+    if (open) {
+      hasOpenedRef.current = true;
+      return;
+    }
+    // 弹窗从未打开过时表单还没挂载，跳过清理，避免触发 useForm 未连接警告。
+    if (!hasOpenedRef.current) return;
     const timer = window.setTimeout(() => {
       form.resetFields();
       setDetail(null);

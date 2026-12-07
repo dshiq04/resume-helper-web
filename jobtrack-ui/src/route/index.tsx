@@ -235,6 +235,8 @@ export const appRoutes: RouteObject[] = [
           },
         ],
       },
+      // 直接访问 /applications 时跳转到主列表，避免落到仪表盘造成困惑。
+      { path: "applications", element: <Navigate to="/all" replace /> },
       { path: "applications/:id", element: <ApplicationDetailPage /> },
       { path: "*", element: <Navigate to="/" replace /> },
     ],

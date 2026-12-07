@@ -73,11 +73,13 @@ export function ApplicationFormDrawer({
 
   useEffect(() => {
     if (!open) {
-      // 关闭抽屉后清除表单内容，避免下一次新增时残留上一次数据。
-      form.resetFields();
+      // 抽屉关闭时表单未挂载，不能在此时调用 form 方法，避免 antd 的
+      // “useForm is not connected” 警告；下次打开时统一重置即可。
       setConfig(null);
       return;
     }
+    // 打开时先清空上一次的内容，再按编辑/新增回填。
+    form.resetFields();
     if (editing) {
       form.setFieldsValue({
         ...editing,
@@ -85,7 +87,6 @@ export function ApplicationFormDrawer({
         nextActionAt: editing.nextActionAt ? dayjs(editing.nextActionAt) : undefined,
       });
     } else {
-      form.resetFields();
       form.setFieldsValue({
         category: defaultCategory ?? "spring",
         status: "screening",

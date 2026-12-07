@@ -38,9 +38,9 @@ export function ResumeUploadModal({ open, editing, userId, onClose, onSaved }: P
 
   useEffect(() => {
     if (!open) {
-      // 关闭后清除已选文件与表单内容。
+      // 弹窗关闭时表单未挂载，不能在此时调用 form 方法，避免 antd 的
+      // “useForm is not connected” 警告；下次打开时统一重置即可。
       setFile(null);
-      form.resetFields();
       return;
     }
     setFile(null);

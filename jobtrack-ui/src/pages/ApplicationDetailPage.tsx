@@ -256,6 +256,8 @@ export function ApplicationDetailPage({ adminUserId }: { adminUserId?: string } 
         onOk={() => fillForm.submit()}
         okText={t("common.save")}
         cancelText={t("common.cancel")}
+        // 表单在弹窗打开前就需要回填，常驻渲染避免 useForm 未连接警告。
+        forceRender
       >
         <Form form={fillForm} layout="vertical" onFinish={submitFill}>
           <Form.Item name="status" label={t("detail.fillStatus")} rules={[{ required: true }]}>

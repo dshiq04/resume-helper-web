@@ -37,11 +37,13 @@ export function QuickEntryModal({ open, defaultCategory, onClose, onSaved }: Pro
 
   useEffect(() => {
     if (!open) {
-      // 关闭后清除全部表单与配置数据，避免下次打开看到旧内容。
-      form.resetFields();
+      // 弹窗关闭时表单未挂载，不能在此时调用 form 方法，避免 antd 的
+      // “useForm is not connected” 警告；下次打开时统一重置即可。
       setConfig(null);
       return;
     }
+    // 打开时先清空上一次的内容，再写入默认值。
+    form.resetFields();
     form.setFieldValue("category", defaultCategory);
     form.setFieldValue("year", currentYear());
     void configApi.get().then(setConfig).catch(() => setConfig(null));
