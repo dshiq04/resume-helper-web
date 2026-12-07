@@ -16,7 +16,7 @@ interface ApplicationsState {
   items: Application[];
   total: number;
   loading: boolean;
-  selectedKeys: number[];
+  selectedKeys: string[];
   filters: Filters;
 }
 
@@ -68,13 +68,13 @@ const applicationsSlice = createSlice({
       state.filters.page = 1;
       state.selectedKeys = [];
     },
-    setSelectedKeys(state, action: PayloadAction<number[]>) {
+    setSelectedKeys(state, action: PayloadAction<string[]>) {
       state.selectedKeys = action.payload;
     },
     clearSelection(state) {
       state.selectedKeys = [];
     },
-    removeLocal(state, action: PayloadAction<number[]>) {
+    removeLocal(state, action: PayloadAction<string[]>) {
       const ids = new Set(action.payload);
       state.items = state.items.filter((item) => !ids.has(item.id));
       state.total = Math.max(0, state.total - ids.size);

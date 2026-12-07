@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { setToken } from "../api/client";
 import type { AuthResponse } from "../api/types";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
@@ -38,8 +38,13 @@ interface RegisterInput extends LoginInput {
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const dispatch = useAppDispatch();
+  // 开发环境 StrictMode 会双挂载：只初始化一次，避免重复发 /auth/me 探测请求
+  // 在令牌失效时产生两条 401 控制台噪声。
+  const initializedRef = useRef(false);
 
   useEffect(() => {
+    if (initializedRef.current) return;
+    initializedRef.current = true;
     void dispatch(initializeAuth());
     const handler = () => dispatch(clearSessionAction());
     window.addEventListener("jobtrack:unauthorized", handler);

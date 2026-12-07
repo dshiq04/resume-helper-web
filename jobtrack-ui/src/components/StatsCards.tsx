@@ -42,6 +42,17 @@ export function StatsCards({ stats, category, showStuck = true }: { stats: Stats
           <span>{t("dash.stuckHint", { avg: stuck.averageDays, max: stuck.maxDays })}</span>
         </article>
       )}
+      {showStuck && stats?.goal && stats.goal.weeklyTarget > 0 && (
+        <article className="metric-note-card">
+          <span className="metric-label">{t("goal.title")}</span>
+          <strong>
+            {t("goal.progress", { count: stats.goal.thisWeek, target: stats.goal.weeklyTarget })}
+          </strong>
+          <span>
+            {t("goal.streakHint", { streak: stats.goal.streakWeeks, rate: stats.goal.completionRate })}
+          </span>
+        </article>
+      )}
     </section>
   );
 }

@@ -29,6 +29,17 @@
 - 简历名称、标签、置顶；文件使用 AES-256-GCM 加密后上传到 S3 兼容对象存储（MinIO / 阿里云 OSS / AWS S3），未配置密钥时回退到本地 `data/`。
 - 在线预览：PDF / 图片直接预览，DOCX 使用 mammoth 转换，Markdown 渲染，PPTX 提供下载。
 
+### 招聘会
+
+- **招聘会台账**：记录想去的招聘会，包含名称、省市区级联选择、详细地点、起止时间、预期企业数量与备注。
+- **意向企业**：在招聘会详情页维护想重点关注的展位与企业，企业名称与展位必填，支持按企业、展位、岗位等模糊搜索。
+- **开始后冻结**：招聘会基本信息仅「未开始」状态可修改；即将开始、进行中或已结束后，新增 / 修改意向企业同样会被拒绝，删除只校验招聘会与记录是否存在。
+- **写操作幂等**：新增、修改、删除都会从请求头 `X-Request-Id` 读取 requestId，先在 `job_fair_request` 中占位；已存在说明同一请求已经成功执行，返回 409 拒绝重复执行。
+- **企业数量同步**：企业新增 / 删除时同步维护 `job_fair.company_count`，列表与打印直接读取主表。
+- **公开链接**：独立于投递分享，支持有效期、公开 / 密码访问、实名评论与匿名评论；链接查看与修改设置分为两个模块，并支持关闭 / 重新开启；设置与密码缓存到 Redis，公开页快速校验。
+- **只读公开页**：访客通过 `/job-fair-share/{uuid}` 查看招聘会与评论，不能修改任何业务内容；评论区沿用投递分享模块的设计，支持头像、回复、匿名昵称 / 联系方式与点赞 / 点踩，未开放评论时整块评论区不渲染。
+- **A5 打印**：用户端详情与公开页均支持 PrintKit React 打印预览，模板为纯 React A5 竖版，手机端预览自动缩放，可浏览器打印、下载 PDF 与保存图片。
+
 ### 数据库
 
 - 支持 MySQL 8 与 PostgreSQL 16+，不再内置 SQLite。
@@ -98,9 +109,8 @@ resume-helper-web/
 │       ├── application.yaml    # 通用配置，默认激活 dev
 │       ├── application-dev.yml # 开发环境：本机 MySQL + Redis
 │       ├── application-test.yml # 测试环境
-│       ├── application-prod.yml # 生产环境：PostgreSQL
-│       ├── schema-mysql.sql    # MySQL 建表脚本
-│       └── schema-postgresql.sql # PostgreSQL 建表脚本
+│       ├── application-prod.yml # 生产环境：接口文档端点关闭
+│       └── db/migration/       # Flyway 迁移脚本（mysql / postgresql 各自维护）
 ├── jobtrack-ui/                   # React + Ant Design + Redux Toolkit（产物在 dist/）
 │   └── src/
 │       ├── api/                # 按后端 Controller 拆分的 axios 接口模块
@@ -269,9 +279,6 @@ spring:
     url: jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/${DB_NAME:jobtrack}?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
     username: ${DB_USERNAME:root}
     password: ${DB_PASSWORD:}
-  sql:
-    init:
-      schema-locations: classpath:schema-mysql.sql
   data:
     redis:
       host: ${REDIS_HOST:127.0.0.1}
@@ -301,7 +308,7 @@ app:
 
 说明：
 
-- 数据库只支持 `mysql` 与 `postgresql`，切换方式：替换 `spring.datasource` 配置块，并把 `spring.sql.init.schema-locations` 改成对应的 `schema-*.sql`；每个配置文件里都附带了另一种数据库的注释示例。
+- 数据库只支持 `mysql` 与 `postgresql`，切换方式：替换 `spring.datasource` 配置块；Flyway 会根据 JDBC 驱动自动执行 `db/migration/mysql` 或 `db/migration/postgresql` 下的迁移脚本，每个配置文件里都附带了另一种数据库的注释示例。
 - 数据库账号密码可以直接改 yml，也可以用 `DB_HOST` / `DB_PORT` / `DB_NAME` / `DB_USERNAME` / `DB_PASSWORD` 等环境变量覆盖。
 - 请先创建数据库（MySQL 默认 `jobtrack`，字符集 `utf8mb4`；PostgreSQL 默认 `jobtrack`）。服务启动时自动建表，并在空库中创建 `admin / 123456`。
 - `app.data-dir` 存放加密简历文件、登录表单 RSA 私钥等运行数据，`app.log-dir` 存放日志。
@@ -380,6 +387,8 @@ server {
 
 所有业务表都包含 `tenant_id`，由 MyBatis-Plus `TenantLineInnerInterceptor` 自动追加隔离条件。
 
+所有主键与关联外键列均为 `VARCHAR(50)`，由 MyBatis-Plus 的 `IdType.ASSIGN_ID` 雪花算法生成，不再使用数据库自增。
+
 | 表 | 说明 |
 | --- | --- |
 | `sys_tenant` | 工作区（租户） |
@@ -388,11 +397,20 @@ server {
 | `tenant_setting` | 账号偏好，如闲置锁定 |
 | `applications` | 投递记录，含年度 `apply_year` 与扩展字段 |
 | `application_changes` | 状态时间线，唯一键 `(tenant_id, application_id, status)` |
+| `pending_events` | 仪表盘待处理事项（待定 / 笔试 / 面试） |
 | `deleted_applications` | 回收站快照 |
 | `resumes` | 简历元数据，文件加密落盘 |
 | `user_profile` | 账号扩展个人资料 |
 | `access_token` | 授权码（权限类型、数据范围、有效期） |
 | `access_token_log` | 授权码每次校验的使用日志（结果、权限、范围、IP、UA） |
+| `share_link` | 投递只读分享链接 |
+| `share_comment` | 分享页评论与回复 |
+| `share_reaction` | 分享链接与评论的赞/踩明细 |
+| `job_fair` | 招聘会主表，含主表冗余企业数量 `company_count` |
+| `job_fair_company` | 招聘会意向企业 |
+| `job_fair_share` | 招聘会公开链接设置（独立于 `share_link`） |
+| `job_fair_comment` | 招聘会公开页评论与点赞 / 点踩计数 |
+| `job_fair_request` | 招聘会写操作幂等记录（按租户唯一 request_id） |
 
 `sys_user` 与 `sys_tenant` 被租户拦截器排除，因为登录阶段还需要根据用户名定位账号；其余业务表全部自动隔离。
 

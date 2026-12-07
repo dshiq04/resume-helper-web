@@ -27,8 +27,11 @@ import { errorMessage } from "../../utils/errors";
 import { canViewOperations } from "../../utils/permissions";
 import { AdminUserApplicationsPanel } from "./AdminUserApplicationsPanel";
 import { AdminUserAgreementPanel } from "./AdminUserAgreementPanel";
+import { AdminUserJobFairsPanel } from "./AdminUserJobFairsPanel";
 import { AdminUserOperationsPanel } from "./AdminUserOperationsPanel";
+import { AdminUserPendingEventsPanel } from "./AdminUserPendingEventsPanel";
 import { AdminUserResumesPanel } from "./AdminUserResumesPanel";
+import { AdminUserSharesPanel } from "./AdminUserSharesPanel";
 import { AdminUserTokensPanel } from "./AdminUserTokensPanel";
 
 interface AccountValues {
@@ -68,8 +71,7 @@ export function AdminUserDetailPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab");
-  const parsed = Number(params.id);
-  const userId = Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  const userId = params.id && /^[0-9]{1,50}$/.test(params.id) ? params.id : null;
   const [accountForm] = Form.useForm<AccountValues>();
   const [contactForm] = Form.useForm<ContactValues>();
   const [profileForm] = Form.useForm<ProfileValues>();
@@ -564,6 +566,21 @@ export function AdminUserDetailPage() {
               key: "applications",
               label: t("admin.tabApplications"),
               children: <AdminUserApplicationsPanel userId={user.id} />,
+            },
+            {
+              key: "job-fairs",
+              label: t("admin.tabJobFairs"),
+              children: <AdminUserJobFairsPanel userId={user.id} />,
+            },
+            {
+              key: "shares",
+              label: t("admin.tabShares"),
+              children: <AdminUserSharesPanel userId={user.id} />,
+            },
+            {
+              key: "pending-events",
+              label: t("admin.tabPendingEvents"),
+              children: <AdminUserPendingEventsPanel userId={user.id} />,
             },
             {
               key: "resumes",

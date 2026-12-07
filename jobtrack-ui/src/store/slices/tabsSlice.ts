@@ -14,23 +14,27 @@ interface TabsState {
 const STORAGE_KEY = "jobtrack.tabs";
 
 function initialTabs(): PageTab[] {
+  const defaultTabs = (): PageTab[] => [{ path: "/dashboard", labelKey: "nav.overview", closable: false }];
   try {
     const raw = sessionStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as PageTab[];
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
+        // 旧会话可能存有以 "/" 为默认页的页签，迁移到 /dashboard。
+        return parsed
+          .map((tab) => (tab.path === "/" ? { ...tab, path: "/dashboard", labelKey: "nav.overview" } : tab))
+          .filter((tab, index, list) => list.findIndex((item) => item.path === tab.path) === index);
       }
     }
   } catch {
     // 忽略损坏的会话缓存。
   }
-  return [{ path: "/", labelKey: "nav.all", closable: false }];
+  return defaultTabs();
 }
 
 const initialState: TabsState = {
   tabs: initialTabs(),
-  active: "/",
+  active: "/dashboard",
 };
 
 const tabsSlice = createSlice({
@@ -58,8 +62,8 @@ const tabsSlice = createSlice({
       state.active = action.payload;
     },
     resetTabs(state) {
-      state.tabs = [{ path: "/", labelKey: "nav.all", closable: false }];
-      state.active = "/";
+      state.tabs = [{ path: "/dashboard", labelKey: "nav.overview", closable: false }];
+      state.active = "/dashboard";
       sessionStorage.removeItem(STORAGE_KEY);
     },
   },

@@ -5,6 +5,7 @@ import com.jobtrack.system.service.AvatarService;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.jobtrack.common.exception.BusinessException;
+import com.jobtrack.common.exception.ErrorCodes;
 import com.jobtrack.system.pojo.dto.ContactUpdateDTO;
 import com.jobtrack.system.pojo.dto.UserProfileDTO;
 import com.jobtrack.system.pojo.vo.UserProfileVO;
@@ -94,22 +95,22 @@ public class AccountServiceImpl implements AccountService {
         // 1. 检查本用户是否存在。
         SysUser user = userMapper.selectById(principal.id());
         if (user == null) {
-            throw BusinessException.unauthorized("user_not_found", "账号不存在");
+            throw BusinessException.unauthorized(ErrorCodes.USER_NOT_FOUND, "账号不存在");
         }
         String phone = clean(request.getPhone());
         String email = clean(request.getEmail());
         if (!phone.isEmpty()) {
             String full = fullPhone(request.getCountryCode(), phone);
             if (!PHONE_PATTERN.matcher(phoneDigits(full)).matches()) {
-                throw BusinessException.badRequest("invalid_phone", "请输入正确的手机号");
+                throw BusinessException.badRequest(ErrorCodes.INVALID_PHONE, "请输入正确的手机号");
             }
             phone = full;
         }
         if (!email.isEmpty() && !EMAIL_PATTERN.matcher(email).matches()) {
-            throw BusinessException.badRequest("invalid_email", "请输入正确的邮箱地址");
+            throw BusinessException.badRequest(ErrorCodes.INVALID_EMAIL, "请输入正确的邮箱地址");
         }
         if (phone.isEmpty() && email.isEmpty()) {
-            throw BusinessException.badRequest("contact_required",
+            throw BusinessException.badRequest(ErrorCodes.CONTACT_REQUIRED,
                     "手机号和邮箱至少保留一项，用于修改密码时验证身份");
         }
         // 2. 手机号或邮箱（OR）已被其他账号占用 → 禁止修改。已注销账号会被过滤。
@@ -135,23 +136,23 @@ public class AccountServiceImpl implements AccountService {
     @Transactional
     public UserProfileVO uploadAvatar(AuthPrincipal principal, MultipartFile file) {
         if (file == null || file.isEmpty()) {
-            throw BusinessException.badRequest("file_required", "请选择头像图片");
+            throw BusinessException.badRequest(ErrorCodes.FILE_REQUIRED, "请选择头像图片");
         }
         if (file.getSize() > AVATAR_MAX_BYTES) {
-            throw BusinessException.badRequest("file_too_large", "头像不能超过 5 MB");
+            throw BusinessException.badRequest(ErrorCodes.FILE_TOO_LARGE, "头像不能超过 5 MB");
         }
         String original = file.getOriginalFilename() == null ? "" : file.getOriginalFilename();
         int dot = original.lastIndexOf('.');
         String extension = dot < 0 ? "" : original.substring(dot + 1).toLowerCase(Locale.ROOT);
         if (!AVATAR_TYPES.contains(extension)) {
-            throw BusinessException.badRequest("unsupported_file_type",
+            throw BusinessException.badRequest(ErrorCodes.UNSUPPORTED_FILE_TYPE,
                     "头像仅支持 PNG、JPG、JPEG、WEBP、GIF");
         }
         byte[] content;
         try {
             content = file.getBytes();
         } catch (Exception exception) {
-            throw BusinessException.badRequest("file_unreadable", "无法读取头像文件");
+            throw BusinessException.badRequest(ErrorCodes.FILE_UNREADABLE, "无法读取头像文件");
         }
         String key = "avatars/" + principal.tenantId() + "/" + principal.id()
                 + "-" + System.currentTimeMillis() + "." + extension;

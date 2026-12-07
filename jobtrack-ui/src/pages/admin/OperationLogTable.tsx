@@ -51,7 +51,7 @@ export function OperationLogTable({
   userId,
   embedded = false,
 }: {
-  userId?: number;
+  userId?: string;
   embedded?: boolean;
 }) {
   const { t } = useI18n();

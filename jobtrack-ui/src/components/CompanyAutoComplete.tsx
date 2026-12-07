@@ -13,7 +13,7 @@ export function CompanyAutoComplete({
   onChange?: (value: string) => void;
   placeholder?: string;
   /** 管理员代指定用户编辑时，从该用户历史投递中补全公司名。 */
-  userId?: number;
+  userId?: string;
 }) {
   const [options, setOptions] = useState<{ value: string }[]>([]);
 

@@ -10,18 +10,25 @@ import type {
   Application,
   ApplicationInput,
   ApplicationList,
+  ApplicationSuggest,
   ApplicationUpdate,
   DeleteResult,
   OnlineUser,
+  PendingEvent,
+  PendingEventInput,
   PermissionItem,
   Resume,
   ResumeList,
   HistoryResponse,
+  ShareInfo,
+  ShareLinkDetail,
+  ShareLinkManage,
   Status,
   UserAgreementRecord,
   UserOperationPage,
   UserProfile,
 } from "./types";
+import type { ShareLinkUpdateInput } from "./share";
 
 /** 管理员控制台接口，对应后端 /api/admin/**。 */
 export const adminApi = {
@@ -33,17 +40,17 @@ export const adminApi = {
     if (params.status) search.set("status", params.status);
     return request<AdminUserPage>(`/admin/users?${search.toString()}`);
   },
-  user(id: number) {
+  user(id: string) {
     return request<AdminUserDetail>(`/admin/users/${id}`);
   },
   /** 用户协议签署记录：管理员查看状态并按签署语言导出。 */
-  userAgreement(id: number) {
+  userAgreement(id: string) {
     return request<UserAgreementRecord>(`/admin/users/${id}/agreement`);
   },
   /** 用户操作记录：按用户、类型与时间范围分页查询。 */
   operations(
     params: {
-      userId?: number;
+      userId: string;
       type?: string;
       from?: string;
       to?: string;
@@ -62,25 +69,25 @@ export const adminApi = {
     if (params.keyword) search.set("keyword", params.keyword);
     return request<UserOperationPage>(`/admin/operations?${search.toString()}`);
   },
-  updateUser(id: number, input: { username: string; displayName: string; tenantName: string }) {
+  updateUser(id: string, input: { username: string; displayName: string; tenantName: string }) {
     return request<AdminUser>(`/admin/users/${id}`, { method: "PUT", data: input });
   },
-  saveProfile(id: number, input: UserProfile) {
+  saveProfile(id: string, input: UserProfile) {
     return request<UserProfile>(`/admin/users/${id}/profile`, { method: "PUT", data: input });
   },
-  saveContact(id: number, input: { countryCode?: string; phone?: string; email?: string }) {
+  saveContact(id: string, input: { countryCode?: string; phone?: string; email?: string }) {
     return request<UserProfile>(`/admin/users/${id}/contact`, { method: "PUT", data: input });
   },
-  uploadAvatar(id: number, file: File) {
+  uploadAvatar(id: string, file: File) {
     const data = new FormData();
     data.append("file", file);
     return request<UserProfile>(`/admin/users/${id}/avatar`, { method: "POST", data });
   },
-  resetPassword(id: number, newPassword: string) {
+  resetPassword(id: string, newPassword: string) {
     return encryptedRequest<AdminUser>(`/admin/users/${id}/password`, { newPassword });
   },
   updateStatus(
-    id: number,
+    id: string,
     input: {
       status: "NORMAL" | "CANCELLED" | "BANNED";
       banType?: "PERMANENT" | "TEMPORARY";
@@ -93,31 +100,31 @@ export const adminApi = {
       data: input,
     });
   },
-  deleteUser(id: number) {
+  deleteUser(id: string) {
     return request<{ deleted: boolean }>(`/admin/users/${id}`, { method: "DELETE" });
   },
-  tokens(id: number) {
+  tokens(id: string) {
     return request<AccessToken[]>(`/admin/users/${id}/tokens`);
   },
-  createToken(id: number, input: AccessTokenInput) {
+  createToken(id: string, input: AccessTokenInput) {
     return request<AccessToken>(`/admin/users/${id}/tokens`, {
       method: "POST",
       data: input,
     });
   },
-  updateTokenStatus(id: number, tokenId: number, enabled: boolean) {
+  updateTokenStatus(id: string, tokenId: string, enabled: boolean) {
     return request<AccessToken>(`/admin/users/${id}/tokens/${tokenId}/enabled`, {
       method: "PUT",
       data: { enabled },
     });
   },
-  deleteToken(id: number, tokenId: number) {
+  deleteToken(id: string, tokenId: string) {
     return request<{ deleted: boolean }>(`/admin/users/${id}/tokens/${tokenId}`, {
       method: "DELETE",
     });
   },
   tokenLogs(
-    id: number,
+    id: string,
     params: { page?: number; pageSize?: number; name?: string; result?: string } = {},
   ) {
     const search = new URLSearchParams();
@@ -128,7 +135,7 @@ export const adminApi = {
     return request<AccessTokenLogPage>(`/admin/users/${id}/tokens/logs?${search.toString()}`);
   },
   applications(
-    id: number,
+    id: string,
     params: {
       search?: string;
       category?: string;
@@ -151,21 +158,21 @@ export const adminApi = {
     if (params.year) search.set("year", String(params.year));
     return request<ApplicationList>(`/admin/users/${id}/applications?${search.toString()}`);
   },
-  createApplication(id: number, input: ApplicationInput) {
+  createApplication(id: string, input: ApplicationInput) {
     return request<Application>(`/admin/users/${id}/applications`, {
       method: "POST",
       data: input,
     });
   },
-  application(id: number, applicationId: number) {
+  application(id: string, applicationId: string) {
     return request<Application>(`/admin/users/${id}/applications/${applicationId}`);
   },
-  applicationHistory(id: number, applicationId: number) {
+  applicationHistory(id: string, applicationId: string) {
     return request<HistoryResponse>(`/admin/users/${id}/applications/${applicationId}/history`);
   },
   appendApplicationHistory(
-    id: number,
-    applicationId: number,
+    id: string,
+    applicationId: string,
     input: { status: Status; changedAt: string },
   ) {
     return request<{ items: unknown[] }>(
@@ -173,30 +180,99 @@ export const adminApi = {
       { method: "POST", data: input },
     );
   },
-  updateApplication(id: number, applicationId: number, input: ApplicationUpdate) {
+  updateApplication(id: string, applicationId: string, input: ApplicationUpdate) {
     return request<Application>(`/admin/users/${id}/applications/${applicationId}`, {
       method: "PUT",
       data: input,
     });
   },
-  deleteApplication(id: number, applicationId: number) {
+  deleteApplication(id: string, applicationId: string) {
     return request<DeleteResult>(`/admin/users/${id}/applications/${applicationId}`, {
       method: "DELETE",
     });
   },
-  applicationCompanies(id: number, search?: string) {
+  applicationCompanies(id: string, search?: string) {
     const query = new URLSearchParams();
     if (search) query.set("search", search);
     const suffix = query.toString() ? `?${query.toString()}` : "";
     return request<{ items: string[] }>(`/admin/users/${id}/applications/companies${suffix}`);
   },
-  resumes(id: number, search?: string) {
+  suggestApplications(id: string, search?: string, page = 1, pageSize = 20) {
+    const query = new URLSearchParams();
+    query.set("page", String(page));
+    query.set("pageSize", String(pageSize));
+    if (search) query.set("search", search);
+    return request<{
+      items: ApplicationSuggest[];
+      total: number;
+      page: number;
+      pageSize: number;
+    }>(`/admin/users/${id}/applications/suggest?${query.toString()}`);
+  },
+  userShareLinks(id: string) {
+    return request<ShareLinkManage[]>(`/admin/users/${id}/share-links`);
+  },
+  updateUserShareLink(id: string, uuid: string, input: ShareLinkUpdateInput) {
+    return request(`/admin/users/${id}/share-links/${uuid}`, {
+      method: "PUT",
+      data: input,
+    });
+  },
+  deleteUserShareLink(id: string, uuid: string) {
+    return request<DeleteResult>(`/admin/users/${id}/share-links/${uuid}`, {
+      method: "DELETE",
+    });
+  },
+  userShareLinkDetail(id: string, uuid: string) {
+    return request<ShareLinkDetail>(`/admin/users/${id}/share-links/${uuid}`);
+  },
+  userShareLinkInfo(id: string, shareId: string) {
+    return request<ShareInfo>(`/admin/users/${id}/share-links/${shareId}/share-info`);
+  },
+  pendingEvents(
+    id: string,
+    params: { search?: string; eventType?: string; page?: number; pageSize?: number } = {},
+  ) {
+    const query = new URLSearchParams();
+    query.set("page", String(params.page ?? 1));
+    query.set("pageSize", String(params.pageSize ?? 10));
+    if (params.search) query.set("search", params.search);
+    if (params.eventType) query.set("eventType", params.eventType);
+    return request<{
+      items: PendingEvent[];
+      total: number;
+      page: number;
+      pageSize: number;
+    }>(`/admin/users/${id}/pending-events?${query.toString()}`);
+  },
+  createUserPendingEvent(id: string, input: PendingEventInput) {
+    return request<PendingEvent>(`/admin/users/${id}/pending-events`, {
+      method: "POST",
+      data: input,
+    });
+  },
+  updateUserPendingEvent(
+    id: string,
+    eventId: string,
+    input: Omit<PendingEventInput, "requestId">,
+  ) {
+    return request<PendingEvent>(`/admin/users/${id}/pending-events/${eventId}`, {
+      method: "PUT",
+      data: input,
+    });
+  },
+  deleteUserPendingEvent(id: string, eventId: string) {
+    return request<DeleteResult>(`/admin/users/${id}/pending-events/${eventId}`, {
+      method: "DELETE",
+    });
+  },
+  resumes(id: string, search?: string) {
     const query = new URLSearchParams();
     if (search) query.set("search", search);
     const suffix = query.toString() ? `?${query.toString()}` : "";
     return request<ResumeList>(`/admin/users/${id}/resumes${suffix}`);
   },
-  createResume(id: number, name: string, tags: string[], file: File) {
+  createResume(id: string, name: string, tags: string[], file: File) {
     const data = new FormData();
     data.append("name", name);
     data.append("tags", JSON.stringify(tags));
@@ -207,18 +283,18 @@ export const adminApi = {
       timeout: 120_000,
     });
   },
-  updateResume(id: number, resumeId: number, input: { name?: string; tags?: string[]; pinned?: boolean }) {
+  updateResume(id: string, resumeId: string, input: { name?: string; tags?: string[]; pinned?: boolean }) {
     return request<Resume>(`/admin/users/${id}/resumes/${resumeId}`, {
       method: "PUT",
       data: input,
     });
   },
-  deleteResume(id: number, resumeId: number) {
+  deleteResume(id: string, resumeId: string) {
     return request<DeleteResult>(`/admin/users/${id}/resumes/${resumeId}`, {
       method: "DELETE",
     });
   },
-  resumeFile(id: number, resumeId: number) {
+  resumeFile(id: string, resumeId: string) {
     return request<Blob>(`/admin/users/${id}/resumes/${resumeId}/file`, {
       responseType: "blob",
     });
@@ -226,7 +302,7 @@ export const adminApi = {
   online() {
     return request<OnlineUser[]>("/admin/online");
   },
-  kick(id: number) {
+  kick(id: string) {
     return request<{ kicked: boolean; sessions: number }>(`/admin/online/${id}/kick`, {
       method: "POST",
     });
@@ -241,16 +317,16 @@ export const adminApi = {
     if (search) query.set("search", search);
     return request<AdminUserPage>(`/admin/permissions/users?${query.toString()}`);
   },
-  userPermissions(id: number) {
+  userPermissions(id: string) {
     return request<string[]>(`/admin/users/${id}/permissions`);
   },
-  grant(id: number, code: string) {
+  grant(id: string, code: string) {
     return request<AdminUser>(`/admin/users/${id}/permissions`, {
       method: "POST",
       data: { code },
     });
   },
-  revoke(id: number, code: string) {
+  revoke(id: string, code: string) {
     return request<AdminUser>(`/admin/users/${id}/permissions/${encodeURIComponent(code)}`, {
       method: "DELETE",
     });

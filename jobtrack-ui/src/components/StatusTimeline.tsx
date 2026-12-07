@@ -12,22 +12,25 @@ export function StatusTimeline({
 }: {
   items: HistoryItem[];
   current: Status;
-  missingStatuses: Status[];
-  onFill: () => void;
+  /** 缺失的必经阶段；分享页等只读场景不传（也不显示补全按钮）。 */
+  missingStatuses?: Status[];
+  /** 补全入口；只读场景不传。 */
+  onFill?: () => void;
 }) {
   const { t } = useI18n();
+  const missing = missingStatuses ?? [];
 
   return (
     <section className="timeline-panel">
       <div className="panel-title-row">
         <h2>{t("detail.timeline")}</h2>
-        {missingStatuses.length > 0 && (
+        {missing.length > 0 && onFill && (
           <Button size="small" onClick={onFill}>
             {t("detail.fill")}
           </Button>
         )}
       </div>
-      {missingStatuses.length > 0 && <p className="panel-hint">{t("detail.missing")}</p>}
+      {missing.length > 0 && <p className="panel-hint">{t("detail.missing")}</p>}
 
       {items.length === 0 ? (
         <p className="muted">{t("detail.noHistory")}</p>

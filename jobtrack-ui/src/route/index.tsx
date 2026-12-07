@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import type { RouteObject } from "react-router-dom";
 import { Navigate, useParams } from "react-router-dom";
+import { Spin } from "antd";
 import { useAuth } from "../context/AuthContext";
 import { AppLayout } from "../layouts/AppLayout";
 import { AccountCancelEntryPage } from "../pages/AccountCancelEntryPage";
@@ -10,9 +11,12 @@ import { AccountProfilePage } from "../pages/AccountProfilePage";
 import { AccountTokensPage } from "../pages/AccountTokensPage";
 import { ApplicationDetailPage } from "../pages/ApplicationDetailPage";
 import { DashboardPage } from "../pages/DashboardPage";
+import { JobFairSharedPage } from "../pages/JobFairSharedPage";
+import { OverviewPage } from "../pages/OverviewPage";
 import { ResumesPage } from "../pages/ResumesPage";
+import { ShareManagePage } from "../pages/ShareManagePage";
+import { SharedApplicationPage } from "../pages/SharedApplicationPage";
 import { SettingsPage } from "../pages/SettingsPage";
-import { StatisticsPage } from "../pages/StatisticsPage";
 import { TrashPage } from "../pages/TrashPage";
 import { AdminOnlinePage } from "../pages/admin/AdminOnlinePage";
 import { AdminOperationsPage } from "../pages/admin/AdminOperationsPage";
@@ -28,6 +32,41 @@ import {
   hasAdminPermission,
   isAdminUser,
 } from "../utils/permissions";
+
+// 统计页依赖 echarts（体积大且非首屏），路由级动态 import 单独分包。
+const StatisticsPage = lazy(() =>
+  import("../pages/StatisticsPage").then((module) => ({
+    default: module.StatisticsPage,
+  })),
+);
+
+// 招聘会页面依赖省市区级联数据（体积较大），同样按路由懒加载。
+const JobFairsPage = lazy(() =>
+  import("../pages/JobFairsPage").then((module) => ({
+    default: module.JobFairsPage,
+  })),
+);
+
+const JobFairDetailPage = lazy(() =>
+  import("../pages/JobFairDetailPage").then((module) => ({
+    default: module.JobFairDetailPage,
+  })),
+);
+
+/** 路由懒加载期间的兜底占位。 */
+function PageSuspense({ children }: { children: ReactNode }) {
+  return (
+    <Suspense
+      fallback={
+        <div style={{ display: "grid", placeItems: "center", minHeight: "60vh" }}>
+          <Spin size="large" />
+        </div>
+      }
+    >
+      {children}
+    </Suspense>
+  );
+}
 
 /** 管理员路由守卫：按子功能权限决定是否渲染管理员页面。 */
 function AdminRoute({ children, permission }: { children: ReactNode; permission?: string }) {
@@ -48,14 +87,41 @@ function AdminIndexRedirect() {
   return <Navigate to="/" replace />;
 }
 
+/**
+ * 登录完成后的跳转：支持 ?next=/resume-detail/{uuid} 这类
+ * 「未登录评论 → 去登录 → 回到分享页」的重定向链路。
+ */
+function LoginRedirect() {
+  const { user } = useAuth();
+  const next = new URLSearchParams(window.location.search).get("next");
+  if (user && next && next.startsWith("/") && !next.startsWith("//")) {
+    return <Navigate to={next} replace />;
+  }
+  return <Navigate to="/" replace />;
+}
+
 /** 管理员查看指定用户的投递详情，详情接口会切换到目标用户的工作区。 */
 function AdminApplicationDetailRoute() {
   const params = useParams();
-  const userId = Number(params.userId);
-  if (!Number.isFinite(userId) || userId <= 0) {
+  const userId = params.userId && /^[0-9]{1,50}$/.test(params.userId) ? params.userId : null;
+  if (!userId) {
     return <Navigate to="/admin/users" replace />;
   }
   return <ApplicationDetailPage adminUserId={userId} />;
+}
+
+/** 管理员查看指定用户的招聘会详情，详情接口会切换到目标用户的工作区。 */
+function AdminJobFairDetailRoute() {
+  const params = useParams();
+  const userId = params.userId && /^[0-9]{1,50}$/.test(params.userId) ? params.userId : null;
+  if (!userId) {
+    return <Navigate to="/admin/users" replace />;
+  }
+  return (
+    <PageSuspense>
+      <JobFairDetailPage adminUserId={userId} />
+    </PageSuspense>
+  );
 }
 
 /**
@@ -65,21 +131,31 @@ function AdminApplicationDetailRoute() {
  * 具体渲染交给 App.tsx 的 useRoutes。</p>
  */
 export const appRoutes: RouteObject[] = [
-  // 已登录时访问登录/注册页，回到工作台。
-  { path: "/login", element: <Navigate to="/" replace /> },
-  { path: "/register", element: <Navigate to="/" replace /> },
+  // 已登录时访问登录/注册页，回到工作台（或 next 参数指向的页面）。
+  { path: "/login", element: <LoginRedirect /> },
+  { path: "/register", element: <LoginRedirect /> },
   // 申请注销是独立整页，不套控制台外壳。
   { path: "/account/cancel/flow", element: <AccountCancelPage /> },
+  // 分享页是公开只读页面：访客无需登录即可查看，不套控制台外壳。
+  { path: "resume-detail/:uuid", element: <SharedApplicationPage /> },
+  // 招聘会公开页同样无需登录，只读查看招聘会、意向企业与评论。
+  { path: "job-fair-share/:uuid", element: <JobFairSharedPage /> },
   {
     element: <AppLayout />,
     children: [
-      { index: true, element: <DashboardPage category="all" /> },
+      // 进入页面默认打开仪表盘。
+      { index: true, element: <Navigate to="/dashboard" replace /> },
+      { path: "dashboard", element: <OverviewPage /> },
+      { path: "all", element: <DashboardPage category="all" /> },
       { path: "spring", element: <DashboardPage category="spring" /> },
       { path: "autumn", element: <DashboardPage category="autumn" /> },
       { path: "internship", element: <DashboardPage category="internship" /> },
       { path: "social", element: <DashboardPage category="social" /> },
       { path: "resumes", element: <ResumesPage /> },
-      { path: "statistics", element: <StatisticsPage /> },
+      { path: "job-fairs", element: <PageSuspense><JobFairsPage /></PageSuspense> },
+      { path: "job-fairs/:id", element: <PageSuspense><JobFairDetailPage /></PageSuspense> },
+      { path: "shares", element: <ShareManagePage /> },
+      { path: "statistics", element: <PageSuspense><StatisticsPage /></PageSuspense> },
       { path: "trash", element: <TrashPage /> },
       { path: "settings", element: <SettingsPage /> },
       {
@@ -126,6 +202,14 @@ export const appRoutes: RouteObject[] = [
             ),
           },
           {
+            path: "users/:userId/job-fairs/:id",
+            element: (
+              <AdminRoute permission="ADMIN_USERS">
+                <AdminJobFairDetailRoute />
+              </AdminRoute>
+            ),
+          },
+          {
             path: "online",
             element: (
               <AdminRoute permission="ADMIN_ONLINE">
@@ -151,6 +235,8 @@ export const appRoutes: RouteObject[] = [
           },
         ],
       },
+      // 直接访问 /applications 时跳转到主列表，避免落到仪表盘造成困惑。
+      { path: "applications", element: <Navigate to="/all" replace /> },
       { path: "applications/:id", element: <ApplicationDetailPage /> },
       { path: "*", element: <Navigate to="/" replace /> },
     ],

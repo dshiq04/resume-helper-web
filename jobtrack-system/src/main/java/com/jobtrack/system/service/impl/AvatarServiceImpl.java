@@ -3,6 +3,7 @@ package com.jobtrack.system.service.impl;
 import com.jobtrack.system.service.AvatarService;
 
 import com.jobtrack.common.exception.BusinessException;
+import com.jobtrack.common.exception.ErrorCodes;
 import com.jobtrack.system.pojo.po.UserProfile;
 import com.jobtrack.system.mapper.UserProfileMapper;
 import com.jobtrack.system.storage.ObjectStorageService;
@@ -24,7 +25,7 @@ public class AvatarServiceImpl implements AvatarService {
     private final UserProfileMapper profileMapper;
     private final ObjectStorageService objectStorage;
 
-    public String url(Long userId, String key) {
+    public String url(String userId, String key) {
         if (key == null || key.isBlank()) {
             return null;
         }
@@ -35,10 +36,10 @@ public class AvatarServiceImpl implements AvatarService {
         return publicUrl != null ? publicUrl : "/api/avatar/" + userId;
     }
 
-    public AvatarService.AvatarData read(Long userId) {
+    public AvatarService.AvatarData read(String userId) {
         UserProfile profile = profileMapper.selectByUserIdIgnoreTenant(userId);
         if (profile == null || profile.getAvatarUrl() == null || profile.getAvatarUrl().isBlank()) {
-            throw BusinessException.notFound("avatar_missing", "未设置头像");
+            throw BusinessException.notFound(ErrorCodes.AVATAR_MISSING, "未设置头像");
         }
         byte[] data = objectStorage.get(profile.getAvatarUrl());
         return new AvatarService.AvatarData(data, contentType(profile.getAvatarUrl()));

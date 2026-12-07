@@ -50,6 +50,7 @@ export const adminJa: Record<string, string> = {
   "admin.tabProfile": "プロフィール",
   "admin.tabTokens": "アクセスコードと使用状況",
   "admin.tabApplications": "応募内容",
+  "admin.tabJobFairs": "就職説明会",
   "admin.tabResumes": "履歴書ライブラリ",
   "admin.tabSecurity": "アカウントセキュリティ",
   "admin.tabAgreement": "利用規約",

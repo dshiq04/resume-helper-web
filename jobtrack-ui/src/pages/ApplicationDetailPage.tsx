@@ -5,6 +5,7 @@ import {
   DeleteOutlined,
   EditOutlined,
   LinkOutlined,
+  ShareAltOutlined,
 } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
 import { useNavigate, useParams } from "react-router-dom";
@@ -13,13 +14,14 @@ import { adminApi } from "../api/admin";
 import type { Application, HistoryResponse, Status } from "../api/types";
 import { ApplicationFormDrawer } from "../components/ApplicationFormDrawer";
 import { PageHeader } from "../components/PageHeader";
+import { ShareLinkModal } from "../components/ShareLinkModal";
 import { PriorityChip, StatusChip } from "../components/StatusChip";
 import { StatusTimeline } from "../components/StatusTimeline";
 import { useI18n } from "../i18n";
 import { errorMessage } from "../utils/errors";
 import { formatDate, notifyDataChanged, openExternalLink } from "../utils/format";
 
-export function ApplicationDetailPage({ adminUserId }: { adminUserId?: number } = {}) {
+export function ApplicationDetailPage({ adminUserId }: { adminUserId?: string } = {}) {
   const { id } = useParams();
   const { t } = useI18n();
   const { message } = AntdApp.useApp();
@@ -29,6 +31,7 @@ export function ApplicationDetailPage({ adminUserId }: { adminUserId?: number } 
   const [loading, setLoading] = useState(true);
   const [editOpen, setEditOpen] = useState(false);
   const [fillOpen, setFillOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [fillForm] = Form.useForm<{ status: Status; changedAt: Dayjs }>();
 
   const backTarget = adminUserId
@@ -39,7 +42,7 @@ export function ApplicationDetailPage({ adminUserId }: { adminUserId?: number } 
     if (!id) return;
     setLoading(true);
     try {
-      const applicationId = Number(id);
+      const applicationId = id;
       const [application, timeline] = adminUserId
         ? await Promise.all([
             adminApi.application(adminUserId, applicationId),
@@ -154,6 +157,11 @@ export function ApplicationDetailPage({ adminUserId }: { adminUserId?: number } 
             <Button icon={<LinkOutlined />} onClick={() => openExternalLink(record.link)}>
               {t("detail.open")}
             </Button>
+            {!adminUserId && (
+              <Button icon={<ShareAltOutlined />} onClick={() => setShareOpen(true)}>
+                {t("share.button")}
+              </Button>
+            )}
             <Button icon={<EditOutlined />} onClick={() => setEditOpen(true)}>
               {t("common.edit")}
             </Button>
@@ -222,6 +230,12 @@ export function ApplicationDetailPage({ adminUserId }: { adminUserId?: number } 
         />
       </div>
 
+      <ShareLinkModal
+        open={shareOpen}
+        application={record}
+        onClose={() => setShareOpen(false)}
+      />
+
       <ApplicationFormDrawer
         open={editOpen}
         editing={record}
@@ -242,6 +256,8 @@ export function ApplicationDetailPage({ adminUserId }: { adminUserId?: number } 
         onOk={() => fillForm.submit()}
         okText={t("common.save")}
         cancelText={t("common.cancel")}
+        // 表单在弹窗打开前就需要回填，常驻渲染避免 useForm 未连接警告。
+        forceRender
       >
         <Form form={fillForm} layout="vertical" onFinish={submitFill}>
           <Form.Item name="status" label={t("detail.fillStatus")} rules={[{ required: true }]}>

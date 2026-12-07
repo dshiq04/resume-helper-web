@@ -27,7 +27,7 @@ interface Props {
   editing: Application | null;
   defaultCategory?: Category;
   /** 管理员代指定用户编辑时传入用户 ID，请求会走管理员接口。 */
-  userId?: number;
+  userId?: string;
   onClose: () => void;
   onSaved: () => void;
 }
@@ -72,7 +72,14 @@ export function ApplicationFormDrawer({
   }, [open]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      // 抽屉关闭时表单未挂载，不能在此时调用 form 方法，避免 antd 的
+      // “useForm is not connected” 警告；下次打开时统一重置即可。
+      setConfig(null);
+      return;
+    }
+    // 打开时先清空上一次的内容，再按编辑/新增回填。
+    form.resetFields();
     if (editing) {
       form.setFieldsValue({
         ...editing,
@@ -80,7 +87,6 @@ export function ApplicationFormDrawer({
         nextActionAt: editing.nextActionAt ? dayjs(editing.nextActionAt) : undefined,
       });
     } else {
-      form.resetFields();
       form.setFieldsValue({
         category: defaultCategory ?? "spring",
         status: "screening",

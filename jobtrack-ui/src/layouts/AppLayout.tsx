@@ -11,6 +11,7 @@ import {
   AppstoreOutlined,
   BarChartOutlined,
   CloseOutlined,
+  DashboardOutlined,
   DeleteOutlined,
   FileTextOutlined,
   InboxOutlined,
@@ -21,7 +22,9 @@ import {
   MoonOutlined,
   ProfileOutlined,
   SettingOutlined,
+  ShareAltOutlined,
   SafetyCertificateOutlined,
+  ShopOutlined,
   SolutionOutlined,
   StarOutlined,
   SunOutlined,
@@ -65,12 +68,15 @@ function withCount(label: string, count?: number) {
 }
 
 const PATH_KEYS: Record<string, string> = {
-  "/": "nav.all",
+  "/dashboard": "nav.overview",
+  "/all": "nav.all",
   "/spring": "nav.spring",
   "/autumn": "nav.autumn",
   "/internship": "nav.internship",
   "/social": "nav.social",
   "/resumes": "nav.resumes",
+  "/job-fairs": "nav.jobFairs",
+  "/shares": "nav.shares",
   "/statistics": "nav.statistics",
   "/trash": "nav.trash",
   "/settings": "nav.settings",
@@ -86,12 +92,15 @@ const PATH_KEYS: Record<string, string> = {
 
 /** 面包屑层级：group 为一级菜单，key 为当前页对应的二级菜单 / 顶级菜单。 */
 const PATH_CRUMB: Record<string, { group?: string; key: string }> = {
-  "/": { group: "dash.eyebrow", key: "nav.all" },
+  "/dashboard": { key: "nav.overview" },
+  "/all": { group: "dash.eyebrow", key: "nav.all" },
   "/spring": { group: "dash.eyebrow", key: "nav.spring" },
   "/autumn": { group: "dash.eyebrow", key: "nav.autumn" },
   "/internship": { group: "dash.eyebrow", key: "nav.internship" },
   "/social": { group: "dash.eyebrow", key: "nav.social" },
   "/resumes": { group: "nav.resumes", key: "nav.resumeList" },
+  "/job-fairs": { key: "nav.jobFairs" },
+  "/shares": { key: "nav.shares" },
   "/statistics": { key: "nav.statistics" },
   "/trash": { key: "nav.trash" },
   "/settings": { key: "nav.settings" },
@@ -109,6 +118,9 @@ function tabForPath(path: string): PageTab | null {
   if (path.startsWith("/applications/")) {
     return { path, labelKey: "detail.title", closable: true };
   }
+  if (path.startsWith("/job-fairs/")) {
+    return { path, labelKey: "nav.jobFairs", closable: true };
+  }
   if (/^\/admin\/users\/\d+\/applications\/\d+$/.test(path)) {
     return { path, labelKey: "detail.title", closable: true };
   }
@@ -119,7 +131,7 @@ function tabForPath(path: string): PageTab | null {
   if (!labelKey) {
     return null;
   }
-  return { path, labelKey, closable: path !== "/" };
+  return { path, labelKey, closable: path !== "/dashboard" };
 }
 
 export function AppLayout() {
@@ -165,7 +177,7 @@ export function AppLayout() {
       ? "group:resumes"
       : path.startsWith("/admin/")
         ? "group:admin"
-        : (path === "/" || ["/spring", "/autumn", "/internship", "/social"].includes(path)
+        : (path === "/all" || ["/spring", "/autumn", "/internship", "/social"].includes(path)
           || path.startsWith("/applications/"))
           ? "group:applications"
           : null;
@@ -185,12 +197,14 @@ export function AppLayout() {
 
   const menuItems = useMemo<MenuProps["items"]>(
     () => [
+      // 一级菜单：仪表盘，位于菜单最顶部，默认打开。
+      { key: "/dashboard", icon: <DashboardOutlined />, label: t("nav.overview") },
       {
         key: "group:applications",
         icon: <InboxOutlined />,
         label: t("dash.eyebrow"),
         children: [
-          { key: "/", icon: <AppstoreOutlined />, label: withCount(t("nav.all"), stats?.total) },
+          { key: "/all", icon: <AppstoreOutlined />, label: withCount(t("nav.all"), stats?.total) },
           {
             key: "/spring",
             icon: <SunOutlined />,
@@ -225,6 +239,9 @@ export function AppLayout() {
           },
         ],
       },
+      // 一级菜单：投递分享（分享链接管理，见 ShareManagePage）。
+      { key: "/job-fairs", icon: <ShopOutlined />, label: t("nav.jobFairs") },
+      { key: "/shares", icon: <ShareAltOutlined />, label: t("nav.shares") },
       { key: "/statistics", icon: <BarChartOutlined />, label: t("nav.statistics") },
       { key: "/trash", icon: <DeleteOutlined />, label: t("nav.trash") },
       { key: "/settings", icon: <SettingOutlined />, label: t("nav.settings") },
@@ -258,8 +275,11 @@ export function AppLayout() {
     if (path.startsWith("/admin/users/")) {
       return ["/admin/users"];
     }
-    const known = ["/", "/spring", "/autumn", "/internship", "/social",
-      "/resumes", "/statistics", "/trash", "/settings",
+    if (path.startsWith("/job-fairs/")) {
+      return ["/job-fairs"];
+    }
+    const known = ["/dashboard", "/all", "/spring", "/autumn", "/internship", "/social",
+      "/resumes", "/job-fairs", "/shares", "/statistics", "/trash", "/settings",
       "/admin/users", "/admin/operations", "/admin/online", "/admin/permissions"];
     return known.includes(path) ? [path] : [];
   }, [location.pathname]);
@@ -269,6 +289,9 @@ export function AppLayout() {
     const path = location.pathname;
     if (path.startsWith("/applications/")) {
       return { trail: [t("dash.eyebrow"), t("nav.all"), t("detail.title")] };
+    }
+    if (path.startsWith("/job-fairs/")) {
+      return { trail: [t("nav.jobFairs"), t("jobFair.title")] };
     }
     if (path.startsWith("/admin/users/")) {
       if (/^\/admin\/users\/\d+\/applications\/\d+$/.test(path)) {
@@ -293,7 +316,7 @@ export function AppLayout() {
     const remaining = tabs.filter((tab) => tab.path !== path);
     dispatch(closeTab(path));
     if (path === location.pathname) {
-      navigate(remaining.length > 0 ? remaining[remaining.length - 1].path : "/");
+      navigate(remaining.length > 0 ? remaining[remaining.length - 1].path : "/dashboard");
     }
   };
 
@@ -481,7 +504,11 @@ export function AppLayout() {
 
       {isPhone && (
         <nav className="mobile-bottom-nav">
-          <NavLink to="/" end className={({ isActive }) => (isActive ? "is-active" : "")}>
+          <NavLink to="/dashboard" className={({ isActive }) => (isActive ? "is-active" : "")}>
+            <DashboardOutlined />
+            <span>{t("nav.overview")}</span>
+          </NavLink>
+          <NavLink to="/all" end className={({ isActive }) => (isActive ? "is-active" : "")}>
             <InboxOutlined />
             <span>{t("nav.all")}</span>
           </NavLink>

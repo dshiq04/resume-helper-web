@@ -44,7 +44,22 @@ public final class DomainConstants {
             STATUS_PENDING, STATUS_SCREENING, STATUS_WRITTEN,
             STATUS_INTERVIEW, STATUS_OFFER, STATUS_REJECTED);
 
+    /** 仪表盘待处理事项类型：待定 / 笔试 / 面试。 */
+    public static final String EVENT_PENDING = "pending";
+    public static final String EVENT_WRITTEN = "written";
+    public static final String EVENT_INTERVIEW = "interview";
+
+    public static final List<String> EVENT_TYPES = List.of(
+            EVENT_PENDING, EVENT_WRITTEN, EVENT_INTERVIEW);
+
+    /** 供 Spring Validation 使用的待处理事项类型匹配表达式。 */
+    public static final String EVENT_TYPE_PATTERN = "(?i)^(pending|written|interview)$";
+
     private DomainConstants() {
+    }
+
+    public static boolean isValidEventType(String value) {
+        return EVENT_TYPES.contains(value);
     }
 
     public static boolean isValidCategory(String value) {

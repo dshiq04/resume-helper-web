@@ -18,8 +18,8 @@ export const STATUSES: Status[] = [
 ];
 
 export interface User {
-  id: number;
-  tenantId: number;
+  id: string;
+  tenantId: string;
   username: string;
   displayName: string;
   role: string;
@@ -38,8 +38,8 @@ export interface User {
 }
 
 export interface AdminUser {
-  id: number;
-  tenantId: number;
+  id: string;
+  tenantId: string;
   username: string;
   displayName: string;
   role: string;
@@ -77,7 +77,7 @@ export interface AdminUserDetail {
 /** 用户协议签署记录。signed=false 表示尚未签署。 */
 export interface UserAgreementRecord {
   signed: boolean;
-  userId: number;
+  userId: string;
   username?: string;
   displayName?: string;
   tenantName?: string;
@@ -105,8 +105,8 @@ export type OperationType =
   | "OTHER";
 
 export interface UserOperationLog {
-  id: number;
-  userId: number;
+  id: string;
+  userId: string;
   username?: string | null;
   displayName?: string | null;
   operationType: OperationType | string;
@@ -127,15 +127,15 @@ export interface UserOperationPage {
 }
 
 export interface PermissionItem {
-  id: number;
+  id: string;
   code: string;
   name: string;
   description?: string | null;
 }
 
 export interface OnlineUser {
-  userId: number;
-  tenantId: number;
+  userId: string;
+  tenantId: string;
   username: string;
   displayName: string;
   tenantName: string;
@@ -152,7 +152,7 @@ export interface ImportResult {
 }
 
 export interface UserProfile {
-  userId: number;
+  userId: string;
   realName?: string | null;
   gender?: string | null;
   birthday?: string | null;
@@ -187,7 +187,7 @@ export type TokenScope = "read" | "write" | "readwrite";
 export type TokenResource = "applications" | "resumes" | "statistics" | "profile";
 
 export interface AccessToken {
-  id: number;
+  id: string;
   name: string;
   /** 完整授权码仅在创建成功时返回一次，列表中为 null。 */
   code?: string | null;
@@ -202,8 +202,8 @@ export interface AccessToken {
 }
 
 export interface AccessTokenLog {
-  id: number;
-  tokenId?: number | null;
+  id: string;
+  tokenId?: string | null;
   tokenName?: string | null;
   codePrefix?: string | null;
   scope?: TokenScope | null;
@@ -263,7 +263,7 @@ export interface PublicConfig {
 }
 
 export interface Application {
-  id: number;
+  id: string;
   category: Category;
   companyName: string;
   link: string;
@@ -331,8 +331,8 @@ export interface ListParams {
 }
 
 export interface HistoryItem {
-  id: number;
-  applicationId: number;
+  id: string;
+  applicationId: string;
   status: Status;
   changedAt: string;
   daysSincePrevious?: number;
@@ -347,8 +347,8 @@ export interface HistoryResponse {
 }
 
 export interface TrashItem {
-  id: number;
-  originalId: number;
+  id: string;
+  originalId: string;
   companyName: string;
   category: Category;
   status: Status;
@@ -365,7 +365,7 @@ export interface TrashList {
 }
 
 export interface Resume {
-  id: number;
+  id: string;
   name: string;
   tags: string[];
   fileName: string;
@@ -394,6 +394,7 @@ export interface Stats {
     averageDays: number;
     maxDays: number;
   };
+  goal?: GoalInfo;
 }
 
 export interface DailyStat {
@@ -430,6 +431,227 @@ export interface FunnelStats {
   companies: CompanyFunnel[];
   interviewCount: number;
   offerCount: number;
+}
+
+/** 周投递目标与连续打卡（仪表盘 / 统计页共用）。 */
+export interface GoalInfo {
+  weeklyTarget: number;
+  thisWeek: number;
+  completionRate: number;
+  streakWeeks: number;
+}
+
+export interface ChannelStat {
+  channel: string;
+  total: number;
+  interviews: number;
+  offers: number;
+  interviewRate: number;
+  offerRate: number;
+  interviewToOfferRate: number;
+}
+
+export interface StatsCycle {
+  appliedToInterview: number;
+  appliedToOffer: number;
+  interviewToOffer: number;
+}
+
+export interface StatsCohort {
+  year: number;
+  category: Category;
+  total: number;
+  interviews: number;
+  offers: number;
+  interviewRate: number;
+  offerRate: number;
+}
+
+/** 统计增强数据（对应后端 EnhancedStatsVO）。 */
+export interface EnhancedStats {
+  channels: ChannelStat[];
+  byCity: Record<string, number>;
+  byPosition: Record<string, number>;
+  bySalary: Record<string, number>;
+  cycle: StatsCycle;
+  goal: GoalInfo;
+  cohorts: StatsCohort[];
+}
+
+/** 同公司同岗位重复投递分组。 */
+export interface DuplicateItem {
+  id: string;
+  companyName: string;
+  position: string | null;
+  status: Status;
+  category: Category;
+  year: number;
+  appliedAt: string;
+}
+
+export interface DuplicateGroup {
+  companyName: string;
+  position: string | null;
+  items: DuplicateItem[];
+}
+
+/** 分享链接（本人端列表项）。 */
+export interface ShareLink {
+  id: string;
+  /** application / collection。 */
+  shareType: "application" | "collection";
+  applicationId: string | null;
+  collectionId?: string | null;
+  shareUuid: string;
+  isPublic: boolean;
+  /** 未公开链接的访问密码（仅本人端返回）。 */
+  password?: string | null;
+  allowComment: boolean;
+  allowAnonymousComment: boolean;
+  enabled: boolean;
+  startAt: string | null;
+  endAt: string | null;
+  totalLikes: number;
+  totalDislikes: number;
+  createdAt: string;
+}
+
+export interface SharedComment {
+  id: string;
+  parentId: string | null;
+  nickname: string;
+  content: string;
+  createdAt: string;
+  likes: number;
+  dislikes: number;
+  anonymous: boolean;
+  /** 登录评论者的头像地址；匿名评论或未设置头像时为空。 */
+  avatarUrl?: string | null;
+  /** 当前访客已点赞（true 时按钮高亮，再次点击为取消）。 */
+  liked?: boolean;
+  /** 当前访客已点踩。 */
+  disliked?: boolean;
+  contact?: string;
+  children: SharedComment[];
+}
+
+export interface SharedCommentInput {
+  content: string;
+  parentId?: string | null;
+  anonymous: boolean;
+  nickname?: string;
+  contact?: string;
+}
+
+/** 分享页投递视图（对应后端 SharedApplicationViewVO）。 */
+export interface SharedApplicationView {
+  shareUuid: string;
+  /** 分享链接序号（share_link.id），点赞/踩时作为反应目标序号。 */
+  linkId: string;
+  allowComment: boolean;
+  allowAnonymousComment: boolean;
+  allowReaction: boolean;
+  startAt: string | null;
+  endAt: string | null;
+  totalLikes: number;
+  totalDislikes: number;
+  /** 当前访问者已点赞（true 时按钮高亮，再次点击为取消）。 */
+  liked: boolean;
+  /** 当前访问者已点踩。 */
+  disliked: boolean;
+  /** application / collection；投递集分享时使用 collectionItems 分页展示。 */
+  shareType: "application" | "collection";
+  application: Application;
+  history: HistoryResponse;
+  /** 投递集名称（仅 shareType = collection）。 */
+  collectionName?: string | null;
+  collectionItemCount?: number | null;
+  collectionItems?: SharedCollectionItem[];
+}
+
+/** 分享页投递集中的一条投递。 */
+export interface SharedCollectionItem {
+  itemId: string;
+  applicationId: string;
+  sortOrder: number;
+  application: Application;
+  history: HistoryResponse;
+}
+
+/** 分享操作弹窗信息：分享记录 ID 校验通过后返回。 */
+export interface ShareInfo {
+  id: string;
+  shareType: "application" | "collection";
+  applicationId: string | null;
+  collectionId?: string | null;
+  shareUuid: string;
+  isPublic: boolean;
+  /** 未公开链接的访问密码；公开链接为空。 */
+  password?: string | null;
+  companyName?: string | null;
+  position?: string | null;
+  collectionName?: string | null;
+  collectionItemCount?: number | null;
+}
+
+export interface ShareLinkDetail extends ShareLink {
+  comments: SharedComment[];
+}
+
+/** 管理页列表项：链接信息 + 投递摘要 + 合并后的赞/踩与评论计数。 */
+export interface ShareLinkManage extends ShareLink {
+  companyName: string;
+  position: string | null;
+  year?: number;
+  category?: Category;
+  status?: Status;
+  /** 投递集摘要（仅 shareType = collection）。 */
+  collectionName?: string | null;
+  collectionItemCount?: number | null;
+  commentCount: number;
+}
+
+/** 投递集（本人端）。 */
+export interface ApplicationCollection {
+  id: string;
+  name: string;
+  shareLinkId: string | null;
+  shareUuid: string | null;
+  isPublic: boolean;
+  password?: string | null;
+  allowComment: boolean;
+  allowAnonymousComment: boolean;
+  enabled: boolean;
+  startAt: string;
+  endAt: string;
+  itemCount: number;
+  totalLikes: number;
+  totalDislikes: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** 投递集子项：父子关系行 + 投递详情。 */
+export interface ApplicationCollectionItem {
+  id: string;
+  collectionId: string;
+  applicationId: string;
+  sortOrder: number;
+  application: Application;
+}
+
+export interface ApplicationCollectionItemPage {
+  items: ApplicationCollectionItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface ShareReactionResult {
+  likes: number;
+  dislikes: number;
+  /** 当前操作者操作后的反应方向：like / dislike / null（已取消）。 */
+  mine: "like" | "dislike" | null;
 }
 
 export interface Preferences {
@@ -493,4 +715,236 @@ export interface QuickEntryDefaults {
 
 export interface YearList {
   items: number[];
+}
+
+/** 仪表盘待处理事项类型：待定 / 笔试 / 面试。 */
+export type PendingEventType = "pending" | "written" | "interview";
+export const PENDING_EVENT_TYPES: PendingEventType[] = ["pending", "written", "interview"];
+
+/** 服务器时间推导的事项状态。 */
+export type PendingEventState = "notStarted" | "comingSoon" | "ongoing" | "ended";
+
+export interface PendingEvent {
+  id: string;
+  /** 来源：pendingEvent 手工事项 / jobFair 招聘会；招聘会条目只读，点击跳转招聘会详情。 */
+  sourceType?: "pendingEvent" | "jobFair";
+  companyName: string;
+  eventType: PendingEventType;
+  state?: PendingEventState;
+  startAt: string;
+  endAt: string;
+  link: string;
+  notes?: string;
+  /** 携带投递编号且类型为笔试/面试时，后端已同步修改投递状态。 */
+  applicationSynced?: boolean;
+  /** 事项关联的投递记录编号，纯手工输入的事项为空。 */
+  applicationId?: string;
+}
+
+export interface PendingEventInput {
+  requestId?: string;
+  /**
+   * 公司搜索选中的投递记录编号；纯手工输入时不传。
+   * 显式传 null 表示解除关联（修改时前端清空联想选中后提交）。
+   */
+  applicationId?: string | null;
+  companyName: string;
+  eventType: PendingEventType;
+  startAt: string;
+  endAt: string;
+  link: string;
+  notes?: string;
+}
+
+/** 事项表单公司搜索联想项（按年度降序）。 */
+export interface ApplicationSuggest {
+  id: string;
+  companyName: string;
+  category: Category;
+  year?: number;
+  status: Status;
+  link: string;
+}
+
+/** 联想分页返回，结构与 ApplicationList 一致。 */
+export interface ApplicationSuggestList {
+  items: ApplicationSuggest[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface DashboardSummary {
+  categoryCounts: Record<Category, number>;
+  todayCount: number;
+}
+
+export interface CalendarItem {
+  id: string;
+  companyName: string;
+  eventType: PendingEventType;
+  /** 来源：pendingEvent 手工事项 / jobFair 招聘会。 */
+  sourceType?: "pendingEvent" | "jobFair";
+  startAt: string;
+  endAt: string;
+}
+
+export interface DashboardCalendar {
+  month: string;
+  days: Record<string, CalendarItem[]>;
+}
+
+export interface DashboardDayDetail {
+  date: string;
+  items: PendingEvent[];
+}
+
+export interface DashboardData {
+  serverTime: string;
+  greeting: "morning" | "noon" | "evening";
+  today: string;
+  summary: DashboardSummary;
+  pending: PendingEvent[];
+  calendar: DashboardCalendar;
+}
+
+/** 招聘会状态：由后端按服务器时间计算。 */
+export type JobFairStatus = "not_started" | "coming_soon" | "ongoing" | "ended";
+
+/** 招聘会意向企业。 */
+export interface JobFairCompany {
+  id: string;
+  jobFairId: string;
+  companyName: string;
+  booth: string;
+  industry?: string;
+  position?: string;
+  contact?: string;
+  contactPhone?: string;
+  remark?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+/** 招聘会列表 / 详情：详情接口额外返回 companies 与实时状态。 */
+export interface JobFair {
+  id: string;
+  name: string;
+  province: string;
+  city: string;
+  district: string;
+  address: string;
+  location: string;
+  expectedCompanyCount?: number;
+  startAt: string;
+  endAt: string;
+  remarks?: string;
+  status: JobFairStatus;
+  companyCount: number;
+  /** 公开链接是否处于启用状态；启用期间禁止修改或删除招聘会基本信息。 */
+  publicLinkEnabled?: boolean;
+  companies?: JobFairCompany[];
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+/** 招聘会分页返回。 */
+export interface JobFairPage {
+  items: JobFair[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+/** 新增 / 修改招聘会请求体（requestId 通过 X-Request-Id 请求头发送）。 */
+export interface JobFairInput {
+  name: string;
+  province: string;
+  city: string;
+  district: string;
+  address: string;
+  expectedCompanyCount?: number | null;
+  startAt: string;
+  endAt: string;
+  remarks?: string;
+}
+
+/** 新增 / 修改意向企业请求体（requestId 通过 X-Request-Id 请求头发送）。 */
+export interface JobFairCompanyInput {
+  companyName: string;
+  booth: string;
+  industry?: string;
+  position?: string;
+  contact?: string;
+  contactPhone?: string;
+  remark?: string;
+}
+
+/** 招聘会公开链接设置（本人端）。 */
+export interface JobFairShare {
+  id: string;
+  jobFairId: string;
+  shareUuid: string;
+  isPublic: boolean;
+  password?: string;
+  allowComment: boolean;
+  allowAnonymousComment: boolean;
+  enabled: boolean;
+  startAt: string;
+  endAt: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+/** 生成 / 修改招聘会公开链接的请求体（requestId 通过 X-Request-Id 请求头发送）。 */
+export interface JobFairShareInput {
+  startAt: string;
+  endAt: string;
+  isPublic: boolean;
+  password?: string;
+  allowComment: boolean;
+  allowAnonymousComment: boolean;
+}
+
+/** 招聘会公开页评论。 */
+export interface JobFairComment {
+  id: string;
+  parentId?: string | null;
+  nickname: string;
+  content: string;
+  anonymous: boolean;
+  likes: number;
+  dislikes: number;
+  liked: boolean;
+  disliked: boolean;
+  /** 登录评论者头像地址；匿名或未设置头像时为空。 */
+  avatarUrl?: string | null;
+  createdAt: string;
+  children: JobFairComment[];
+}
+
+/** 招聘会公开页视图：只读内容 + 评论设置 + 评论列表。 */
+export interface JobFairPublicView {
+  jobFair: JobFair;
+  allowComment: boolean;
+  allowAnonymousComment: boolean;
+  startAt: string;
+  endAt: string;
+  comments: JobFairComment[];
+}
+
+/** 招聘会公开页评论请求体。 */
+export interface JobFairCommentInput {
+  content: string;
+  parentId?: string | null;
+  nickname?: string;
+  contact?: string;
+  anonymous?: boolean;
+}
+
+/** 招聘会公开页评论点赞 / 点踩请求体。 */
+export interface JobFairReactionInput {
+  reaction: "like" | "dislike";
+  action?: "add" | "remove";
+  visitorId: string;
 }

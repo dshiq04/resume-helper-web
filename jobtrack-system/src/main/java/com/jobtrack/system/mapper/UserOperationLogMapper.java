@@ -26,5 +26,5 @@ public interface UserOperationLogMapper extends BaseMapper<UserOperationLog> {
             + "<foreach collection='userIds' item='id' open='(' separator=',' close=')'>#{id}</foreach> "
             + "GROUP BY user_id"
             + "</script>")
-    List<UserActivityVO> selectActivity(@Param("userIds") List<Long> userIds);
+    List<UserActivityVO> selectActivity(@Param("userIds") List<String> userIds);
 }

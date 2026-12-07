@@ -221,7 +221,7 @@ public class UserOperationAspect {
         return value.substring(0, max);
     }
 
-    private record Actor(Long tenantId, Long userId, String username, String displayName) {
+    private record Actor(String tenantId, String userId, String username, String displayName) {
     }
 
     private record Descriptor(String type, String action, String description) {

@@ -50,6 +50,7 @@ export const adminRu: Record<string, string> = {
   "admin.tabProfile": "Профиль",
   "admin.tabTokens": "Коды доступа и использование",
   "admin.tabApplications": "Отклики",
+  "admin.tabJobFairs": "Ярмарки вакансий",
   "admin.tabResumes": "Библиотека резюме",
   "admin.tabSecurity": "Безопасность аккаунта",
   "admin.tabAgreement": "Пользовательское соглашение",

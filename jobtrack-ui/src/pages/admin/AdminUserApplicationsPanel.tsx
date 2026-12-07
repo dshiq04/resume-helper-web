@@ -29,7 +29,7 @@ const STATUSES: Status[] = [
   "rejected",
 ];
 
-export function AdminUserApplicationsPanel({ userId }: { userId: number }) {
+export function AdminUserApplicationsPanel({ userId }: { userId: string }) {
   const { t } = useI18n();
   const { message } = AntdApp.useApp();
   const navigate = useNavigate();

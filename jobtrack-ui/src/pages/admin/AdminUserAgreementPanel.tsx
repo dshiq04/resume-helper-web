@@ -24,7 +24,7 @@ import {
 } from "../../utils/agreementDocument";
 import { errorMessage } from "../../utils/errors";
 
-export function AdminUserAgreementPanel({ userId }: { userId: number }) {
+export function AdminUserAgreementPanel({ userId }: { userId: string }) {
   const { t } = useI18n();
   const { message } = AntdApp.useApp();
   const bodyRef = useRef<HTMLDivElement>(null);

@@ -3,7 +3,7 @@ package com.jobtrack.system.config;
 import com.baomidou.mybatisplus.extension.plugins.handler.TenantLineHandler;
 import com.jobtrack.common.context.TenantContext;
 import net.sf.jsqlparser.expression.Expression;
-import net.sf.jsqlparser.expression.LongValue;
+import net.sf.jsqlparser.expression.StringValue;
 
 /**
  * 多租户规则：所有业务表自动追加 tenant_id；账号与租户表本身不参与过滤，
@@ -13,7 +13,7 @@ public class JobTenantLineHandler implements TenantLineHandler {
 
     @Override
     public Expression getTenantId() {
-        return new LongValue(TenantContext.require());
+        return new StringValue(TenantContext.require());
     }
 
     @Override
@@ -33,6 +33,15 @@ public class JobTenantLineHandler implements TenantLineHandler {
                 || "access_token".equalsIgnoreCase(tableName)
                 || "access_token_log".equalsIgnoreCase(tableName)
                 // 封禁校验同样发生在登录之前，按 user_id 查询封禁记录。
-                || "sys_user_ban".equalsIgnoreCase(tableName);
+                || "sys_user_ban".equalsIgnoreCase(tableName)
+                // 分享链接 / 评论 / 赞踩明细会被未登录访客访问（share 公开接口），
+                // 查询时没有租户上下文；归属校验由服务层按 share_link.tenant_id 手工完成。
+                || "share_link".equalsIgnoreCase(tableName)
+                || "share_comment".equalsIgnoreCase(tableName)
+                || "share_reaction".equalsIgnoreCase(tableName)
+                // 招聘会公开链接与公开评论会被未登录访客按 share_uuid 访问，
+                // 查询时没有租户上下文；归属校验由招聘会分享服务按 tenant_id 手工完成。
+                || "job_fair_share".equalsIgnoreCase(tableName)
+                || "job_fair_comment".equalsIgnoreCase(tableName);
     }
 }

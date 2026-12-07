@@ -17,12 +17,12 @@ public interface SysUserPermissionMapper extends BaseMapper<SysUserPermission> {
     @Select("SELECT p.code FROM sys_user_permission up "
             + "JOIN sys_permission p ON p.id = up.permission_id "
             + "WHERE up.user_id = #{userId} ORDER BY p.id")
-    List<String> selectPermissionCodes(@Param("userId") Long userId);
+    List<String> selectPermissionCodes(@Param("userId") String userId);
 
     /** 用户是否拥有指定权限。 */
     @InterceptorIgnore(tenantLine = "true")
     @Select("SELECT COUNT(*) FROM sys_user_permission up "
             + "JOIN sys_permission p ON p.id = up.permission_id "
             + "WHERE up.user_id = #{userId} AND p.code = #{code}")
-    long countByUserAndCode(@Param("userId") Long userId, @Param("code") String code);
+    long countByUserAndCode(@Param("userId") String userId, @Param("code") String code);
 }

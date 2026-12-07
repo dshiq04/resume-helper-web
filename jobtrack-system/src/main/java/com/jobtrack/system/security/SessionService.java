@@ -54,7 +54,7 @@ public class SessionService {
     /** 本机撤销墓碑：Redis 不可用时注销的会话不能因为 Redis 恢复而复活。 */
     private final Map<String, Instant> revokedSessions = new ConcurrentHashMap<>();
     /** 账号级撤销墓碑：改密/注销期间 Redis 不可用时，恢复后拒绝该账号的旧会话。 */
-    private final Map<Long, Instant> revokedUsers = new ConcurrentHashMap<>();
+    private final Map<String, Instant> revokedUsers = new ConcurrentHashMap<>();
     private static final Duration REVOKE_TTL = Duration.ofDays(7);
     private final AtomicLong redisFailures = new AtomicLong();
     /** Redisson 是否可用；运行期不再永久关闭，只做冷却重试。 */
@@ -198,7 +198,7 @@ public class SessionService {
     /**
      * 修改密码后让该账号的所有会话失效。
      */
-    public void deleteByUser(Long userId, Long tenantId) {
+    public void deleteByUser(String userId, String tenantId) {
         if (userId == null) {
             return;
         }
@@ -323,7 +323,7 @@ public class SessionService {
         return new ArrayList<>(merged.values());
     }
 
-    public long countOnline(Long tenantId) {
+    public long countOnline(String tenantId) {
         if (tenantId == null) {
             return 0;
         }
@@ -430,11 +430,11 @@ public class SessionService {
         return redisSettings.getKeyPrefix() + "session:" + sid;
     }
 
-    private String userKey(Long userId) {
+    private String userKey(String userId) {
         return redisSettings.getKeyPrefix() + "user:" + userId + ":sessions";
     }
 
-    private String tenantKey(Long tenantId) {
+    private String tenantKey(String tenantId) {
         return redisSettings.getKeyPrefix() + "tenant:" + tenantId + ":online";
     }
 

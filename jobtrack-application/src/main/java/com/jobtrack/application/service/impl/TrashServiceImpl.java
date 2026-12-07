@@ -15,6 +15,7 @@ import com.jobtrack.application.mapper.ApplicationChangeMapper;
 import com.jobtrack.application.mapper.ApplicationRecordMapper;
 import com.jobtrack.application.mapper.DeletedApplicationMapper;
 import com.jobtrack.common.exception.BusinessException;
+import com.jobtrack.common.exception.ErrorCodes;
 import com.jobtrack.common.util.JsonUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
@@ -41,7 +42,8 @@ public class TrashServiceImpl implements TrashService {
     @Transactional
     @CacheEvict(cacheNames = {CacheNames.TRASH, CacheNames.APPLICATIONS,
             CacheNames.APPLICATION_YEARS, CacheNames.STATS, CacheNames.DAILY_STATS,
-            CacheNames.FUNNEL}, allEntries = true)
+            CacheNames.FUNNEL, CacheNames.DASHBOARD, CacheNames.CALENDAR,
+            CacheNames.DASHBOARD_DAY}, allEntries = true)
     public DeletedApplication moveToTrash(ApplicationRecord record) {
         List<ApplicationChange> changes = changeMapper.selectList(Wrappers.<ApplicationChange>lambdaQuery()
                 .eq(ApplicationChange::getApplicationId, record.getId())
@@ -99,21 +101,24 @@ public class TrashServiceImpl implements TrashService {
     @Transactional
     @CacheEvict(cacheNames = {CacheNames.TRASH, CacheNames.APPLICATIONS,
             CacheNames.APPLICATION_YEARS, CacheNames.STATS, CacheNames.DAILY_STATS,
-            CacheNames.FUNNEL}, allEntries = true)
-    public ApplicationRecord restore(Long trashId) {
+            CacheNames.FUNNEL, CacheNames.DASHBOARD, CacheNames.CALENDAR,
+            CacheNames.DASHBOARD_DAY}, allEntries = true)
+    public ApplicationRecord restore(String trashId) {
         DeletedApplication trash = deletedMapper.selectById(trashId);
         if (trash == null) {
-            throw BusinessException.notFound("not_found", "回收站记录不存在");
+            throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "回收站记录不存在");
         }
         TrashPayload payload = parsePayload(trash);
         if (payload == null || payload.getApplication() == null) {
-            throw BusinessException.internal("corrupted_trash", "回收站数据已损坏，无法恢复");
+            throw BusinessException.internal(ErrorCodes.CORRUPTED_TRASH, "回收站数据已损坏，无法恢复");
         }
 
         // 多租户下主键全局唯一，恢复时生成新主键，避免与其他账号冲突。
         ApplicationRecord application = payload.getApplication();
         application.setId(null);
         application.setTenantId(null);
+        // 恢复视为一条新投递，清空旧的幂等标识，避免与 request_id 唯一索引冲突。
+        application.setRequestId(null);
         application.setStatusDays(null);
         application.setScreeningDays(null);
         if (application.getApplyYear() == null) {
@@ -138,7 +143,7 @@ public class TrashServiceImpl implements TrashService {
     }
 
     @CacheEvict(cacheNames = CacheNames.TRASH, allEntries = true)
-    public int delete(Long trashId) {
+    public int delete(String trashId) {
         return deletedMapper.deleteById(trashId);
     }
 

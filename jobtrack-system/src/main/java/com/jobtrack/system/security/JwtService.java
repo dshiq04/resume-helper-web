@@ -47,8 +47,8 @@ public class JwtService {
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
-        Long userId = Long.valueOf(claims.getSubject());
-        Long tenantId = ((Number) claims.get("tenantId")).longValue();
+        String userId = claims.getSubject();
+        String tenantId = String.valueOf(claims.get("tenantId"));
         String role = String.valueOf(claims.getOrDefault("role", "USER"));
         String displayName = claims.get("displayName") == null
                 ? "" : String.valueOf(claims.get("displayName"));

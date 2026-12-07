@@ -64,7 +64,8 @@ export function LoginPage() {
   const [forgotContactType, setForgotContactType] = useState<"phone" | "email">("phone");
   const [forgotUsername, setForgotUsername] = useState("");
   const [forgotForm] = Form.useForm<ForgotValues>();
-  const forgotContactTypeWatch = Form.useWatch("contactType", forgotForm) ?? "phone";
+  const forgotContactTypeWatch =
+    Form.useWatch("contactType", mode === "forgot" ? forgotForm : undefined) ?? "phone";
   const [form] = Form.useForm<AuthValues>();
   const contactType = Form.useWatch("contactType", form) ?? "phone";
 

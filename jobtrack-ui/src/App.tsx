@@ -76,7 +76,13 @@ function AppShell() {
     };
   }, [logout, message, preferences, t, user]);
 
-  const body = loading ? (
+  // 分享页是公开只读页面：未登录访客也能查看（/resume-detail/{uuid}、
+  // /job-fair-share/{uuid}）。
+  const isPublicShare = location.pathname.startsWith("/resume-detail/")
+    || location.pathname.startsWith("/job-fair-share/");
+  const body = isPublicShare ? (
+    routeElement
+  ) : loading ? (
     <div className="boot-screen">
       <img className="boot-logo" src="/logo.svg" alt={APP_NAME} />
       <Spin size="large" />

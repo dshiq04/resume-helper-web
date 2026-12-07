@@ -64,7 +64,8 @@ export function AccountCancelPage() {
   const [exporting, setExporting] = useState(false);
   const [verifyForm] = Form.useForm<VerifyValues>();
   const [confirmForm] = Form.useForm<ConfirmValues>();
-  const contactType = Form.useWatch("contactType", verifyForm) ?? "phone";
+  // 验证表单只在第 2 步渲染，未渲染时传入 undefined 避免 useForm 未连接警告。
+  const contactType = Form.useWatch("contactType", step === 2 ? verifyForm : undefined) ?? "phone";
   /** 第二步验证通过后保存的联系方式与密码，最终确认时复用（第三步时验证表单已卸载）。 */
   const [cancelContact, setCancelContact] = useState("");
   const [cancelContactType, setCancelContactType] = useState<ContactMethod>("phone");

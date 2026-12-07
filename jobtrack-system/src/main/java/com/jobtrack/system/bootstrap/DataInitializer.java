@@ -100,7 +100,7 @@ public class DataInitializer implements ApplicationRunner {
         }
     }
 
-    private void grantAdmin(Long userId) {
+    private void grantAdmin(String userId) {
         permissionService.grant(userId, "ADMIN");
         for (String code : PermissionService.adminConsolePermissions()) {
             permissionService.grant(userId, code);

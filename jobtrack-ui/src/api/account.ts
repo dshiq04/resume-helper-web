@@ -32,13 +32,13 @@ export const accountApi = {
   createToken(input: AccessTokenInput) {
     return request<AccessToken>("/account/tokens", { method: "POST", data: input });
   },
-  updateTokenStatus(id: number, enabled: boolean) {
+  updateTokenStatus(id: string, enabled: boolean) {
     return request<AccessToken>(`/account/tokens/${id}/enabled`, {
       method: "PUT",
       data: { enabled },
     });
   },
-  deleteToken(id: number) {
+  deleteToken(id: string) {
     return request<{ deleted: boolean }>(`/account/tokens/${id}`, { method: "DELETE" });
   },
   tokenLogs(params: { page?: number; pageSize?: number; name?: string; result?: string } = {}) {

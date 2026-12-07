@@ -16,35 +16,35 @@ import java.util.List;
 public interface BanService {
 
     /** 当前有效的封禁记录；未封禁返回 null。 */
-    SysUserBan activeBan(Long userId);
+    SysUserBan activeBan(String userId);
 
     /** 全部当前有效的封禁记录。 */
     List<SysUserBan> activeBans();
 
     /** 仅按封禁集合判断（供每个请求的 JWT 过滤器使用）。 */
-    boolean isBanned(Long userId);
+    boolean isBanned(String userId);
 
     /** 同时参考封禁记录与 Redis 集合。 */
     boolean isBanned(SysUser user);
 
     /** 封禁提示文案；未封禁返回 null。 */
-    String message(Long userId);
+    String message(String userId);
 
     /** 封禁提示文案；未封禁返回 null。 */
     String message(SysUser user);
 
     /** 新增一条封禁记录并更新本地封禁集合。 */
-    SysUserBan ban(Long userId, Long tenantId, Long operatorId,
+    SysUserBan ban(String userId, String tenantId, String operatorId,
                    String banType, LocalDateTime banUntil, String reason);
 
     /** 解除当前用户的有效封禁记录并移出封禁集合。 */
-    void unban(Long userId);
+    void unban(String userId);
 
     /**
      * 写入 / 移除封禁集合（只改缓存，不改数据库）。
      * 供 RabbitMQ 消费端同步其他实例使用。
      */
-    void apply(Long userId, boolean banned, LocalDateTime until);
+    void apply(String userId, boolean banned, LocalDateTime until);
 
     /** 启动时从封禁记录表同步封禁集合。 */
     void warmCache();

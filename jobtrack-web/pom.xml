@@ -7,7 +7,7 @@
     <parent>
         <groupId>com.jobtrack</groupId>
         <artifactId>jobtrack-parent</artifactId>
-        <version>v1.2.1</version>
+        <version>v1.3.0</version>
     </parent>
 
     <artifactId>jobtrack-web</artifactId>
@@ -36,6 +36,28 @@
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>
             <scope>runtime</scope>
+        </dependency>
+        <!-- Flyway：数据库迁移（版本由 Spring Boot BOM 管理）。
+             Spring Boot 4 模块化后必须使用 starter 才有自动配置，
+             只加 flyway-core 会静默跳过迁移。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-flyway</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-mysql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <!-- springdoc-openapi：/v3/api-docs 与 /swagger-ui.html（生产环境通过 application-prod.yml 关闭） -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
         </dependency>
         <dependency>
             <groupId>org.projectlombok</groupId>

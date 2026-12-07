@@ -18,6 +18,27 @@
   .settings-grid {
     grid-template-columns: 1fr;
   }
+  /* 仪表盘：小卡片两列，列表与日历上下堆叠。 */
+  .board-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .board-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@include m.respond-down(620px) {
+  .board-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .board-hero {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .board-greeting {
+    flex-direction: column;
+    gap: 2px;
+  }
 }
 
 @include m.respond-down(900px) {

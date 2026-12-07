@@ -12,7 +12,7 @@ interface Props {
   open: boolean;
   editing: Resume | null;
   /** 管理员代指定用户上传/编辑时传入用户 ID，请求会走管理员接口。 */
-  userId?: number;
+  userId?: string;
   onClose: () => void;
   onSaved: () => void;
 }
@@ -37,7 +37,12 @@ export function ResumeUploadModal({ open, editing, userId, onClose, onSaved }: P
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      // 弹窗关闭时表单未挂载，不能在此时调用 form 方法，避免 antd 的
+      // “useForm is not connected” 警告；下次打开时统一重置即可。
+      setFile(null);
+      return;
+    }
     setFile(null);
     form.resetFields();
     if (editing) {

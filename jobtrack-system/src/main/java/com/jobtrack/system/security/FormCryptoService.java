@@ -1,6 +1,7 @@
 package com.jobtrack.system.security;
 
 import com.jobtrack.common.exception.BusinessException;
+import com.jobtrack.common.exception.ErrorCodes;
 import com.jobtrack.common.util.JsonUtils;
 import com.jobtrack.system.config.AppProperties;
 import com.jobtrack.system.pojo.dto.EncryptedFormDTO;
@@ -96,10 +97,10 @@ public class FormCryptoService {
      */
     public <T> T decrypt(EncryptedFormDTO form, Class<T> type) {
         if (form == null || form.getChunks() == null || form.getChunks().isEmpty()) {
-            throw BusinessException.badRequest("encrypted_form_required", "请提交加密后的表单数据");
+            throw BusinessException.badRequest(ErrorCodes.ENCRYPTED_FORM_REQUIRED, "请提交加密后的表单数据");
         }
         if (encryptor == null) {
-            throw BusinessException.internal("form_crypto_unavailable", "表单加密服务暂不可用");
+            throw BusinessException.internal(ErrorCodes.FORM_CRYPTO_UNAVAILABLE, "表单加密服务暂不可用");
         }
         try {
             ByteArrayOutputStream plain = new ByteArrayOutputStream();
@@ -117,7 +118,7 @@ public class FormCryptoService {
             throw exception;
         } catch (Exception exception) {
             log.warn("表单解密失败: {}", exception.getMessage());
-            throw BusinessException.badRequest("invalid_encrypted_form",
+            throw BusinessException.badRequest(ErrorCodes.INVALID_ENCRYPTED_FORM,
                     "请求数据解密失败，请刷新页面后重试");
         }
     }
@@ -131,7 +132,7 @@ public class FormCryptoService {
                 .sorted(Comparator.comparing(violation -> violation.getPropertyPath().toString()))
                 .map(ConstraintViolation::getMessage)
                 .toList();
-        throw BusinessException.badRequest("invalid_request", messages.get(0));
+        throw BusinessException.badRequest(ErrorCodes.INVALID_REQUEST, messages.get(0));
     }
 
     private KeyPair loadOrCreateKeyPair(AppProperties.FormCrypto settings) throws Exception {

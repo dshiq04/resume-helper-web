@@ -34,8 +34,18 @@ public class ApplicationHistoryServiceImpl implements ApplicationHistoryService 
 
     private final ApplicationChangeMapper changeMapper;
 
+    /** 来源常量：事项同步写入 / 用户手动操作。数据库存量记录为空时按 manual 保护。 */
+    public static final String SOURCE_EVENT = "event";
+    public static final String SOURCE_MANUAL = "manual";
+
     @Transactional
-    public void recordStatusChange(Long applicationId, String status, LocalDateTime changedAt) {
+    public void recordStatusChange(String applicationId, String status, LocalDateTime changedAt) {
+        recordStatusChange(applicationId, status, changedAt, SOURCE_MANUAL);
+    }
+
+    @Transactional
+    public void recordStatusChange(String applicationId, String status, LocalDateTime changedAt,
+                                   String source) {
         if (applicationId == null || status == null || status.isBlank()) {
             return;
         }
@@ -48,6 +58,7 @@ public class ApplicationHistoryServiceImpl implements ApplicationHistoryService 
         ApplicationChange change = new ApplicationChange();
         change.setApplicationId(applicationId);
         change.setStatus(status);
+        change.setSource(source == null || source.isBlank() ? SOURCE_MANUAL : source);
         change.setChangedAt(changedAt == null ? LocalDateTime.now() : changedAt);
         try {
             changeMapper.insert(change);
@@ -57,8 +68,14 @@ public class ApplicationHistoryServiceImpl implements ApplicationHistoryService 
     }
 
     @Transactional
-    public void updateStatusChange(Long applicationId, String previousStatus, String status,
+    public void updateStatusChange(String applicationId, String previousStatus, String status,
                                    LocalDateTime changedAt) {
+        updateStatusChange(applicationId, previousStatus, status, changedAt, SOURCE_MANUAL);
+    }
+
+    @Transactional
+    public void updateStatusChange(String applicationId, String previousStatus, String status,
+                                   LocalDateTime changedAt, String source) {
         if (applicationId == null || status == null || status.isBlank()) {
             return;
         }
@@ -67,7 +84,7 @@ public class ApplicationHistoryServiceImpl implements ApplicationHistoryService 
                 .eq(ApplicationChange::getApplicationId, applicationId)
                 .eq(ApplicationChange::getStatus, status));
         if (existing == null) {
-            recordStatusChange(applicationId, status, when);
+            recordStatusChange(applicationId, status, when, source);
             return;
         }
         if (timelineStatusRank(status) > timelineStatusRank(previousStatus)
@@ -77,15 +94,15 @@ public class ApplicationHistoryServiceImpl implements ApplicationHistoryService 
         }
     }
 
-    public List<ApplicationChange> loadChanges(Long applicationId) {
+    public List<ApplicationChange> loadChanges(String applicationId) {
         return changeMapper.selectList(Wrappers.<ApplicationChange>lambdaQuery()
                 .eq(ApplicationChange::getApplicationId, applicationId)
                 .orderByAsc(ApplicationChange::getChangedAt)
                 .orderByAsc(ApplicationChange::getId));
     }
 
-    public Map<Long, List<ApplicationChange>> loadChanges(List<Long> applicationIds) {
-        Map<Long, List<ApplicationChange>> grouped = new HashMap<>();
+    public Map<String, List<ApplicationChange>> loadChanges(List<String> applicationIds) {
+        Map<String, List<ApplicationChange>> grouped = new HashMap<>();
         if (applicationIds == null || applicationIds.isEmpty()) {
             return grouped;
         }
@@ -166,8 +183,8 @@ public class ApplicationHistoryServiceImpl implements ApplicationHistoryService 
         if (records == null || records.isEmpty()) {
             return;
         }
-        List<Long> ids = records.stream().map(ApplicationRecord::getId).toList();
-        Map<Long, List<ApplicationChange>> grouped = loadChanges(ids);
+        List<String> ids = records.stream().map(ApplicationRecord::getId).toList();
+        Map<String, List<ApplicationChange>> grouped = loadChanges(ids);
         LocalDateTime now = LocalDateTime.now();
         for (ApplicationRecord record : records) {
             List<ApplicationChange> changes = grouped.getOrDefault(record.getId(), List.of());

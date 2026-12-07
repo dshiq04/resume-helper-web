@@ -51,7 +51,8 @@ export function AdminUsersPage() {
   const [loading, setLoading] = useState(true);
   const [banTarget, setBanTarget] = useState<AdminUser | null>(null);
   const [banning, setBanning] = useState(false);
-  const banType = Form.useWatch("banType", banForm) ?? "PERMANENT";
+  // 封禁弹窗未打开时表单尚未挂载，传入 undefined 避免 useForm 未连接警告。
+  const banType = Form.useWatch("banType", banTarget ? banForm : undefined) ?? "PERMANENT";
 
   const load = useCallback(
     (targetPage = 1, targetSize = pageSize) => {
@@ -125,12 +126,17 @@ export function AdminUsersPage() {
 
   const openBan = (record: AdminUser) => {
     setBanTarget(record);
-    banForm.setFieldsValue({
-      banType: record.banType === "TEMPORARY" ? "TEMPORARY" : "PERMANENT",
-      banUntil: record.banUntil ? dayjs(record.banUntil) : undefined,
-      reason: record.banReason ?? "",
-    });
   };
+
+  // 弹窗打开、表单挂载后再回填，避免在表单未挂载时调用 setFieldsValue。
+  useEffect(() => {
+    if (!banTarget) return;
+    banForm.setFieldsValue({
+      banType: banTarget.banType === "TEMPORARY" ? "TEMPORARY" : "PERMANENT",
+      banUntil: banTarget.banUntil ? dayjs(banTarget.banUntil) : undefined,
+      reason: banTarget.banReason ?? "",
+    });
+  }, [banForm, banTarget]);
 
   const submitBan = async (values: BanValues) => {
     if (!banTarget) return;

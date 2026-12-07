@@ -1,6 +1,12 @@
 import axios, { type AxiosRequestConfig } from "axios";
+import { v4 as uuidv4 } from "uuid";
 
 const TOKEN_KEY = "jobtrack.token";
+// 与 i18n.tsx 的 LANG_KEY 一致：语言选择持久化在 localStorage。
+const LANG_KEY = "jobtrack.lang";
+
+/** 防重复提交的请求标识请求头：写请求由拦截器自动补一个 UUID。 */
+export const REQUEST_ID_HEADER = "X-Request-Id";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/+$/, "");
 
@@ -14,6 +20,18 @@ http.interceptors.request.use((config) => {
   const token = localStorage.getItem(TOKEN_KEY);
   if (token) {
     config.headers.set("Authorization", `Bearer ${token}`);
+  }
+  // 把当前界面语言传给后端：后端按它翻译错误提示（Accept-Language）。
+  const lang = localStorage.getItem(LANG_KEY);
+  if (lang) {
+    config.headers.set("Accept-Language", lang);
+  }
+  // 写请求统一携带 UUID 请求标识，后端从 X-Request-Id 读取并配合唯一索引防止重复提交。
+  // 调用方可在 headers 中显式传入同一个 UUID（例如表单打开时生成），此处不覆盖。
+  const method = (config.method ?? "get").toUpperCase();
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(method)
+      && !config.headers.has(REQUEST_ID_HEADER)) {
+    config.headers.set(REQUEST_ID_HEADER, uuidv4());
   }
   return config;
 });

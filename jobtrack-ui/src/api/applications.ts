@@ -3,9 +3,12 @@ import type {
   Application,
   ApplicationInput,
   ApplicationList,
+  ApplicationSuggest,
+  ApplicationSuggestList,
   ApplicationUpdate,
   Category,
   DeleteResult,
+  DuplicateGroup,
   HistoryItem,
   HistoryResponse,
   ListParams,
@@ -36,28 +39,28 @@ export const applicationApi = {
   create(input: ApplicationInput) {
     return request<Application>("/applications", { method: "POST", data: input });
   },
-  get(id: number) {
+  get(id: string) {
     return request<Application>(`/application/${id}`);
   },
-  update(id: number, input: ApplicationUpdate) {
+  update(id: string, input: ApplicationUpdate) {
     return request<Application>(`/application/${id}`, { method: "PUT", data: input });
   },
-  remove(id: number) {
+  remove(id: string) {
     return request<DeleteResult>(`/application/${id}`, { method: "DELETE" });
   },
-  batchDelete(ids: number[]) {
+  batchDelete(ids: string[]) {
     return request<DeleteResult>("/applications/batch-delete", {
       method: "POST",
       data: { ids },
     });
   },
-  batchStatus(ids: number[], status: Status) {
+  batchStatus(ids: string[], status: Status) {
     return request<{ updated: number }>("/applications/batch-status", {
       method: "PATCH",
       data: { ids, status },
     });
   },
-  batchCategory(ids: number[], category: Category) {
+  batchCategory(ids: string[], category: Category) {
     return request<{ updated: number }>("/applications/batch-category", {
       method: "PATCH",
       data: { ids, category },
@@ -68,10 +71,20 @@ export const applicationApi = {
       params: search ? { search } : undefined,
     });
   },
-  history(id: number) {
+  /** 事项表单公司搜索联想：返回匹配的投递记录（按年度降序分页）。 */
+  suggest(search?: string, page = 1, pageSize = 20) {
+    const query: Record<string, string | number> = { page, pageSize };
+    if (search) query.search = search;
+    return request<ApplicationSuggestList>("/applications/suggest", { params: query });
+  },
+  history(id: string) {
     return request<HistoryResponse>(`/application/${id}/history`);
   },
-  appendHistory(id: number, status: Status, changedAt: string) {
+  /** 同公司同岗位重复投递检测：返回出现次数大于 1 的分组。 */
+  duplicates() {
+    return request<DuplicateGroup[]>("/applications/duplicates");
+  },
+  appendHistory(id: string, status: Status, changedAt: string) {
     return request<{ items: HistoryItem[] }>(`/application/${id}/history`, {
       method: "POST",
       data: { status, changedAt },

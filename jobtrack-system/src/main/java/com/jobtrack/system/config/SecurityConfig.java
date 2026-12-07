@@ -82,6 +82,11 @@ public class SecurityConfig {
                                 "/api/health",
                                 "/api/config")
                         .permitAll()
+                        // 分享页公开接口：访客无需登录即可查看与评论（服务层校验
+                        // 链接有效性、公开开关与有效期；带 token 时过滤器仍会识别身份）。
+                        .requestMatchers("/api/share/**").permitAll()
+                        // 招聘会公开页独立于投递分享：只读查看招聘会并发表评论。
+                        .requestMatchers("/api/job-fair-share/**").permitAll()
                         // 管理员接口按功能拆分权限：授权、在线用户、用户管理。
                         // 授权码不会获得 ROLE_*，因此扩展授权码无法访问这里。
                         .requestMatchers(
@@ -108,7 +113,10 @@ public class SecurityConfig {
                         // 同时校验 SCOPE_*（读/写）与 RES_*（可访问的数据范围）。
                         // 网页端 JWT 登录用户拥有全部 SCOPE_* 与 RES_*，不受影响。
                         .requestMatchers("/api/applications", "/api/applications/**",
-                                "/api/application/**", "/api/trash", "/api/trash/**")
+                                "/api/application/**", "/api/application-collections",
+                                "/api/application-collections/**",
+                                "/api/job-fairs", "/api/job-fairs/**",
+                                "/api/trash", "/api/trash/**")
                         .access(ResourceScopeAuthorizationManager.of("applications"))
                         .requestMatchers("/api/resumes", "/api/resumes/**", "/api/resume/**")
                         .access(ResourceScopeAuthorizationManager.of("resumes"))

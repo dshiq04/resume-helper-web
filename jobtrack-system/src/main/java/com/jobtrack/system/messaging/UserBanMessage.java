@@ -14,7 +14,7 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class UserBanMessage {
 
-    private Long userId;
+    private String userId;
 
     private boolean banned;
 

@@ -26,8 +26,8 @@ interface Props {
   page: number;
   pageSize: number;
   loading: boolean;
-  selectedKeys: number[];
-  onSelectionChange: (keys: number[]) => void;
+  selectedKeys: string[];
+  onSelectionChange: (keys: string[]) => void;
   onPageChange: (page: number) => void;
   onPageSizeChange: (size: number) => void;
   onView: (record: Application) => void;
@@ -207,7 +207,7 @@ export function ApplicationTable(props: Props) {
       locale={{ emptyText: props.emptyText }}
       rowSelection={{
         selectedRowKeys: props.selectedKeys,
-        onChange: (keys) => props.onSelectionChange(keys as number[]),
+        onChange: (keys) => props.onSelectionChange(keys as string[]),
       }}
       pagination={{
         current: props.page,

@@ -4,6 +4,21 @@ const SERVER_KEY = "jobtrack.serverUrl";
 const CODE_KEY = "jobtrack.accessCode";
 const CATEGORY_KEY = "jobtrack.defaultCategory";
 const OFFLINE_MESSAGE = "暂时无法连接到服务器";
+const REQUEST_ID_HEADER = "X-Request-Id";
+
+/** 生成防重复提交的 UUID；扩展页面属于安全上下文，优先使用原生实现。 */
+function newRequestId() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}`
+    + `-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
 
 const state = {
   serverUrl: `${DEFAULT_HOST}:${DEFAULT_PORT}`,
@@ -121,6 +136,13 @@ async function api(path, options = {}) {
   if (state.accessCode) {
     headers.Authorization = `Bearer ${state.accessCode}`;
   }
+  // 写请求统一携带 UUID 请求标识，后端从 X-Request-Id 读取，与唯一索引配合防重复提交。
+  const method = (options.method || "GET").toUpperCase();
+  const hasRequestId = Object.keys(headers)
+    .some((key) => key.toLowerCase() === REQUEST_ID_HEADER.toLowerCase());
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(method) && !hasRequestId) {
+    headers[REQUEST_ID_HEADER] = newRequestId();
+  }
   let response;
   try {
     response = await fetch(`${state.serverUrl}/api${path}`, { ...options, headers });
@@ -150,7 +172,7 @@ async function validateCode(code) {
   try {
     response = await fetch(`${state.serverUrl}/api/tokens/validate`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", [REQUEST_ID_HEADER]: newRequestId() },
       body: JSON.stringify({ code }),
     });
     setOffline(false);

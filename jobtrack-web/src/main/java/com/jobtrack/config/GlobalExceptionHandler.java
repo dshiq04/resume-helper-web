@@ -2,6 +2,8 @@ package com.jobtrack.config;
 
 import com.jobtrack.common.api.Result;
 import com.jobtrack.common.exception.BusinessException;
+import com.jobtrack.system.i18n.ErrorMessage;
+import com.jobtrack.system.i18n.MessageUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.ConstraintViolationException;
@@ -17,11 +19,15 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
  * 全局异常处理：所有错误都转换为统一的 {@link Result} 响应体，
  * HTTP 状态码与 Result.code 保持一致。
+ *
+ * <p>返回消息按请求头 Accept-Language（前端界面语言）翻译：
+ * 无对应翻译或语言不受支持时回退中文原文。</p>
  */
 @Slf4j
 @RestControllerAdvice
@@ -41,14 +47,19 @@ public class GlobalExceptionHandler {
                     exception.getCode(), exception.getMessage());
         }
         response.setStatus(exception.getStatus());
-        return Result.error(exception.getStatus(), exception.getMessage());
+        // 错误码转大写常量键查翻译，未命中时回退异常携带的中文原文。
+        return Result.error(exception.getStatus(),
+                MessageUtils.get(ErrorMessage.of(exception.getCode()), exception.getMessage()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public Result<Void> handleValidation(MethodArgumentNotValidException exception,
                                          HttpServletRequest request, HttpServletResponse response) {
         FieldError fieldError = exception.getBindingResult().getFieldError();
-        String message = fieldError == null ? "请求参数不正确" : fieldError.getDefaultMessage();
+        // 按校验注解类型映射到通用校验键；简体中文回退注解上的具体文案。
+        String message = fieldError == null
+                ? MessageUtils.get(ErrorMessage.INVALID_PARAMS, "请求参数不正确")
+                : MessageUtils.get(validationKey(fieldError.getCode()), fieldError.getDefaultMessage());
         log.warn("参数校验失败 {} {}: field={}, message={}",
                 request.getMethod(), request.getRequestURI(),
                 fieldError == null ? "-" : fieldError.getField(), message);
@@ -60,11 +71,27 @@ public class GlobalExceptionHandler {
                                          HttpServletRequest request, HttpServletResponse response) {
         String message = exception.getConstraintViolations().stream()
                 .findFirst()
-                .map(violation -> violation.getMessage())
-                .orElse("请求参数不正确");
+                .map(violation -> {
+                    String annotation = violation.getConstraintDescriptor() == null
+                            ? null : violation.getConstraintDescriptor()
+                                    .getAnnotation().annotationType().getSimpleName();
+                    return MessageUtils.get(validationKey(annotation), violation.getMessage());
+                })
+                .orElse(MessageUtils.get(ErrorMessage.INVALID_PARAMS, "请求参数不正确"));
         log.warn("参数校验失败 {} {}: message={}",
                 request.getMethod(), request.getRequestURI(), message);
         return badRequest(response, message);
+    }
+
+    /** 校验注解类型 → 通用校验消息键。 */
+    private String validationKey(String constraintCode) {
+        return switch (constraintCode == null ? "" : constraintCode) {
+            case "NotBlank", "NotNull" -> ErrorMessage.VALIDATION_REQUIRED;
+            case "Size" -> ErrorMessage.VALIDATION_LENGTH;
+            case "Pattern", "Email" -> ErrorMessage.VALIDATION_FORMAT;
+            case "Positive", "PositiveOrZero", "Min", "Max", "Digits" -> ErrorMessage.VALIDATION_VALUE;
+            default -> ErrorMessage.INVALID_PARAMS;
+        };
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
@@ -72,7 +99,7 @@ public class GlobalExceptionHandler {
                                          HttpServletRequest request, HttpServletResponse response) {
         log.warn("请求体解析失败 {} {}: {}", request.getMethod(), request.getRequestURI(),
                 exception.getMessage());
-        return badRequest(response, "请求体格式不正确");
+        return badRequest(response, MessageUtils.get(ErrorMessage.REQUEST_BODY_INVALID, "请求体格式不正确"));
     }
 
     @ExceptionHandler(MissingServletRequestParameterException.class)
@@ -80,7 +107,17 @@ public class GlobalExceptionHandler {
                                                HttpServletRequest request, HttpServletResponse response) {
         log.warn("缺少请求参数 {} {}: {}", request.getMethod(), request.getRequestURI(),
                 exception.getParameterName());
-        return badRequest(response, "缺少参数: " + exception.getParameterName());
+        return badRequest(response, MessageUtils.get(ErrorMessage.MISSING_PARAMETER, "缺少参数")
+                + ": " + exception.getParameterName());
+    }
+
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public Result<Void> handleMissingPart(MissingServletRequestPartException exception,
+                                          HttpServletRequest request, HttpServletResponse response) {
+        log.warn("缺少请求部件 {} {}: {}", request.getMethod(), request.getRequestURI(),
+                exception.getRequestPartName());
+        return badRequest(response, MessageUtils.get(ErrorMessage.MISSING_PARAMETER, "缺少参数")
+                + ": " + exception.getRequestPartName());
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
@@ -88,7 +125,8 @@ public class GlobalExceptionHandler {
                                            HttpServletRequest request, HttpServletResponse response) {
         log.warn("参数类型不匹配 {} {}: {}", request.getMethod(), request.getRequestURI(),
                 exception.getName());
-        return badRequest(response, "参数格式不正确: " + exception.getName());
+        return badRequest(response, MessageUtils.get(ErrorMessage.INVALID_PARAMETER, "参数格式不正确")
+                + ": " + exception.getName());
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
@@ -97,7 +135,8 @@ public class GlobalExceptionHandler {
         log.warn("上传文件过大 {} {}: {}", request.getMethod(), request.getRequestURI(),
                 exception.getMessage());
         response.setStatus(HttpStatus.PAYLOAD_TOO_LARGE.value());
-        return Result.error(HttpStatus.PAYLOAD_TOO_LARGE.value(), "上传文件过大");
+        return Result.error(HttpStatus.PAYLOAD_TOO_LARGE.value(),
+                MessageUtils.get(ErrorMessage.UPLOAD_TOO_LARGE, "上传文件过大"));
     }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
@@ -106,7 +145,8 @@ public class GlobalExceptionHandler {
         log.warn("请求方法不支持 {} {}: {}", request.getMethod(), request.getRequestURI(),
                 exception.getMessage());
         response.setStatus(HttpStatus.METHOD_NOT_ALLOWED.value());
-        return Result.error(HttpStatus.METHOD_NOT_ALLOWED.value(), "不支持的请求方法");
+        return Result.error(HttpStatus.METHOD_NOT_ALLOWED.value(),
+                MessageUtils.get(ErrorMessage.METHOD_NOT_ALLOWED, "不支持的请求方法"));
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
@@ -115,7 +155,8 @@ public class GlobalExceptionHandler {
         log.warn("资源不存在 {} {}: {}", request.getMethod(), request.getRequestURI(),
                 exception.getMessage());
         response.setStatus(HttpStatus.NOT_FOUND.value());
-        return Result.error(HttpStatus.NOT_FOUND.value(), "请求的资源不存在");
+        return Result.error(HttpStatus.NOT_FOUND.value(),
+                MessageUtils.get(ErrorMessage.RESOURCE_NOT_FOUND, "请求的资源不存在"));
     }
 
     /**
@@ -138,7 +179,8 @@ public class GlobalExceptionHandler {
         }
         log.error("未处理的异常 {} {}", request.getMethod(), request.getRequestURI(), exception);
         response.setStatus(HttpStatus.INTERNAL_SERVER_ERROR.value());
-        return Result.error(HttpStatus.INTERNAL_SERVER_ERROR.value(), "服务器开小差了，请稍后再试");
+        return Result.error(HttpStatus.INTERNAL_SERVER_ERROR.value(),
+                MessageUtils.get(ErrorMessage.SERVER_ERROR, "服务器开小差了，请稍后再试"));
     }
 
     private Result<Void> badRequest(HttpServletResponse response, String message) {

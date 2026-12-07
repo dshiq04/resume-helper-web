@@ -10,11 +10,22 @@ spring:
   jackson:
     default-property-inclusion: non_null
     time-zone: Asia/Shanghai
-  sql:
-    init:
-      # 建表脚本均为 CREATE TABLE IF NOT EXISTS，可重复执行。
-      mode: always
-      encoding: UTF-8
+  messages:
+    # 报错文案多语言包：i18n/messages_*.properties，语言标识按前端
+    # Accept-Language 请求头拼接；未命中翻译时回退异常携带的中文原文。
+    basename: i18n/messages
+    encoding: UTF-8
+    fallback-to-system-locale: false
+  flyway:
+    # 用 Flyway 管理建表脚本，避免手写 schema-*.sql 在多环境间漂移。
+    # {vendor} 由 Spring Boot 按 JDBC 驱动自动替换为 mysql / postgresql。
+    enabled: true
+    locations: classpath:db/migration/{vendor}
+    # 已有数据库（此前由 schema-*.sql 建表）启动时打基线标记，V1 使用
+    # CREATE TABLE IF NOT EXISTS，对存量库与全新库都幂等安全。
+    baseline-on-migrate: true
+    baseline-version: 0
+    encoding: UTF-8
   servlet:
     multipart:
       max-file-size: 50MB

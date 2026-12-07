@@ -15,7 +15,7 @@ public class TenantAwareKeyGenerator implements KeyGenerator {
 
     @Override
     public Object generate(Object target, Method method, Object... params) {
-        Long tenantId = TenantContext.get();
+        String tenantId = TenantContext.get();
         StringBuilder key = new StringBuilder();
         key.append(tenantId == null ? "public" : tenantId)
                 .append(':')

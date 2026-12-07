@@ -6,6 +6,7 @@ import {
   CloudUploadOutlined,
   DownloadOutlined,
   FilterOutlined,
+  GroupOutlined,
   PlusOutlined,
   ReloadOutlined,
   ThunderboltOutlined,
@@ -15,6 +16,7 @@ import type { Application, ApplicationUpdate, Category, Status } from "../api/ty
 import { ApplicationCards } from "../components/ApplicationCards";
 import { ApplicationFormDrawer } from "../components/ApplicationFormDrawer";
 import { ApplicationTable } from "../components/ApplicationTable";
+import { CollectionCreateModal } from "../components/CollectionCreateModal";
 import { ExportModal } from "../components/ExportModal";
 import { ImportModal } from "../components/ImportModal";
 import { PageHeader } from "../components/PageHeader";
@@ -100,6 +102,7 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
   const [quickOpen, setQuickOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [collectionOpen, setCollectionOpen] = useState(false);
 
   const statusOptions = useMemo(
     () =>
@@ -368,6 +371,15 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
                 label: t(`category.${value}`),
               }))}
             />
+            <Button
+              size="small"
+              type="primary"
+              icon={<GroupOutlined />}
+              disabled={selectedKeys.length < 2}
+              onClick={() => setCollectionOpen(true)}
+            >
+              {t("collection.generate")}
+            </Button>
             <Popconfirm
               title={t("common.confirmDelete")}
               description={t("common.irreversible")}
@@ -469,6 +481,15 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
         defaultCategory={category === "all" ? seasonCategory() : category}
         onClose={() => setQuickOpen(false)}
         onSaved={refresh}
+      />
+      <CollectionCreateModal
+        open={collectionOpen}
+        applicationIds={selectedKeys}
+        onClose={() => setCollectionOpen(false)}
+        onCreated={() => {
+          notifyDataChanged();
+          dispatch(clearSelection());
+        }}
       />
     </>
   );
