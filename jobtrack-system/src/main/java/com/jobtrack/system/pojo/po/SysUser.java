@@ -57,6 +57,17 @@ public class SysUser {
             example = "true")
     private Boolean enabled;
 
+    /** TOTP 密钥：AES-GCM 加密后保存，禁止序列化到任何接口响应。 */
+    @JsonIgnore
+    private String totpSecret;
+
+    @Schema(description = "是否已开启二次验证（TOTP），开启后登录需要额外验证动态验证码",
+            example = "false")
+    private Boolean totpEnabled;
+
+    @Schema(description = "二次验证开启时间，未开启时为 null", example = "2026-12-07T10:00:00")
+    private LocalDateTime totpEnabledAt;
+
     @Schema(description = "注册时间，由 MyBatis-Plus 在插入时自动填充",
             accessMode = Schema.AccessMode.READ_ONLY, example = "2026-03-18T21:05:00")
     @TableField(fill = FieldFill.INSERT)

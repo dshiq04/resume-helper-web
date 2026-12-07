@@ -5,6 +5,8 @@ import com.jobtrack.system.service.AuthService;
 import com.jobtrack.system.service.BanService;
 import com.jobtrack.system.service.CaptchaService;
 import com.jobtrack.system.service.AvatarService;
+import com.jobtrack.system.service.CacheService;
+import com.jobtrack.system.service.TwoFactorService;
 import com.jobtrack.system.service.UserAgreementService;
 import com.jobtrack.system.config.AppProperties;
 
@@ -16,6 +18,7 @@ import com.jobtrack.system.pojo.dto.ChangePasswordDTO;
 import com.jobtrack.system.pojo.dto.ForgotPasswordResetDTO;
 import com.jobtrack.system.pojo.dto.ForgotPasswordVerifyDTO;
 import com.jobtrack.system.pojo.dto.LoginDTO;
+import com.jobtrack.system.pojo.dto.LoginTotpDTO;
 import com.jobtrack.system.pojo.vo.OnlineStatusVO;
 import com.jobtrack.system.pojo.dto.ProfileDTO;
 import com.jobtrack.system.pojo.dto.RegisterDTO;
@@ -68,8 +71,15 @@ public class AuthServiceImpl implements AuthService {
     private final AvatarService avatarService;
     private final PermissionService permissionService;
     private final BanService banService;
+    private final TwoFactorService twoFactorService;
+    private final CacheService cacheService;
     private final AsyncTaskPublisher publisher;
     private final AppProperties appProperties;
+
+    private static final int MFA_MAX_ATTEMPTS = 5;
+    private static final String MFA_USED_PREFIX = "mfa:used:";
+    private static final String MFA_FAIL_PREFIX = "mfa:fail:";
+    private static final String MFA_TOTP_USED_PREFIX = "mfa:totp:used:";
 
     public AuthVO login(LoginDTO request) {
         captchaService.verify(request.getCaptchaId(), request.getCaptchaCode());
@@ -97,7 +107,92 @@ public class AuthServiceImpl implements AuthService {
             user.setStatus("NORMAL");
             userMapper.updateById(user);
         }
+        // 第一因子（密码）通过后不能直接签发令牌：已开启二次验证的账号
+        // 只拿到 5 分钟有效的 mfaTicket，必须再通过 TOTP 校验。
+        if (Boolean.TRUE.equals(user.getTotpEnabled())) {
+            JwtService.MfaTicket ticket = jwtService.issueMfaTicket(user);
+            AuthVO challenge = new AuthVO();
+            challenge.setMfaRequired(true);
+            challenge.setMfaTicket(ticket.token());
+            challenge.setMfaExpiresAt(ticket.expiresAt());
+            return challenge;
+        }
         return session(user);
+    }
+
+    /**
+     * 登录第二步：密码已经通过，校验 TOTP 动态验证码后正式建立会话并签发 JWT。
+     */
+    public AuthVO loginTotp(LoginTotpDTO request) {
+        JwtService.ParsedMfaTicket ticket;
+        try {
+            ticket = jwtService.parseMfaTicket(request.getTicket());
+        } catch (JwtService.MfaTicketExpiredException exception) {
+            throw BusinessException.badRequest(ErrorCodes.MFA_TICKET_EXPIRED,
+                    "验证已过期，请重新输入用户名和密码");
+        } catch (IllegalArgumentException exception) {
+            throw BusinessException.badRequest(ErrorCodes.MFA_TICKET_INVALID,
+                    "验证票据无效，请重新登录");
+        }
+        String usedKey = MFA_USED_PREFIX + ticket.ticketId();
+        if (cacheService.getString(usedKey) != null) {
+            throw BusinessException.badRequest(ErrorCodes.MFA_TICKET_USED,
+                    "该验证票据已使用，请重新登录");
+        }
+        String failKey = MFA_FAIL_PREFIX + ticket.ticketId();
+        int failures = failureCount(failKey);
+        if (failures >= MFA_MAX_ATTEMPTS) {
+            throw BusinessException.badRequest(ErrorCodes.MFA_TOO_MANY_ATTEMPTS,
+                    "动态验证码错误次数过多，请重新登录");
+        }
+        SysUser user = userMapper.selectById(ticket.userId());
+        if (user == null || !Boolean.TRUE.equals(user.getEnabled())) {
+            throw BusinessException.unauthorized(ErrorCodes.USER_NOT_FOUND, "账号不存在或已被停用");
+        }
+        if (banService.isBanned(user)) {
+            throw BusinessException.forbidden(ErrorCodes.ACCOUNT_BANNED, banService.message(user));
+        }
+        if (!Boolean.TRUE.equals(user.getTotpEnabled())) {
+            throw BusinessException.badRequest(ErrorCodes.TOTP_NOT_ENABLED,
+                    "该账号未开启二次验证，请重新登录");
+        }
+        long timeStep = twoFactorService.verifyLoginCode(user, request.getCode());
+        if (timeStep < 0) {
+            int next = failures + 1;
+            cacheService.putString(failKey, String.valueOf(next),
+                    Duration.ofMinutes(jwtService.mfaTicketMinutes()));
+            if (next >= MFA_MAX_ATTEMPTS) {
+                // 达到上限后票据作废：即使之后输入正确验证码也必须重新走登录流程。
+                cacheService.putString(usedKey, "1", Duration.ofMinutes(jwtService.mfaTicketMinutes()));
+                throw BusinessException.badRequest(ErrorCodes.MFA_TOO_MANY_ATTEMPTS,
+                        "动态验证码错误次数过多，请重新登录");
+            }
+            throw BusinessException.badRequest(ErrorCodes.INVALID_TOTP_CODE,
+                    "动态验证码不正确，请确认认证器时间后重试");
+        }
+        // 动态验证码一次性使用：验证通过后立刻按“用户 + 时间步”原子消费，
+        // 同一验证码在有效期内不能再次登录。保留 2 分钟覆盖前后时间窗口。
+        String usedCodeKey = MFA_TOTP_USED_PREFIX + user.getId() + ":" + timeStep;
+        if (!cacheService.putIfAbsent(usedCodeKey, "1", Duration.ofMinutes(2))) {
+            throw BusinessException.badRequest(ErrorCodes.TOTP_CODE_USED,
+                    "该动态验证码已使用，请等待认证器显示下一个验证码");
+        }
+        // 成功一次后票据立即作废，避免同一票据重复换取多个 JWT。
+        cacheService.putString(usedKey, "1", Duration.ofMinutes(jwtService.mfaTicketMinutes()));
+        cacheService.evict(failKey);
+        return session(user);
+    }
+
+    private int failureCount(String key) {
+        String value = cacheService.getString(key);
+        if (value == null || value.isBlank()) {
+            return 0;
+        }
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException exception) {
+            return 0;
+        }
     }
 
     @Transactional

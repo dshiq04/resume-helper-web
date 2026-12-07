@@ -238,9 +238,25 @@ export interface AccessTokenInput {
 }
 
 export interface AuthResponse {
-  token: string;
-  expiresAt: string;
-  user: User;
+  token?: string;
+  expiresAt?: string;
+  user?: User;
+  /** 账号开启二次验证时：第一步登录不签发令牌，需要继续提交 TOTP 验证码。 */
+  mfaRequired?: boolean;
+  mfaTicket?: string;
+  mfaExpiresAt?: string;
+}
+
+export interface TwoFactorStatus {
+  enabled: boolean;
+  enabledAt?: string | null;
+  pending: boolean;
+}
+
+export interface TwoFactorSetup {
+  secret: string;
+  otpauthUrl: string;
+  account: string;
 }
 
 export interface CaptchaResponse {

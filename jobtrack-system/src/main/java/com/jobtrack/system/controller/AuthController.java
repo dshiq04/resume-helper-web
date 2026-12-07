@@ -12,6 +12,7 @@ import com.jobtrack.system.pojo.dto.EncryptedFormDTO;
 import com.jobtrack.system.pojo.dto.ForgotPasswordResetDTO;
 import com.jobtrack.system.pojo.dto.ForgotPasswordVerifyDTO;
 import com.jobtrack.system.pojo.dto.LoginDTO;
+import com.jobtrack.system.pojo.dto.LoginTotpDTO;
 import com.jobtrack.system.pojo.vo.OnlineStatusVO;
 import com.jobtrack.system.pojo.dto.ProfileDTO;
 import com.jobtrack.system.pojo.dto.RegisterDTO;
@@ -89,12 +90,25 @@ public class AuthController {
     @Operation(summary = "账号登录", operationId = "login", description = """
             提交 RSA 加密后的 LoginDTO 密文。服务端按块解密 → 参数校验 → 校验验证码、密码与账号状态
             （封禁、注销均拒绝），成功后由 Redisson 建立服务端会话并签发 JWT。
+            账号开启二次验证时，本接口只校验密码并返回 5 分钟有效的 mfaTicket，不签发令牌；
+            需要再调用 POST /api/auth/login/totp 提交 TOTP 验证码。
             登录态失效或密码错误分别返回 401 / 400，封禁账号返回 403。""")
-    @ApiResponses(@ApiResponse(responseCode = "200", description = "登录成功，返回 JWT 与会话信息"))
+    @ApiResponses(@ApiResponse(responseCode = "200", description = "登录成功，返回 JWT 与会话信息；"
+            + "开启二次验证时返回 mfaRequired 与 mfaTicket"))
     @PostMapping("/login")
     public Result<AuthVO> login(@Valid @RequestBody EncryptedFormDTO request) {
         LoginDTO login = formCryptoService.decrypt(request, LoginDTO.class);
         return Result.success(authService.login(login));
+    }
+
+    @Operation(summary = "登录第二步：TOTP 二次验证", operationId = "loginTotp", description = """
+            用第一步登录返回的 mfaTicket 与认证器中的 6 位动态验证码换取正式 JWT。
+            票据 5 分钟有效、成功使用一次后立即作废；动态验证码连续错误 5 次票据失效。
+            两步全部通过后才建立服务端会话并下发令牌。""")
+    @ApiResponses(@ApiResponse(responseCode = "200", description = "二次验证通过，返回 JWT 与会话信息"))
+    @PostMapping("/login/totp")
+    public Result<AuthVO> loginTotp(@Valid @RequestBody LoginTotpDTO request) {
+        return Result.success(authService.loginTotp(request));
     }
 
     @Operation(summary = "注册新账号", operationId = "register", description = """

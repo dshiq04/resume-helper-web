@@ -4,6 +4,8 @@ import type {
   AccessToken,
   AccessTokenInput,
   AccessTokenLogPage,
+  TwoFactorSetup,
+  TwoFactorStatus,
   User,
   UserProfile,
   CancelStatus,
@@ -41,13 +43,41 @@ export const accountApi = {
   deleteToken(id: string) {
     return request<{ deleted: boolean }>(`/account/tokens/${id}`, { method: "DELETE" });
   },
-  tokenLogs(params: { page?: number; pageSize?: number; name?: string; result?: string } = {}) {
-    const search = new URLSearchParams();
+  tokenLogs(params: { page?: number; pageSize?: number; name?: string; result?: string } = {}) {    const search = new URLSearchParams();
     search.set("page", String(params.page ?? 1));
     search.set("pageSize", String(params.pageSize ?? 10));
     if (params.name) search.set("name", params.name);
     if (params.result) search.set("result", params.result);
     return request<AccessTokenLogPage>(`/account/tokens/logs?${search.toString()}`);
+  },
+  /** 二次验证状态：是否开启、开启时间、是否有待确认密钥。 */
+  twoFactorStatus() {
+    return request<TwoFactorStatus>("/account/2fa");
+  },
+  /** 生成新的 TOTP 密钥与 otpauth 链接（前端用 Ant Design QRCode 渲染）。 */
+  setupTwoFactor() {
+    return request<TwoFactorSetup>("/account/2fa/setup", { method: "POST" });
+  },
+  /** 输入一次有效验证码后正式开启二次验证。 */
+  enableTwoFactor(code: string) {
+    return request<TwoFactorStatus>("/account/2fa/enable", {
+      method: "POST",
+      data: { code },
+    });
+  },
+  /** 关闭二次验证（需要当前有效验证码）。 */
+  disableTwoFactor(code: string) {
+    return request<TwoFactorStatus>("/account/2fa/disable", {
+      method: "POST",
+      data: { code },
+    });
+  },
+  /** 仅测试验证码，不改变开启/关闭状态。 */
+  testTwoFactor(code: string) {
+    return request<{ valid: boolean }>("/account/2fa/test", {
+      method: "POST",
+      data: { code },
+    });
   },
   /** 用户注销条件检查：投递已清除、简历库已删除、没有普通用户以外的权限。 */
   cancelStatus() {

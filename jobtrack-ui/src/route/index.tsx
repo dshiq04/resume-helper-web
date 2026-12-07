@@ -9,6 +9,7 @@ import { AccountCancelPage } from "../pages/AccountCancelPage";
 import { AccountPage } from "../pages/AccountPage";
 import { AccountProfilePage } from "../pages/AccountProfilePage";
 import { AccountTokensPage } from "../pages/AccountTokensPage";
+import { TwoFactorPage } from "../pages/TwoFactorPage";
 import { ApplicationDetailPage } from "../pages/ApplicationDetailPage";
 import { DashboardPage } from "../pages/DashboardPage";
 import { JobFairSharedPage } from "../pages/JobFairSharedPage";
@@ -164,6 +165,7 @@ export const appRoutes: RouteObject[] = [
         children: [
           { index: true, element: <Navigate to="profile" replace /> },
           { path: "profile", element: <AccountProfilePage /> },
+          { path: "two-factor", element: <TwoFactorPage /> },
           { path: "tokens", element: <AccountTokensPage /> },
           { path: "cancel", element: <AccountCancelEntryPage /> },
         ],

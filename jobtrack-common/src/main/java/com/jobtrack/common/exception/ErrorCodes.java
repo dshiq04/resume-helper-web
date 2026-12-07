@@ -84,6 +84,18 @@ public interface ErrorCodes {
     public static final String CAPTCHA_UNAVAILABLE = "captcha_unavailable";
     public static final String INVALID_CAPTCHA = "invalid_captcha";
 
+    // ==================== 二次验证（TOTP / 2FA） ====================
+    public static final String TOTP_SETUP_REQUIRED = "totp_setup_required";
+    public static final String TOTP_ALREADY_ENABLED = "totp_already_enabled";
+    public static final String TOTP_NOT_ENABLED = "totp_not_enabled";
+    public static final String TOTP_SECRET_INVALID = "totp_secret_invalid";
+    public static final String INVALID_TOTP_CODE = "invalid_totp_code";
+    public static final String TOTP_CODE_USED = "totp_code_used";
+    public static final String MFA_TICKET_INVALID = "mfa_ticket_invalid";
+    public static final String MFA_TICKET_EXPIRED = "mfa_ticket_expired";
+    public static final String MFA_TICKET_USED = "mfa_ticket_used";
+    public static final String MFA_TOO_MANY_ATTEMPTS = "mfa_too_many_attempts";
+
     // ==================== 投递 / 待处理事项 ====================
     public static final String COMPANY_REQUIRED = "company_required";
     public static final String COMPANY_TOO_LONG = "company_too_long";

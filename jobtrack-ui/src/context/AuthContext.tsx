@@ -5,11 +5,13 @@ import { useAppDispatch, useAppSelector } from "../store/hooks";
 import {
   clearSession as clearSessionAction,
   initializeAuth,
+  loginTotpUser,
   loginUser,
   logoutUser,
   refreshCurrentUser,
   registerUser,
   setUser,
+  type LoginResult,
 } from "../store/slices/authSlice";
 import { resetTabs } from "../store/slices/tabsSlice";
 
@@ -62,8 +64,16 @@ export function useAuth() {
   return {
     user,
     loading,
-    async login(input: LoginInput) {
-      await dispatch(loginUser(input)).unwrap();
+    async login(input: LoginInput): Promise<LoginResult> {
+      const result = await dispatch(loginUser(input)).unwrap();
+      // 2FA 账号第一步不建立会话，不清空工作区标签；第二步通过后再清理。
+      if ("user" in result) {
+        dispatch(resetTabs());
+      }
+      return result;
+    },
+    async loginTotp(ticket: string, code: string) {
+      await dispatch(loginTotpUser({ ticket, code })).unwrap();
       dispatch(resetTabs());
     },
     async register(input: RegisterInput) {
@@ -83,6 +93,9 @@ export function useAuth() {
       await dispatch(refreshCurrentUser()).unwrap();
     },
     applySession(session: AuthResponse) {
+      if (!session.token || !session.user) {
+        return;
+      }
       setToken(session.token);
       dispatch(setUser(session.user));
     },

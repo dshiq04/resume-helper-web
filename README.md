@@ -64,6 +64,7 @@
 - 密码使用 Spring Security Crypto 的 BCrypt 哈希保存。
 - 登录、注册、修改密码、忘记密码表单使用 RSA 传输加密：前端 JSEncrypt 按公钥分块加密表单 JSON，后端用 Spring Security Crypto 的 `RsaRawEncryptor` 解密后再做参数校验。
 - 可选的图形验证码（Hutool Captcha），验证码通过 Redisson 一次性存储。**开启验证码必须同时开启 Redis / Redisson**，否则服务会拒绝启动。
+- 可选的二次验证（2FA，TOTP）：使用 GoogleAuth 实现 RFC 6238，兼容 Google Authenticator 等标准认证器。开启后登录分两步，密码校验通过只下发 5 分钟有效的 `mfaTicket`，TOTP 验证通过后才正式签发 JWT；密钥使用 AES-GCM 加密落库，扩展授权码无权读取或关闭二次验证。动态验证码一次性使用：验证通过后立即按“用户 + 时间步”原子消费，同一验证码在有效期内不能再次登录。
 - 可选的闲置自动锁定。
 
 ### 查询缓存
@@ -429,9 +430,10 @@ server {
 
 ## 账户设置与授权码
 
-点击左下角头像或昵称进入「账户设置」（`/account/profile`、`/account/tokens` 二级路由）：
+点击左下角头像或昵称会弹出账户菜单，进入「账户设置」（`/account/profile`、`/account/two-factor`、`/account/tokens` 二级路由）：
 
 - **个人资料**：头像上传、用户名、密码，以及基本信息 / 求职意向 / 教育背景 / 链接与简介等扩展资料，独立存放在 `user_profile` 表。
+- **二次验证**：生成 TOTP 密钥并用 Ant Design `QRCode` 展示二维码，支持用 `Input.OTP` 输入 6 位验证码进行测试、开启与关闭。开启后登录需要密码 + 动态验证码两步；验证码连续错误 5 次本次登录票据失效。
 - **授权码**：为浏览器扩展生成访问码，可选择权限类型（`read` / `write` / `readwrite`）和数据范围（投递、简历、统计、个人资料），支持有效期或长期有效、启用/停用与逻辑删除；页面下方展示最近 10 条使用记录，可按结果筛选。
 
 扩展或第三方工具可调用无需登录的校验接口：
@@ -481,7 +483,8 @@ Content-Type: application/json
 | `GET` | `/api/auth/status` | 登录状态 |
 | `GET` | `/api/auth/captcha` | 获取图形验证码（需开启验证码） |
 | `GET` | `/api/auth/public-key` | 获取登录表单 RSA 加密公钥 |
-| `POST` | `/api/auth/login` | 登录（请求体为 `{ chunks: [...] }` 加密表单） |
+| `POST` | `/api/auth/login` | 登录（请求体为 `{ chunks: [...] }` 加密表单）；开启 2FA 时返回 `mfaRequired` 与 `mfaTicket` |
+| `POST` | `/api/auth/login/totp` | 登录第二步：`mfaTicket` + 6 位 TOTP 验证码换取正式 JWT |
 | `POST` | `/api/auth/register` | 注册并创建工作区（加密表单） |
 | `GET` | `/api/auth/me` | 当前用户 |
 | `PUT` | `/api/auth/me` | 修改昵称 |
@@ -517,6 +520,11 @@ Content-Type: application/json
 | `GET/PUT` | `/api/account/profile` | 读取 / 保存个人资料 |
 | `PUT` | `/api/account/username` | 修改用户名 |
 | `GET/POST` | `/api/account/tokens` | 授权码列表 / 生成授权码 |
+| `GET` | `/api/account/2fa` | 二次验证状态 |
+| `POST` | `/api/account/2fa/setup` | 生成 TOTP 密钥与 otpauth 链接 |
+| `POST` | `/api/account/2fa/test` | 测试 6 位动态验证码 |
+| `POST` | `/api/account/2fa/enable` | 开启二次验证 |
+| `POST` | `/api/account/2fa/disable` | 关闭二次验证 |
 | `PUT` | `/api/account/tokens/{id}/enabled` | 启用 / 停用授权码 |
 | `DELETE` | `/api/account/tokens/{id}` | 逻辑删除授权码（数据库保留） |
 | `GET` | `/api/account/tokens/logs?page=1&pageSize=10&name=&result=` | 授权码使用日志（分页，可按名称与结果过滤） |

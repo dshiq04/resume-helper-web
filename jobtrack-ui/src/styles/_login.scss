@@ -212,6 +212,22 @@
   color: var(--muted);
   font-size: 12px;
 }
+.mfa-step .login-heading {
+  margin-bottom: 18px;
+}
+.mfa-otp-wrap {
+  display: flex;
+  justify-content: center;
+  margin: 10px 0 22px;
+}
+.mfa-otp-wrap .ant-otp {
+  gap: 8px;
+}
+.mfa-otp-wrap .ant-otp-input {
+  width: 44px;
+  height: 52px;
+  font-size: 22px;
+}
 .login-hint {
   margin: 16px 0 0;
   color: var(--muted);

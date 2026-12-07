@@ -72,6 +72,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(
                                 "/api/auth/login",
+                                "/api/auth/login/totp",
                                 "/api/auth/register",
                                 "/api/auth/status",
                                 "/api/auth/captcha",
@@ -107,6 +108,9 @@ public class SecurityConfig {
                         // 授权码管理属于账号级高敏感操作：只允许网页登录态（SESSION_WEB）访问。
                         // 扩展授权码没有 SESSION_WEB，即使勾选了全部数据范围也不能自行扩权，
                         // 更不能读取或删除用户的其他授权码。
+                        // 二次验证密钥与开关同理，绝不允许扩展授权码读取或关闭。
+                        .requestMatchers("/api/account/2fa", "/api/account/2fa/**")
+                        .hasAuthority("SESSION_WEB")
                         .requestMatchers("/api/account/tokens", "/api/account/tokens/**")
                         .hasAuthority("SESSION_WEB")
                         // 授权码的数据范围（resources）在这里生效：

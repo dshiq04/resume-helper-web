@@ -15,6 +15,7 @@ import {
   DeleteOutlined,
   FileTextOutlined,
   InboxOutlined,
+  KeyOutlined,
   LogoutOutlined,
   MenuFoldOutlined,
   MenuOutlined,
@@ -33,7 +34,7 @@ import {
   AuditOutlined,
   HistoryOutlined,
 } from "@ant-design/icons";
-import { App as AntdApp, Breadcrumb, Drawer, Menu as AntdMenu, type MenuProps } from "antd";
+import { App as AntdApp, Breadcrumb, Drawer, Dropdown, Menu as AntdMenu, type MenuProps } from "antd";
 import dayjs from "dayjs";
 import {
   NavLink,
@@ -82,6 +83,7 @@ const PATH_KEYS: Record<string, string> = {
   "/settings": "nav.settings",
   "/account": "account.title",
   "/account/profile": "account.profileTab",
+  "/account/two-factor": "account.twoFactorTab",
   "/account/tokens": "account.tokensTab",
   "/admin": "admin.title",
   "/admin/users": "admin.users",
@@ -106,6 +108,7 @@ const PATH_CRUMB: Record<string, { group?: string; key: string }> = {
   "/settings": { key: "nav.settings" },
   "/account": { group: "nav.account", key: "account.title" },
   "/account/profile": { group: "nav.account", key: "account.profileTab" },
+  "/account/two-factor": { group: "nav.account", key: "account.twoFactorTab" },
   "/account/tokens": { group: "nav.account", key: "account.tokensTab" },
   "/admin": { group: "admin.group", key: "admin.title" },
   "/admin/users": { group: "admin.group", key: "admin.users" },
@@ -359,24 +362,63 @@ export function AppLayout() {
       </nav>
 
       <div className="side-foot">
-        <NavLink to="/account/profile" className="side-user" title={t("account.title")}>
-          <div className="avatar">
-            {user?.avatarUrl ? (
-              <img src={user.avatarUrl} alt={user.displayName || user.username} />
-            ) : (
-              user?.displayName?.slice(0, 1) || "U"
-            )}
-          </div>
-          {!rail && (
-            <div className="side-user-text">
-              <strong>{user?.displayName || user?.username}</strong>
-              <span>
-                <i className="online-dot" />
-                {user?.tenantName}
-              </span>
+        <Dropdown
+          trigger={["click"]}
+          placement="topLeft"
+          menu={{
+            items: [
+              {
+                key: "/account/profile",
+                icon: <ProfileOutlined />,
+                label: t("account.profileTab"),
+              },
+              {
+                key: "/account/two-factor",
+                icon: <SafetyCertificateOutlined />,
+                label: t("account.twoFactorTab"),
+              },
+              {
+                key: "/account/tokens",
+                icon: <KeyOutlined />,
+                label: t("account.tokensTab"),
+              },
+              { type: "divider" },
+              {
+                key: "logout",
+                icon: <LogoutOutlined />,
+                label: t("nav.logout"),
+                danger: true,
+              },
+            ],
+            onClick: ({ key }) => {
+              if (key === "logout") {
+                void handleLogout();
+                return;
+              }
+              navigate(key);
+              setDrawerOpen(false);
+            },
+          }}
+        >
+          <button type="button" className="side-user" title={t("account.title")}>
+            <div className="avatar">
+              {user?.avatarUrl ? (
+                <img src={user.avatarUrl} alt={user.displayName || user.username} />
+              ) : (
+                user?.displayName?.slice(0, 1) || "U"
+              )}
             </div>
-          )}
-        </NavLink>
+            {!rail && (
+              <div className="side-user-text">
+                <strong>{user?.displayName || user?.username}</strong>
+                <span>
+                  <i className="online-dot" />
+                  {user?.tenantName}
+                </span>
+              </div>
+            )}
+          </button>
+        </Dropdown>
         {!rail && (
           <div className="side-foot-actions">
             <NavLink to="/settings" className="ghost-icon" title={t("nav.settings")}>

@@ -13,9 +13,11 @@ export function AccountPage() {
   const path = location.pathname;
   const activeKey = path.includes("/account/cancel")
     ? "cancel"
-    : path.endsWith("/tokens")
-      ? "tokens"
-      : "profile";
+    : path.endsWith("/two-factor")
+      ? "two-factor"
+      : path.endsWith("/tokens")
+        ? "tokens"
+        : "profile";
 
   return (
     <>
@@ -30,6 +32,7 @@ export function AccountPage() {
         onChange={(key) => navigate(`/account/${key}`)}
         items={[
           { key: "profile", label: t("account.profileTab") },
+          { key: "two-factor", label: t("account.twoFactorTab") },
           { key: "tokens", label: t("account.tokensTab") },
           { key: "cancel", label: t("account.cancelTab") },
         ]}
