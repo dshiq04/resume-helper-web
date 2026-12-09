@@ -15,7 +15,9 @@ import dayjs, { type Dayjs } from "dayjs";
 import { shareApi, sharePageUrl, type ShareLinkInput } from "../api/share";
 import type { Application, ShareLink } from "../api/types";
 import { useI18n } from "../i18n";
+import { copyText } from "../utils/clientInfo";
 import { errorMessage } from "../utils/errors";
+import { uuidv4 } from "../utils/uuid";
 
 interface FormValues {
   range: [Dayjs, Dayjs] | null;
@@ -51,7 +53,7 @@ export function ShareLinkModal({
   useEffect(() => {
     if (!open || !application) return;
     // 每次打开弹窗生成新的请求 ID；失败重试沿用同一个，成功后换新。
-    setRequestId(crypto.randomUUID());
+    setRequestId(uuidv4());
     void shareApi
       .list(application.id)
       .then((result) => setLinks(result))
@@ -91,7 +93,7 @@ export function ShareLinkModal({
       setCreated(link);
       setLinks((previous) => [link, ...previous]);
       // 成功后再准备一个新的请求 ID，便于继续生成下一条链接。
-      setRequestId(crypto.randomUUID());
+      setRequestId(uuidv4());
       message.success(t("share.generated"));
     } catch (error) {
       message.error(errorMessage(error));
@@ -195,7 +197,7 @@ export function ShareLinkModal({
                 addonAfter={
                   <CopyOutlined
                     onClick={() => {
-                      void navigator.clipboard.writeText(shareUrl);
+                      void copyText(shareUrl);
                     }}
                   />
                 }

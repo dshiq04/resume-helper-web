@@ -3,6 +3,7 @@ import { CopyOutlined } from "@ant-design/icons";
 import { sharePageUrl } from "../api/share";
 import type { ShareInfo } from "../api/types";
 import { useI18n } from "../i18n";
+import { copyText } from "../utils/clientInfo";
 
 /**
  * 分享操作弹窗：二维码 + 分享链接 + 未公开链接的访问密码。
@@ -20,7 +21,7 @@ export function ShareInfoModal({
   const url = info ? sharePageUrl(info.shareUuid) : "";
 
   const copy = (text: string) => {
-    void navigator.clipboard.writeText(text);
+    void copyText(text);
     message.success(t("common.copied"));
   };
 

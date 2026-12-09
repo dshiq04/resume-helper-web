@@ -1,3 +1,4 @@
+import { uuidv4 } from "../utils/uuid";
 import { request } from "./client";
 import type {
   ShareInfo,
@@ -16,7 +17,7 @@ const VISITOR_KEY = "jobtrack.visitorId";
 export function visitorId(): string {
   let id = localStorage.getItem(VISITOR_KEY);
   if (!id) {
-    id = crypto.randomUUID();
+    id = uuidv4();
     localStorage.setItem(VISITOR_KEY, id);
   }
   return id;

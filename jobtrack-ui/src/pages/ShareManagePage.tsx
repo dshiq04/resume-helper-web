@@ -37,7 +37,9 @@ import { PageHeader } from "../components/PageHeader";
 import { ShareInfoModal } from "../components/ShareInfoModal";
 import { StatusChip } from "../components/StatusChip";
 import { useI18n } from "../i18n";
+import { copyText } from "../utils/clientInfo";
 import { errorMessage } from "../utils/errors";
+import { uuidv4 } from "../utils/uuid";
 
 /**
  * 投递分享管理页（主菜单）：集中查看与本人创建、管理的所有分享链接。
@@ -117,7 +119,7 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
   const toggleEnabled = async (link: ShareLinkManage, enabled: boolean) => {
     try {
       await shareClient.update(link.shareUuid, {
-        requestId: crypto.randomUUID(),
+        requestId: uuidv4(),
         enabled,
       });
       message.success(enabled ? t("share.manage.reopened") : t("share.manage.closed"));
@@ -173,7 +175,7 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
   };
 
   const copyLink = (link: ShareLinkManage) => {
-    void navigator.clipboard.writeText(sharePageUrl(link.shareUuid));
+    void copyText(sharePageUrl(link.shareUuid));
     message.success(t("common.copied"));
   };
 
@@ -426,7 +428,7 @@ function ShareEditModal({
   const [allowComment, setAllowComment] = useState(true);
   const [allowAnonymous, setAllowAnonymous] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
+  const [requestId, setRequestId] = useState(() => uuidv4());
 
   useEffect(() => {
     if (!open || !link) return;
@@ -435,7 +437,7 @@ function ShareEditModal({
     setPassword(link.password ?? "");
     setAllowComment(link.allowComment);
     setAllowAnonymous(link.allowAnonymousComment);
-    setRequestId(crypto.randomUUID());
+    setRequestId(uuidv4());
   }, [link, open]);
 
   // 关闭动画结束后再清空编辑数据，保证窗口仍有完整的退场过渡。
@@ -447,7 +449,7 @@ function ShareEditModal({
       setPassword("");
       setAllowComment(true);
       setAllowAnonymous(false);
-      setRequestId(crypto.randomUUID());
+      setRequestId(uuidv4());
     }, 250);
     return () => window.clearTimeout(timer);
   }, [open]);
@@ -479,7 +481,7 @@ function ShareEditModal({
       } else {
         await shareApi.update(link.shareUuid, input);
       }
-      setRequestId(crypto.randomUUID());
+      setRequestId(uuidv4());
       message.success(t("share.manage.saved"));
       onSaved();
     } catch (error) {

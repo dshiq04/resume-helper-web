@@ -14,6 +14,7 @@ import { collectionApi } from "../api/collections";
 import type { ApplicationCollection } from "../api/types";
 import { useI18n } from "../i18n";
 import { errorMessage } from "../utils/errors";
+import { uuidv4 } from "../utils/uuid";
 
 interface FormValues {
   name: string;
@@ -48,7 +49,7 @@ export function CollectionCreateModal({
   useEffect(() => {
     if (!open) return;
     // 每次打开生成新的请求 ID；同一次提交被重试时沿用同一个，后端据此拒绝重复。
-    setRequestId(crypto.randomUUID());
+    setRequestId(uuidv4());
     form.setFieldsValue({
       name: "",
       range: undefined,

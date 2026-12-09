@@ -31,6 +31,7 @@ import { StatusChip } from "./StatusChip";
 import { useI18n } from "../i18n";
 import { errorMessage } from "../utils/errors";
 import { formatDate } from "../utils/format";
+import { uuidv4 } from "../utils/uuid";
 
 interface BasicValues {
   name: string;
@@ -68,7 +69,7 @@ export function CollectionEditModal({
   const hasOpenedRef = useRef(false);
   const [detail, setDetail] = useState<ApplicationCollection | null>(null);
   const [saving, setSaving] = useState(false);
-  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
+  const [requestId, setRequestId] = useState(() => uuidv4());
 
   const [items, setItems] = useState<ApplicationCollectionItem[]>([]);
   const [itemTotal, setItemTotal] = useState(0);
@@ -139,7 +140,7 @@ export function CollectionEditModal({
       setCandidateSearch("");
       setCandidateCategory("all");
       setSelectedCandidateKeys([]);
-      setRequestId(crypto.randomUUID());
+      setRequestId(uuidv4());
     }, 250);
     return () => window.clearTimeout(timer);
   }, [form, open]);
@@ -208,7 +209,7 @@ export function CollectionEditModal({
       });
       setDetail(updated);
       // 成功后为下一次修改准备新的请求 ID；失败重试仍沿用当前 ID。
-      setRequestId(crypto.randomUUID());
+      setRequestId(uuidv4());
       message.success(t("collection.saved"));
       onSaved();
       // 保存成功后先关闭窗口，弹窗卸载时会清除全部表单与列表状态。
