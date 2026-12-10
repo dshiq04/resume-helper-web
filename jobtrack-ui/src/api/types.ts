@@ -102,6 +102,20 @@ export type OperationType =
   | "TOKEN"
   | "ACCOUNT"
   | "ADMIN"
+  | "SYSTEM"
+  | "OTHER";
+
+export type OperationAction =
+  | "CREATE"
+  | "UPDATE"
+  | "DELETE"
+  | "LOGIN"
+  | "LOGOUT"
+  | "REGISTER"
+  | "SIGN"
+  | "EXPORT"
+  | "BACKUP"
+  | "RESTORE"
   | "OTHER";
 
 export interface UserOperationLog {
@@ -110,7 +124,7 @@ export interface UserOperationLog {
   username?: string | null;
   displayName?: string | null;
   operationType: OperationType | string;
-  action?: string | null;
+  action?: OperationAction | string | null;
   description?: string | null;
   method?: string | null;
   path?: string | null;
@@ -276,6 +290,7 @@ export interface PublicConfig {
   registrationEnabled: boolean;
   captchaEnabled: boolean;
   onlineMode: "redis" | "memory";
+  monitorEnabled?: boolean;
 }
 
 export interface Application {

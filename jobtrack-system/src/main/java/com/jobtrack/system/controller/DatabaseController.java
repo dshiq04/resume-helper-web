@@ -3,18 +3,26 @@ package com.jobtrack.system.controller;
 import com.jobtrack.common.api.Result;
 
 import com.jobtrack.system.config.AppProperties;
+import com.jobtrack.system.database.DatabaseBackupService;
 import com.jobtrack.system.database.DatabaseManager;
 import com.jobtrack.system.pojo.vo.DatabaseTestResultVO;
 import com.jobtrack.system.security.SecurityUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.env.Environment;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +44,7 @@ import java.util.Map;
 public class DatabaseController {
 
     private final DatabaseManager databaseManager;
+    private final DatabaseBackupService databaseBackupService;
     private final AppProperties appProperties;
     private final Environment environment;
 
@@ -64,6 +73,37 @@ public class DatabaseController {
     public Result<DatabaseTestResultVO> test() {
         SecurityUtils.requireAdmin();
         return Result.success(databaseManager.testCurrent());
+    }
+
+    @Operation(summary = "下载数据库备份", operationId = "backupDatabase", description = """
+            导出当前数据库全部业务表为标准 SQL 脚本（排除 Flyway 版本表）。
+            不依赖 mysqldump / pg_dump，直接通过 JDBC 元数据生成 INSERT 语句。
+            仅超级管理员可用。""")
+    @GetMapping("/backup")
+    public void backup(HttpServletResponse response) throws IOException {
+        SecurityUtils.requireAdmin();
+        byte[] content = databaseBackupService.exportSql();
+        String fileName = "resume-trail-backup-"
+                + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
+                + ".sql";
+        response.setContentType("application/sql;charset=UTF-8");
+        response.setHeader("Content-Disposition", "attachment; filename=\"" + fileName + "\"");
+        response.setContentLength(content.length);
+        response.getOutputStream().write(content);
+    }
+
+    @Operation(summary = "恢复数据库备份", operationId = "restoreDatabase", description = """
+            上传由「下载数据库备份」生成的 .sql 文件并执行恢复。恢复会先清空现有业务表数据，
+            请务必确认后再操作。仅超级管理员可用。""")
+    @PostMapping("/restore")
+    public Result<Map<String, Object>> restore(
+            @RequestParam("file") MultipartFile file) {
+        SecurityUtils.requireAdmin();
+        int statements = databaseBackupService.restore(file);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("restored", true);
+        result.put("statements", statements);
+        return Result.success(result);
     }
 
     private String activeProfile() {

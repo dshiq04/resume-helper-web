@@ -9,8 +9,16 @@ import {
   Segmented,
   Select,
   Switch,
+  Upload,
 } from "antd";
-import { CopyOutlined, InfoCircleOutlined, LogoutOutlined, UserOutlined } from "@ant-design/icons";
+import {
+  CopyOutlined,
+  DownloadOutlined,
+  InfoCircleOutlined,
+  LogoutOutlined,
+  UploadOutlined,
+  UserOutlined,
+} from "@ant-design/icons";
 import { authApi } from "../api/auth";
 import { databaseApi } from "../api/database";
 import type { DatabaseInfo } from "../api/types";
@@ -19,7 +27,7 @@ import { useAuth } from "../context/AuthContext";
 import { LANGUAGES, useI18n } from "../i18n";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { savePreferences } from "../store/slices/metaSlice";
-import { setTheme } from "../store/slices/uiSlice";
+import { setTheme, setUiStyle } from "../store/slices/uiSlice";
 import { errorMessage } from "../utils/errors";
 import { APP_NAME, appVersionLabel } from "../utils/appInfo";
 import { copyText, getClientInfo, getDeviceId, type ClientInfo } from "../utils/clientInfo";
@@ -34,6 +42,7 @@ export function SettingsPage() {
   const { user, logout, refreshUser } = useAuth();
   const dispatch = useAppDispatch();
   const themeMode = useAppSelector((state) => state.ui.themeMode);
+  const uiStyle = useAppSelector((state) => state.ui.uiStyle);
   const preferences = useAppSelector((state) => state.meta.preferences);
   const [profileForm] = Form.useForm<ProfileValues>();
   const [idleEnabled, setIdleEnabled] = useState(preferences?.idleLockEnabled ?? false);
@@ -41,6 +50,8 @@ export function SettingsPage() {
   const [savingIdle, setSavingIdle] = useState(false);
   const [dbInfo, setDbInfo] = useState<DatabaseInfo | null>(null);
   const [dbTesting, setDbTesting] = useState(false);
+  const [dbBackingUp, setDbBackingUp] = useState(false);
+  const [dbRestoring, setDbRestoring] = useState(false);
   const [dbMessage, setDbMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [deviceId] = useState(() =>
     user?.role?.toUpperCase() === "ADMIN" ? getDeviceId() : "",
@@ -105,6 +116,36 @@ export function SettingsPage() {
     } finally {
       setDbTesting(false);
     }
+  };
+
+  const backupDatabase = async () => {
+    setDbBackingUp(true);
+    setDbMessage(null);
+    try {
+      await databaseApi.backup();
+      setDbMessage({ ok: true, text: t("settings.backupDone") });
+    } catch (error) {
+      setDbMessage({ ok: false, text: errorMessage(error) });
+    } finally {
+      setDbBackingUp(false);
+    }
+  };
+
+  const restoreDatabase = async (file: File) => {
+    setDbRestoring(true);
+    setDbMessage(null);
+    try {
+      const result = await databaseApi.restore(file);
+      setDbMessage({
+        ok: true,
+        text: t("settings.restoreDone", { count: result.statements }),
+      });
+    } catch (error) {
+      setDbMessage({ ok: false, text: errorMessage(error) });
+    } finally {
+      setDbRestoring(false);
+    }
+    return false;
   };
 
   const saveProfile = async (values: ProfileValues) => {
@@ -197,6 +238,18 @@ export function SettingsPage() {
             />
           </div>
           <div className="setting-row">
+            <span>{t("settings.uiStyle")}</span>
+            <Segmented
+              value={uiStyle}
+              onChange={(value) => dispatch(setUiStyle(value as "classic" | "modern"))}
+              options={[
+                { label: t("settings.uiClassic"), value: "classic" },
+                { label: t("settings.uiModern"), value: "modern" },
+              ]}
+            />
+          </div>
+          <p className="setting-hint">{t("settings.uiStyleHint")}</p>
+          <div className="setting-row">
             <span>{t("settings.language")}</span>
             <Select
               className="lang-select"
@@ -243,7 +296,30 @@ export function SettingsPage() {
               <Button loading={dbTesting} onClick={() => void testDatabase()}>
                 {t("settings.testConnection")}
               </Button>
+              <Button
+                icon={<DownloadOutlined />}
+                loading={dbBackingUp}
+                onClick={() => void backupDatabase()}
+              >
+                {t("settings.backup")}
+              </Button>
+              <Upload
+                accept=".sql"
+                showUploadList={false}
+                disabled={dbRestoring}
+                beforeUpload={(file) => {
+                  void restoreDatabase(file as File);
+                  return false;
+                }}
+              >
+                <Button icon={<UploadOutlined />} loading={dbRestoring}>
+                  {t("settings.restore")}
+                </Button>
+              </Upload>
             </div>
+            <p className="setting-hint" style={{ marginTop: 10 }}>
+              {t("settings.backupHint")}
+            </p>
             {dbMessage && (
               <Alert
                 style={{ marginTop: 12 }}

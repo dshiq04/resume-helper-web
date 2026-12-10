@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { App as AntdApp, Button, DatePicker, Empty, Input, Pagination, Popconfirm, Select } from "antd";
+import { App as AntdApp, Button, DatePicker, Empty, Input, Pagination, Popconfirm, Segmented, Select } from "antd";
 import dayjs from "dayjs";
 import { useNavigate } from "react-router-dom";
 import {
@@ -14,6 +14,7 @@ import {
 import { applicationApi } from "../api/applications";
 import type { Application, ApplicationUpdate, Category, Status } from "../api/types";
 import { ApplicationCards } from "../components/ApplicationCards";
+import { ApplicationBoard } from "../components/ApplicationBoard";
 import { ApplicationFormDrawer } from "../components/ApplicationFormDrawer";
 import { ApplicationTable } from "../components/ApplicationTable";
 import { CollectionCreateModal } from "../components/CollectionCreateModal";
@@ -103,6 +104,11 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
   const [importOpen, setImportOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [collectionOpen, setCollectionOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<"table" | "board">(() =>
+    localStorage.getItem("jobtrack.ledgerView") === "board" ? "board" : "table",
+  );
+  const [boardItems, setBoardItems] = useState<Application[]>([]);
+  const [boardLoading, setBoardLoading] = useState(false);
 
   const statusOptions = useMemo(
     () =>
@@ -142,6 +148,36 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
     filters.to,
   ]);
 
+  const loadBoard = async () => {
+    setBoardLoading(true);
+    try {
+      const data = await applicationApi.list({
+        search: filters.search,
+        category,
+        status: filters.status,
+        channel: filters.channel,
+        from: filters.from,
+        to: filters.to,
+        page: 1,
+        pageSize: 100,
+      });
+      setBoardItems(data.items);
+    } catch (error) {
+      message.error(errorMessage(error));
+    } finally {
+      setBoardLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (viewMode !== "board") {
+      return;
+    }
+    void loadBoard();
+    // 看板与列表共用同一组筛选条件，筛选变化时重新拉取。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewMode, category, filters.search, filters.status, filters.channel, filters.from, filters.to]);
+
   const refresh = () => {
     dispatch(
       fetchApplications({
@@ -155,6 +191,9 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
         pageSize: filters.pageSize,
       }),
     );
+    if (viewMode === "board") {
+      void loadBoard();
+    }
     notifyDataChanged();
   };
 
@@ -336,6 +375,19 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
             placeholder={[t("dash.startDate"), t("dash.endDate")]}
             format="YYYY-MM-DD"
           />
+          <Segmented
+            size="small"
+            value={viewMode}
+            onChange={(value) => {
+              const next = value as "table" | "board";
+              setViewMode(next);
+              localStorage.setItem("jobtrack.ledgerView", next);
+            }}
+            options={[
+              { label: t("dash.viewTable"), value: "table" },
+              { label: t("dash.viewBoard"), value: "board" },
+            ]}
+          />
           <Button
             type="text"
             icon={<FilterOutlined />}
@@ -397,7 +449,14 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
           </div>
         )}
 
-        {isCompact ? (
+        {viewMode === "board" ? (
+          <ApplicationBoard
+            items={boardItems}
+            loading={boardLoading}
+            onStatusChange={(record, status) => void handleStatus(record, status)}
+            onView={(record) => navigate(`/applications/${record.id}`)}
+          />
+        ) : isCompact ? (
           <>
             <ApplicationCards
               items={items}

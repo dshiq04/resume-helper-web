@@ -335,6 +335,36 @@ app:
 
 ---
 
+## 监控与运维
+
+- 后端引入 Spring Boot Actuator，暴露健康、指标、环境、线程、日志等端点；主应用通过 JWT / HTTP Basic 保护 Actuator。
+- 监控系统内嵌在主应用中，不再单独部署：
+  - **Spring Boot Admin 看板**：`monitor.enabled=true` 时随主应用启动，默认地址 `http://localhost:18080/sba`，账号密码 `admin / 123456`；
+  - **应用内轻量监控页**：管理员 → 系统监控，展示 JVM、数据库连接池、Redis 与在线会话。
+- SBA 看板与主应用同进程、同端口，关闭 `monitor.enabled` 时不会加载任何 SBA 组件，也不会占用额外端口。
+- 主应用在 `monitor.enabled=true` 时作为 SBA Client 注册到内嵌看板，SBA 再通过 Actuator 拉取数据。
+
+```yaml
+monitor:
+  enabled: ${MONITOR_ENABLED:false}
+  username: ${MONITOR_USERNAME:admin}
+  password: ${MONITOR_PASSWORD:123456}
+  token-ttl: 2h
+  admin-url: ${MONITOR_ADMIN_URL:http://localhost:18080/sba}
+  sba-path: ${MONITOR_SBA_PATH:/sba}
+  service-url: ${MONITOR_SERVICE_URL:}
+```
+
+- 启动完成后控制台会打印服务地址、Swagger UI、OpenAPI JSON、内嵌 SBA 看板、监控看板 / 监控接口与健康检查完整链接；生产环境可通过 `FRONTEND_URL` 指定前端地址，便于打印监控看板链接。
+- 全站安全响应头由 Spring Security 与 `deploy/nginx/resume-helper.conf` 同时提供：CSP、HSTS、X-Content-Type-Options、Referrer-Policy、Permissions-Policy。
+- 数据库逻辑备份与恢复位于「设置 → 数据库连接」：备份导出完整 SQL 脚本，恢复前会清空现有业务表，请先下载备份。
+- 日志写入 `logging.file.path`（默认 `./log`）：`jobtrack.log` 为总日志，另有 `jobtrack-error/warn/info/debug.log` 按级别拆分，单文件 50MB、保留 30 天。
+- 控制台彩色日志由 `spring.output.ansi.enabled` 控制；控制台编码默认跟随 `stdout.encoding`（Windows 下通常为 GBK），避免中文乱码。若 IDE 终端实际为 UTF-8，可加 `-Dlogging.charset.console=UTF-8` 覆盖。
+- 前端可在「设置 → 外观 → 界面风格」切换经典 / 现代两种 UI；选择保存在浏览器本地，不影响其他账号。
+- 前端提供 PWA 清单与 Service Worker，生产构建后支持安装到桌面和弱网离线打开应用壳。
+
+---
+
 ## 前端部署
 
 前端构建产物位于 `jobtrack-ui/dist`，可以放到任意静态服务器。Nginx 同域部署示例：

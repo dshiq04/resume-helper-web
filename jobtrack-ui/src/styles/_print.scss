@@ -1,0 +1,142 @@
+// 投递记录 PDF 模板：A4 竖版，品牌标识在左上角。
+.ledger-pdf-source {
+  position: fixed;
+  left: -12000px;
+  top: 0;
+  width: 794px;
+  pointer-events: none;
+  z-index: -1;
+}
+.ledger-print-sheet {
+  width: 794px;
+  min-height: 1123px;
+  padding: 34px 40px 28px;
+  background: #ffffff;
+  color: #16161d;
+  font-family: "Inter", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 11px;
+  line-height: 1.5;
+  box-sizing: border-box;
+}
+.lp-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  padding-bottom: 14px;
+  border-bottom: 2px solid #14201c;
+}
+.lp-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lp-logo {
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+}
+.lp-brand-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lp-brand-copy strong {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.lp-brand-copy span {
+  color: #6f7770;
+  font-size: 8px;
+  letter-spacing: 0.3em;
+}
+.lp-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  color: #6f7770;
+  font-size: 10px;
+}
+.lp-meta span {
+  color: #16161d;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.lp-meta em {
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+.lp-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 16px 0 18px;
+}
+.lp-summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 12px;
+  border: 1px solid #e2dacb;
+  border-radius: 5px;
+  background: #faf9f5;
+}
+.lp-summary span {
+  color: #6f7770;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.lp-summary strong {
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.lp-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.lp-table th {
+  padding: 7px 6px;
+  border-bottom: 1.5px solid #14201c;
+  color: #6f7770;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-align: left;
+  text-transform: uppercase;
+}
+.lp-table td {
+  padding: 7px 6px;
+  border-bottom: 1px solid #ece6d9;
+  vertical-align: top;
+  word-break: break-word;
+}
+.lp-table td strong {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+}
+.lp-table td em {
+  display: block;
+  margin-top: 1px;
+  color: #8a8f89;
+  font-size: 9px;
+  font-style: normal;
+}
+.lp-table tr {
+  page-break-inside: avoid;
+}
+.lp-foot {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 18px;
+  padding-top: 10px;
+  border-top: 1px solid #ece6d9;
+  color: #8a8f89;
+  font-size: 9px;
+}

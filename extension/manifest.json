@@ -17,12 +17,7 @@
   "permissions": [
     "storage",
     "contextMenus",
-    "activeTab",
-    "tabs"
-  ],
-  "host_permissions": [
-    "http://*/*",
-    "https://*/*"
+    "activeTab"
   ],
   "background": {
     "service_worker": "background.js"

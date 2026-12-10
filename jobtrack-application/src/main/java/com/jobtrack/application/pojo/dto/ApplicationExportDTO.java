@@ -28,8 +28,9 @@ import org.apache.fesod.sheet.enums.poi.VerticalAlignmentEnum;
         + "不是 HTTP 请求体，表头与导入模板不完全一致，回灌导入前需按模板调整列名")
 public class ApplicationExportDTO {
 
-    @Schema(description = "「年份」列（第 1 列，列宽 10）：取自投递记录的所属年度", example = "2027")
-    @ExcelProperty("年份")
+    @Schema(description = "「年度」列（第 1 列，列宽 10）：取自投递记录的所属年度；与导入模板同名，可直接回灌",
+            example = "2027")
+    @ExcelProperty("年度")
     @ColumnWidth(10)
     @HeadStyle(horizontalAlignment = HorizontalAlignmentEnum.CENTER,
             verticalAlignment = VerticalAlignmentEnum.CENTER)
@@ -43,26 +44,103 @@ public class ApplicationExportDTO {
             verticalAlignment = VerticalAlignmentEnum.CENTER)
     private String category;
 
-    @Schema(description = "「公司名称」列（第 3 列，列宽 26）：投递记录的公司名称", example = "字节跳动")
-    @ExcelProperty("公司名称")
+    @Schema(description = "「公司」列（第 3 列，列宽 26）：投递记录的公司名称；与导入模板同名", example = "字节跳动")
+    @ExcelProperty("公司")
     @ColumnWidth(26)
     @HeadStyle(horizontalAlignment = HorizontalAlignmentEnum.CENTER,
             verticalAlignment = VerticalAlignmentEnum.CENTER)
     private String company;
 
-    @Schema(description = "「投递链接」列（第 4 列，列宽 46）：由 HyperlinkStringConverter 渲染为可点击超链接",
+    @Schema(description = "「投递地址」列（第 4 列，列宽 46）：由 HyperlinkStringConverter 渲染为可点击超链接；与导入模板同名",
             example = "https://jobs.bytedance.com/experienced/position/7000000000/detail")
-    @ExcelProperty(value = "投递链接", converter = HyperlinkStringConverter.class)
+    @ExcelProperty(value = "投递地址", converter = HyperlinkStringConverter.class)
     @ColumnWidth(46)
     @HeadStyle(horizontalAlignment = HorizontalAlignmentEnum.CENTER,
             verticalAlignment = VerticalAlignmentEnum.CENTER)
     private String link;
 
-    @Schema(description = "「投递时间」列（第 5 列，列宽 20）：服务器时区的 yyyy-MM-dd HH:mm，无投递时间时留空",
+    @Schema(description = "「时间」列（第 5 列，列宽 20）：服务器时区的 yyyy-MM-dd HH:mm，无投递时间时留空；与导入模板同名",
             example = "2026-09-15 10:00")
-    @ExcelProperty("投递时间")
+    @ExcelProperty("时间")
     @ColumnWidth(20)
     @HeadStyle(horizontalAlignment = HorizontalAlignmentEnum.CENTER,
             verticalAlignment = VerticalAlignmentEnum.CENTER)
     private String time;
+
+    // ==================== 全字段导出（与导入可往返） ====================
+
+    @Schema(description = "「状态」列：待定 / 初筛 / 笔试 / 面试 / Offer / 淘汰")
+    @ExcelProperty("状态")
+    @ColumnWidth(12)
+    private String status;
+
+    @Schema(description = "「岗位名称」列")
+    @ExcelProperty("岗位名称")
+    @ColumnWidth(26)
+    private String position;
+
+    @Schema(description = "「投递渠道」列")
+    @ExcelProperty("投递渠道")
+    @ColumnWidth(16)
+    private String channel;
+
+    @Schema(description = "「工作城市」列")
+    @ExcelProperty("工作城市")
+    @ColumnWidth(16)
+    private String city;
+
+    @Schema(description = "「薪资范围」列")
+    @ExcelProperty("薪资范围")
+    @ColumnWidth(18)
+    private String salary;
+
+    @Schema(description = "「联系人」列")
+    @ExcelProperty("联系人")
+    @ColumnWidth(16)
+    private String contact;
+
+    @Schema(description = "「联系方式」列")
+    @ExcelProperty("联系方式")
+    @ColumnWidth(24)
+    private String contactInfo;
+
+    @Schema(description = "「工作方式」列：onsite / hybrid / remote")
+    @ExcelProperty("工作方式")
+    @ColumnWidth(14)
+    private String workMode;
+
+    @Schema(description = "「优先级」列：high / medium / low")
+    @ExcelProperty("优先级")
+    @ColumnWidth(12)
+    private String priority;
+
+    @Schema(description = "「面试轮次」列")
+    @ExcelProperty("面试轮次")
+    @ColumnWidth(12)
+    private Integer interviewRound;
+
+    @Schema(description = "「下次跟进」列")
+    @ExcelProperty("下次跟进")
+    @ColumnWidth(20)
+    private String nextActionAt;
+
+    @Schema(description = "「备注」列")
+    @ExcelProperty("备注")
+    @ColumnWidth(40)
+    private String notes;
+
+    @Schema(description = "「置顶」列：是 / 否")
+    @ExcelProperty("置顶")
+    @ColumnWidth(10)
+    private String pinned;
+
+    @Schema(description = "「创建时间」列")
+    @ExcelProperty("创建时间")
+    @ColumnWidth(20)
+    private String createdAt;
+
+    @Schema(description = "「更新时间」列")
+    @ExcelProperty("更新时间")
+    @ColumnWidth(20)
+    private String updatedAt;
 }

@@ -20,6 +20,7 @@ import {
   MenuFoldOutlined,
   MenuOutlined,
   MenuUnfoldOutlined,
+  MonitorOutlined,
   MoonOutlined,
   ProfileOutlined,
   SettingOutlined,
@@ -90,6 +91,7 @@ const PATH_KEYS: Record<string, string> = {
   "/admin/operations": "admin.operations",
   "/admin/online": "admin.online",
   "/admin/permissions": "admin.permissions",
+  "/admin/monitor": "admin.monitor",
 };
 
 /** 面包屑层级：group 为一级菜单，key 为当前页对应的二级菜单 / 顶级菜单。 */
@@ -115,6 +117,7 @@ const PATH_CRUMB: Record<string, { group?: string; key: string }> = {
   "/admin/operations": { group: "admin.group", key: "admin.operations" },
   "/admin/online": { group: "admin.group", key: "admin.online" },
   "/admin/permissions": { group: "admin.group", key: "admin.permissions" },
+  "/admin/monitor": { group: "admin.group", key: "admin.monitor" },
 };
 
 function tabForPath(path: string): PageTab | null {
@@ -150,6 +153,7 @@ export function AppLayout() {
   const isPhone = useMediaQuery("(max-width: 767px)");
   const stats = useAppSelector((state) => state.meta.stats);
   const themeMode = useAppSelector((state) => state.ui.themeMode);
+  const uiStyle = useAppSelector((state) => state.ui.uiStyle);
   const collapsed = useAppSelector((state) => state.ui.sidebarCollapsed);
   const rail = !isMobile && (isTablet || collapsed);
   const tabs = useAppSelector((state) => state.tabs.tabs);
@@ -266,6 +270,7 @@ export function AppLayout() {
               ...(canGrantPermissions(user)
                 ? [{ key: "/admin/permissions", icon: <AuditOutlined />, label: t("admin.permissions") }]
                 : []),
+              { key: "/admin/monitor", icon: <MonitorOutlined />, label: t("admin.monitor") },
             ],
           }]
         : []),
@@ -283,7 +288,8 @@ export function AppLayout() {
     }
     const known = ["/dashboard", "/all", "/spring", "/autumn", "/internship", "/social",
       "/resumes", "/job-fairs", "/shares", "/statistics", "/trash", "/settings",
-      "/admin/users", "/admin/operations", "/admin/online", "/admin/permissions"];
+      "/admin/users", "/admin/operations", "/admin/online", "/admin/permissions",
+      "/admin/monitor"];
     return known.includes(path) ? [path] : [];
   }, [location.pathname]);
 
@@ -338,7 +344,7 @@ export function AppLayout() {
       <nav className="side-nav">
         <AntdMenu
           mode="inline"
-          theme="dark"
+          theme={uiStyle === "modern" ? "light" : "dark"}
           inlineCollapsed={rail}
           selectedKeys={selectedKeys}
           openKeys={rail ? undefined : openKeys}
@@ -439,7 +445,7 @@ export function AppLayout() {
   );
 
   return (
-    <div className={`app-shell${rail ? " is-collapsed" : ""}`}>
+    <div className={`app-shell ui-${uiStyle}${rail ? " is-collapsed" : ""}`}>
       {!isMobile && (
         <aside className="sidebar">
           {sidebarContent}

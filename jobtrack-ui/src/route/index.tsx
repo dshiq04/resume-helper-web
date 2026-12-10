@@ -19,6 +19,7 @@ import { ShareManagePage } from "../pages/ShareManagePage";
 import { SharedApplicationPage } from "../pages/SharedApplicationPage";
 import { SettingsPage } from "../pages/SettingsPage";
 import { TrashPage } from "../pages/TrashPage";
+import { AdminMonitorPage } from "../pages/admin/AdminMonitorPage";
 import { AdminOnlinePage } from "../pages/admin/AdminOnlinePage";
 import { AdminOperationsPage } from "../pages/admin/AdminOperationsPage";
 import { AdminPage } from "../pages/admin/AdminPage";
@@ -232,6 +233,14 @@ export const appRoutes: RouteObject[] = [
             element: (
               <AdminRoute permission="ADMIN_PERMISSIONS">
                 <AdminPermissionsPage />
+              </AdminRoute>
+            ),
+          },
+          {
+            path: "monitor",
+            element: (
+              <AdminRoute>
+                <AdminMonitorPage />
               </AdminRoute>
             ),
           },

@@ -41,20 +41,21 @@ public class UserOperationLog {
             accessMode = Schema.AccessMode.READ_ONLY, example = "李伟")
     private String displayName;
 
-    /** LOGIN / LOGOUT / REGISTER / AGREEMENT / PROFILE / SECURITY / APPLICATION / RESUME / TOKEN / ACCOUNT / ADMIN / OTHER */
+    /** LOGIN / LOGOUT / REGISTER / AGREEMENT / PROFILE / SECURITY / APPLICATION / RESUME / TOKEN / ACCOUNT / ADMIN / SYSTEM / OTHER */
     @Schema(description = "操作分类：LOGIN 登录 / LOGOUT 退出 / REGISTER 注册 / AGREEMENT 签署协议 "
             + "/ PROFILE 资料与偏好 / SECURITY 密码安全 / APPLICATION 投递记录 / RESUME 简历 "
-            + "/ TOKEN 授权码 / ACCOUNT 账号设置 / ADMIN 管理员操作 / OTHER 其他",
+            + "/ TOKEN 授权码 / ACCOUNT 账号设置 / ADMIN 管理员操作 / SYSTEM 系统与数据备份 / OTHER 其他",
             allowableValues = {"LOGIN", "LOGOUT", "REGISTER", "AGREEMENT", "PROFILE", "SECURITY",
-                    "APPLICATION", "RESUME", "TOKEN", "ACCOUNT", "ADMIN", "OTHER"},
+                    "APPLICATION", "RESUME", "TOKEN", "ACCOUNT", "ADMIN", "SYSTEM", "OTHER"},
             accessMode = Schema.AccessMode.READ_ONLY, example = "APPLICATION")
     private String operationType;
 
-    /** CREATE / UPDATE / DELETE / LOGIN / LOGOUT / REGISTER / SIGN / OTHER */
+    /** CREATE / UPDATE / DELETE / LOGIN / LOGOUT / REGISTER / SIGN / EXPORT / BACKUP / RESTORE / OTHER */
     @Schema(description = "动作类型：CREATE 新增 / UPDATE 修改 / DELETE 删除 / LOGIN 登录 "
-            + "/ LOGOUT 退出 / REGISTER 注册 / SIGN 签署 / OTHER 其他；多数由 HTTP 方法映射而来",
+            + "/ LOGOUT 退出 / REGISTER 注册 / SIGN 签署 / EXPORT 导出 / BACKUP 备份 / RESTORE 恢复 "
+            + "/ OTHER 其他；多数由 HTTP 方法映射而来",
             allowableValues = {"CREATE", "UPDATE", "DELETE", "LOGIN", "LOGOUT", "REGISTER", "SIGN",
-                    "OTHER"},
+                    "EXPORT", "BACKUP", "RESTORE", "OTHER"},
             accessMode = Schema.AccessMode.READ_ONLY, example = "UPDATE")
     private String action;
 

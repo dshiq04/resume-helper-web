@@ -4,6 +4,10 @@ server:
   port: 18080
 
 spring:
+  # 开发环境终端通常支持 ANSI，强制开启彩色日志；如终端不支持可改为 DETECT。
+  output:
+    ansi:
+      enabled: ALWAYS
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://192.168.150.10:3306/jobtrack?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
@@ -85,8 +89,23 @@ app:
     display-name: 管理员
     tenant-name: 默认工作区
 
+# 监控系统开关：只有 enabled=true 时才注册 /api/monitor/** 看板接口。
+monitor:
+  enabled: true
+  username: ${MONITOR_USERNAME:admin}
+  password: ${MONITOR_PASSWORD:123456}
+  token-ttl: 2h
+  admin-url: ${MONITOR_ADMIN_URL:http://localhost:18080/sba}
+  sba-path: ${MONITOR_SBA_PATH:/sba}
+  service-url: ${MONITOR_SERVICE_URL:}
+
 logging:
   level:
     root: INFO
   file:
-    name: ./log/jobtrack.log
+    path: ./log
+  logback:
+    rollingpolicy:
+      max-file-size: 50MB
+      max-history: 30
+      total-size-cap: 1GB

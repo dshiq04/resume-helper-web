@@ -6,6 +6,7 @@ import com.jobtrack.system.service.CacheService;
 import com.jobtrack.common.constant.DomainConstants;
 import com.jobtrack.system.config.AppProperties;
 import com.jobtrack.system.config.CaptchaSettings;
+import com.jobtrack.system.config.MonitorProperties;
 import com.jobtrack.system.security.SessionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -23,13 +24,14 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class PublicConfigServiceImpl implements PublicConfigService {
 
-    private static final String CACHE_KEY = "public:config:v2";
+    private static final String CACHE_KEY = "public:config:v3";
     private static final Duration TTL = Duration.ofMinutes(10);
 
     private final AppProperties appProperties;
     private final CacheService cacheService;
     private final SessionService sessionService;
     private final CaptchaSettings captchaSettings;
+    private final MonitorProperties monitorProperties;
 
     @SuppressWarnings("unchecked")
     public Map<String, Object> config() {
@@ -48,6 +50,7 @@ public class PublicConfigServiceImpl implements PublicConfigService {
         config.put("registrationEnabled", true);
         config.put("captchaEnabled", captchaSettings.isEnabled());
         config.put("onlineMode", sessionService.mode());
+        config.put("monitorEnabled", monitorProperties.isEnabled());
         return config;
     }
 }

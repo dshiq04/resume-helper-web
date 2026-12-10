@@ -29,6 +29,7 @@ const OPERATION_TYPES: OperationType[] = [
   "TOKEN",
   "ACCOUNT",
   "ADMIN",
+  "SYSTEM",
   "OTHER",
 ];
 
@@ -44,6 +45,7 @@ const TYPE_COLORS: Record<string, string> = {
   TOKEN: "gold",
   ACCOUNT: "red",
   ADMIN: "volcano",
+  SYSTEM: "cyan",
   OTHER: "default",
 };
 
@@ -152,6 +154,19 @@ export function OperationLogTable({
       ),
     },
     {
+      title: t("admin.opActionLabel"),
+      dataIndex: "action",
+      width: 100,
+      render: (value?: string | null) => {
+        if (!value) {
+          return <span className="admin-muted">—</span>;
+        }
+        const key = `admin.action.${value}`;
+        const label = t(key);
+        return <Tag bordered={false}>{label === key ? value : label}</Tag>;
+      },
+    },
+    {
       title: t("admin.opDescription"),
       dataIndex: "description",
       render: (value: string, record) => (
@@ -219,7 +234,7 @@ export function OperationLogTable({
         loading={loading}
         columns={columns}
         dataSource={rows}
-        scroll={{ x: userId ? 720 : 940 }}
+        scroll={{ x: userId ? 820 : 1040 }}
         locale={{ emptyText: t("admin.opEmpty") }}
         pagination={{
           current: page,

@@ -3,10 +3,12 @@
 @use "layout";
 @use "tabs";
 @use "dashboard";
+@use "board";
 @use "jobfairs";
 @use "login";
 @use "forms";
 @use "detail";
+@use "print";
 @use "resumes";
 @use "statistics";
 @use "settings";
@@ -14,3 +16,4 @@
 @use "admin";
 @use "misc";
 @use "responsive";
+@use "modern";

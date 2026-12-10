@@ -50,7 +50,7 @@ export const adminApi = {
   /** 用户操作记录：按用户、类型与时间范围分页查询。 */
   operations(
     params: {
-      userId: string;
+      userId?: string;
       type?: string;
       from?: string;
       to?: string;

@@ -43,7 +43,7 @@ interface Props {
 export function ApplicationTable(props: Props) {
   const { t } = useI18n();
   const [editing, setEditing] = useState<{
-    id: number;
+    id: string;
     field: "companyName" | "link";
     value: string;
   } | null>(null);
@@ -53,6 +53,7 @@ export function ApplicationTable(props: Props) {
       title: t("field.company"),
       dataIndex: "companyName",
       width: 260,
+      sorter: (a, b) => a.companyName.localeCompare(b.companyName, "zh-Hans-CN"),
       render: (_, record) => (
         <div className="company-cell">
           <button
@@ -112,12 +113,24 @@ export function ApplicationTable(props: Props) {
       title: t("field.category"),
       dataIndex: "category",
       width: 86,
+      sorter: (a, b) => a.category.localeCompare(b.category),
+      filters: (Object.keys(CATEGORY_KEYS) as Category[]).map((value) => ({
+        text: t(CATEGORY_KEYS[value]),
+        value,
+      })),
+      onFilter: (value, record) => record.category === value,
       render: (value: Category) => <span className="text-chip">{t(CATEGORY_KEYS[value])}</span>,
     },
     {
       title: t("field.status"),
       dataIndex: "status",
       width: 130,
+      sorter: (a, b) => a.status.localeCompare(b.status),
+      filters: props.statusOptions.map((option) => ({
+        text: option.label,
+        value: option.value,
+      })),
+      onFilter: (value, record) => record.status === value,
       render: (value: Status, record) => (
         <Select
           size="small"
@@ -134,6 +147,7 @@ export function ApplicationTable(props: Props) {
       title: t("field.channel"),
       dataIndex: "channel",
       width: 110,
+      sorter: (a, b) => (a.channel ?? "").localeCompare(b.channel ?? "", "zh-Hans-CN"),
       render: (value: string, record) => (
         <span className="muted">
           {value || "—"}
@@ -145,6 +159,9 @@ export function ApplicationTable(props: Props) {
       title: t("field.appliedAt"),
       dataIndex: "appliedAt",
       width: 126,
+      defaultSortOrder: "descend",
+      sorter: (a, b) =>
+        (a.appliedAt ? Date.parse(a.appliedAt) : 0) - (b.appliedAt ? Date.parse(b.appliedAt) : 0),
       render: (value: string, record) => (
         <div className="date-cell">
           <span>{formatDate(value)}</span>
@@ -156,6 +173,7 @@ export function ApplicationTable(props: Props) {
       title: t("field.statusDays"),
       dataIndex: "statusDays",
       width: 88,
+      sorter: (a, b) => (a.statusDays ?? 0) - (b.statusDays ?? 0),
       render: (value: number) => (
         <span className="days-cell">
           {value ?? 0}
@@ -224,7 +242,8 @@ export function ApplicationTable(props: Props) {
         },
         showTotal: (total) => `共 ${total} ${t("common.items")}`,
       }}
-      scroll={{ x: 1000 }}
+      scroll={{ x: 1000, y: props.items.length > 20 ? 620 : undefined }}
+      virtual={props.items.length > 20}
     />
   );
 }

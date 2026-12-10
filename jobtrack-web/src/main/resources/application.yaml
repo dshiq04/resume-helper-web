@@ -37,6 +37,22 @@ spring:
     password: ${RABBITMQ_PASSWORD:guest}
     virtual-host: ${RABBITMQ_VIRTUAL_HOST:/resume-helper}
     connection-timeout: 2s
+  # Spring Boot Admin：monitor.enabled=true 时内嵌看板随主应用启动。
+  boot:
+    admin:
+      context-path: ${monitor.sba-path:/sba}
+      ui:
+        title: 履途 ResumeTrail 监控
+      client:
+        enabled: ${monitor.enabled:false}
+        url: ${monitor.admin-url:http://localhost:18080/sba}
+        username: ${monitor.username:admin}
+        password: ${monitor.password:123456}
+        instance:
+          service-url: ${MONITOR_SERVICE_URL:http://localhost:18080}
+          metadata:
+            "[user.name]": ${monitor.username:admin}
+            "[user.password]": ${monitor.password:123456}
   main:
     banner-mode: console
   web:
@@ -45,6 +61,8 @@ spring:
         enabled: false
 
 app:
+  # 前端公开地址（可选）：用于启动日志中打印监控看板完整链接。
+  frontend-url: ${FRONTEND_URL:}
   # 业务查询缓存统一写入 Redis；写操作会立即清理，TTL 仅作为兜底。
   cache:
     ttl: ${CACHE_TTL:24h}
@@ -84,3 +102,35 @@ mybatis-plus:
 server:
   compression:
     enabled: true
+
+# 控制台编码跟随终端（Windows 下通常是 GBK），避免中文日志乱码；日志文件固定 UTF-8。
+logging:
+  charset:
+    console: ${stdout.encoding:UTF-8}
+    file: UTF-8
+
+# Actuator：只开放健康与信息端点；监控看板（monitor.enabled）关闭时不注册任何监控接口。
+management:
+  endpoints:
+    web:
+      exposure:
+        # SBA 需要读取健康、指标、环境、线程、日志等端点；
+        # 主应用 SecurityConfig 会按 monitor.enabled 做 JWT / Basic 鉴权。
+        include: "*"
+  endpoint:
+    logfile:
+      # logback-spring.xml 写入的是 jobtrack.log，而不是 Boot 默认的 spring.log；
+      # 不指定 external-file 时 /actuator/logfile 找不到文件会返回 404，
+      # 监控看板的「日志文件」页面就会空白。
+      external-file: ${logging.file.path:./log}/jobtrack.log
+    health:
+      show-details: when-authorized
+  info:
+    env:
+      enabled: true
+
+info:
+  app:
+    name: 履途 ResumeTrail
+    version: v1.3.0
+    description: 多用户简历投递管理服务
