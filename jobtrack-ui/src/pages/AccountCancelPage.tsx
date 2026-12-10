@@ -30,7 +30,7 @@ import { useI18n } from "../i18n";
 import { APP_NAME } from "../utils/appInfo";
 import { COUNTRY_CODES, joinPhone } from "../utils/countryCodes";
 import { errorMessage } from "../utils/errors";
-import { EMAIL_PATTERN, FULL_PHONE_PATTERN, LOCAL_PHONE_PATTERN } from "../utils/validation";
+import { EMAIL_PATTERN, FULL_PHONE_PATTERN } from "../utils/validation";
 
 type ContactMethod = "phone" | "email";
 

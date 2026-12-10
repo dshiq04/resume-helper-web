@@ -13,7 +13,8 @@
     "format:check": "prettier --check \"src/**/*.{ts,tsx,scss}\"",
     "i18n:check": "node scripts/check-i18n.mjs",
     "i18n:baseline": "node scripts/check-i18n.mjs --update",
-    "check": "npm run i18n:check && npm run lint"
+    "typecheck": "tsc --noEmit",
+    "check": "npm run i18n:check && npm run lint && npm run typecheck"
   },
   "dependencies": {
     "@ant-design/compatible": "^5.1.5",

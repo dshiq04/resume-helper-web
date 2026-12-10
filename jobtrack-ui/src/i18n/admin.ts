@@ -332,7 +332,7 @@ const ZH_TW_CHARS: Record<string, string> = {
 export const adminZhTW: Record<string, string> = Object.fromEntries(
   Object.entries(adminZh).map(([key, text]) => [
     key,
-    text.replace(/[^\u0000-\u00ff]/g, (char) => ZH_TW_CHARS[char] ?? char),
+    text.replace(/[^\u0020-\u00ff]/g, (char) => ZH_TW_CHARS[char] ?? char),
   ]),
 );
 

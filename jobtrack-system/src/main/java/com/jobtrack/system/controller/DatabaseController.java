@@ -28,12 +28,12 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 数据库信息查询。数据库连接由 application-{profile}.yml 决定，
- * 这里只提供只读展示与连通性测试，避免运行期改写配置文件。
+ * 数据库信息查询与逻辑备份。连接参数由 application-{profile}.yml 决定，
+ * 运行期不可修改；备份 / 恢复只操作数据本身。
  */
 @Tag(name = "系统信息-数据库", description = """
-        设置页的「数据库连接」面板：展示当前生效的连接信息与连通性测试。
-        全部接口只读，且需超级管理员（SecurityUtils.requireAdmin）。
+        设置页的「数据库连接」面板：展示当前生效的连接信息与连通性测试，
+        并提供全库 SQL 逻辑备份下载与恢复（仅超级管理员，SecurityUtils.requireAdmin）。
 
         连接参数由 application-{profile}.yml 决定，运行期不可修改；
         更换数据库请编辑对应环境文件后重启服务，响应中的 editable 恒为 false。""")

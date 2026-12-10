@@ -109,7 +109,18 @@ logging:
     console: ${stdout.encoding:UTF-8}
     file: UTF-8
 
-# Actuator：只开放健康与信息端点；监控看板（monitor.enabled）关闭时不注册任何监控接口。
+# 监控系统总开关：只有 monitor.enabled=true 时才注册 Spring Boot Admin 看板、
+# /api/monitor 看板接口与独立的 Basic 认证链路；默认关闭，不额外占用资源。
+monitor:
+  enabled: ${MONITOR_ENABLED:false}
+  username: ${MONITOR_USERNAME:admin}
+  password: ${MONITOR_PASSWORD:123456}
+  token-ttl: ${MONITOR_TOKEN_TTL:2h}
+  admin-url: ${MONITOR_ADMIN_URL:http://localhost:18080/sba}
+  sba-path: ${MONITOR_SBA_PATH:/sba}
+  service-url: ${MONITOR_SERVICE_URL:}
+
+# Actuator：暴露健康、指标、日志等端点；是否对外可用由 monitor.enabled 与安全链路控制。
 management:
   endpoints:
     web:

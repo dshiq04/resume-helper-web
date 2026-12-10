@@ -6,7 +6,6 @@ import type {
   AccessTokenLogPage,
   TwoFactorSetup,
   TwoFactorStatus,
-  User,
   UserProfile,
   CancelStatus,
 } from "./types";

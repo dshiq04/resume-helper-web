@@ -131,7 +131,7 @@ export const zhTW: Record<string, string> = {
   "dash.add": "新增投遞",
   "dash.quick": "快速錄入",
   "dash.import": "匯入 Excel",
-  "dash.export": "匯出 Excel",
+  "dash.export": "匯出",
   "export.title": "匯出投遞",
   "export.hint": "選擇投遞時間範圍與投遞類型，確認後下載 Excel 檔案。",
   "export.range": "投遞時間範圍",

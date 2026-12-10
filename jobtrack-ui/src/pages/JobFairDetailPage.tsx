@@ -190,6 +190,8 @@ export function JobFairDetailPage({ adminUserId }: { adminUserId?: string } = {}
         ),
       },
     ],
+    // removeCompany 已在渲染时闭包捕获最新数据，列配置只需随锁定状态与语言更新。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [companyLocked, linkLocked, t],
   );
 

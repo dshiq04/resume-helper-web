@@ -101,6 +101,8 @@ build-frontend:
   script:
     - cd jobtrack-ui
     - npm ci --cache=$CI_PROJECT_DIR/.npm-cache
+    # 静态检查：i18n 字典一致性 + ESLint（零警告）+ TypeScript 类型检查
+    - npm run check
     - npm run build
     - ls -lh dist
     # 清理 node_modules（产物通过 artifacts 传递，无需依赖它）

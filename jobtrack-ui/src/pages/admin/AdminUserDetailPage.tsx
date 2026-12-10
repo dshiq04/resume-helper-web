@@ -98,7 +98,6 @@ export function AdminUserDetailPage() {
       .then(setDetail)
       .catch((error) => message.error(errorMessage(error)))
       .finally(() => setLoading(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId, message, requestedTab]);
 
   // 详情返回后表单才挂载，这里统一回填一次，避免在未挂载时 setFieldsValue。
