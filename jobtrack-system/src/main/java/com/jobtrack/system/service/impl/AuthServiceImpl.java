@@ -402,8 +402,8 @@ public class AuthServiceImpl implements AuthService {
                 || !request.getNewPassword().equals(request.getConfirmPassword())) {
             throw BusinessException.badRequest(ErrorCodes.PASSWORD_MISMATCH, "两次输入的密码不一致");
         }
-        if (request.getNewPassword().length() < 6 || request.getNewPassword().length() > 64) {
-            throw BusinessException.badRequest(ErrorCodes.INVALID_PASSWORD, "密码长度需为 6-64 位");
+        if (request.getNewPassword().length() < 6 || request.getNewPassword().length() > 18) {
+            throw BusinessException.badRequest(ErrorCodes.INVALID_PASSWORD, "密码长度需为 6-18 位");
         }
         user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
         userMapper.updateById(user);

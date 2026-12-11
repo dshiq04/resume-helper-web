@@ -25,9 +25,9 @@ import { configApi } from "../api/config";
 import { importApi } from "../api/import";
 import type { CaptchaResponse, CancelStatus, PublicConfig } from "../api/types";
 import { CANCEL_AGREEMENTS } from "../data/cancelAgreement";
+import { StandaloneShell } from "../components/StandaloneHeader";
 import { useAuth } from "../context/AuthContext";
 import { useI18n } from "../i18n";
-import { APP_NAME } from "../utils/appInfo";
 import { COUNTRY_CODES, joinPhone } from "../utils/countryCodes";
 import { errorMessage } from "../utils/errors";
 import { EMAIL_PATTERN, FULL_PHONE_PATTERN } from "../utils/validation";
@@ -205,18 +205,7 @@ export function AccountCancelPage() {
   );
 
   return (
-    <div className="cancel-standalone">
-      <header className="cancel-header">
-        <div className="login-brand">
-          <img className="brand-logo is-large" src="/logo.svg" alt={APP_NAME} />
-          <div>
-            <strong>{APP_NAME}</strong>
-            <span>RESUMETRAIL</span>
-          </div>
-        </div>
-        <h1 className="cancel-title">{t("account.cancelPageTitle")}</h1>
-        <span />
-      </header>
+    <StandaloneShell title={t("account.cancelPageTitle")}>
       <main className="cancel-main">
         <section className="setting-card account-cancel-card">
           <div className="setting-card-head">
@@ -437,6 +426,6 @@ export function AccountCancelPage() {
         )}
       </section>
       </main>
-    </div>
+    </StandaloneShell>
   );
 }

@@ -70,4 +70,7 @@ public interface JobFairService {
 
     /** 删除意向企业：校验请求 ID、招聘会存在、记录存在且属于该招聘会。 */
     void deleteCompany(String id, String companyId, String requestId);
+
+    /** 管理员代用户删除意向企业，忽略公开链接启用限制。 */
+    void deleteCompanyAsAdmin(String id, String companyId, String requestId);
 }

@@ -514,7 +514,7 @@ export function AdminUserDetailPage() {
           label={t("admin.newPassword")}
           rules={[
             { required: true, message: t("settings.newPasswordRequired") },
-            { min: 6, max: 64, message: t("admin.passwordLength") },
+            { min: 6, max: 18, message: t("admin.passwordLength") },
           ]}
         >
           <Input.Password autoComplete="new-password" />

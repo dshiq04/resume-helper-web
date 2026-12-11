@@ -500,7 +500,7 @@ export function LoginPage() {
                       label={t("settings.newPassword")}
                       rules={[
                         { required: true, message: t("settings.newPasswordRequired") },
-                        { min: 6, max: 64, message: t("settings.newPasswordInvalid") },
+                        { min: 6, max: 18, message: t("settings.newPasswordInvalid") },
                       ]}
                     >
                       <Input.Password size="large" autoComplete="new-password" />
@@ -569,7 +569,7 @@ export function LoginPage() {
               rules={[
                 { required: true, message: t("auth.password") },
                 ...(mode === "register"
-                  ? [{ min: 6, max: 64, message: t("settings.newPasswordInvalid") }]
+                  ? [{ min: 6, max: 18, message: t("settings.newPasswordInvalid") }]
                   : []),
               ]}
             >

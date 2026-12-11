@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   App as AntdApp,
   Button,
@@ -54,37 +54,54 @@ export function JobFairDetailPage({ adminUserId }: { adminUserId?: string } = {}
   const [loading, setLoading] = useState(true);
   const [companyLoading, setCompanyLoading] = useState(false);
   const [notFound, setNotFound] = useState(false);
+  // 首次详情加载完成后的刷新只更新数据，不再整页切换成 loading。
+  const detailLoadedRef = useRef(false);
   // 意向企业搜索与分页同步到地址栏，刷新后保持当前查询。
   const [query, setQuery] = useTableQuery({ companySearch: "", page: 1, pageSize: 10 });
   const [searchInput, setSearchInput] = useState(query.companySearch);
+  const [selectedCompanyKeys, setSelectedCompanyKeys] = useState<React.Key[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingCompany, setEditingCompany] = useState<JobFairCompany | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
+
+  // 切换招聘会或筛选条件后，清空上一批勾选，避免批量删除误伤隐藏记录。
+  useEffect(() => {
+    setSelectedCompanyKeys([]);
+  }, [id, query.companySearch]);
 
   useEffect(() => {
     setSearchInput(query.companySearch);
   }, [query.companySearch]);
 
-  const loadDetail = useCallback(async () => {
-    if (!id) {
-      setNotFound(true);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    try {
-      const data = await api.detail(id);
-      setFair(data);
-      setNotFound(false);
-    } catch (error) {
-      setFair(null);
-      setCompanies([]);
-      setNotFound(true);
-      message.error(errorMessage(error));
-    } finally {
-      setLoading(false);
-    }
-  }, [api, id, message]);
+  const loadDetail = useCallback(
+    async (silent = false) => {
+      if (!id) {
+        setNotFound(true);
+        setLoading(false);
+        return;
+      }
+      const showLoading = !silent && !detailLoadedRef.current;
+      if (showLoading) {
+        setLoading(true);
+      }
+      try {
+        const data = await api.detail(id);
+        detailLoadedRef.current = true;
+        setFair(data);
+        setNotFound(false);
+      } catch (error) {
+        setFair(null);
+        setCompanies([]);
+        setNotFound(true);
+        message.error(errorMessage(error));
+      } finally {
+        if (showLoading) {
+          setLoading(false);
+        }
+      }
+    },
+    [api, id, message],
+  );
 
   const loadCompanies = useCallback(async () => {
     if (!id) {
@@ -119,7 +136,7 @@ export function JobFairDetailPage({ adminUserId }: { adminUserId?: string } = {}
   }, [companies.length, query.page, query.pageSize, setQuery]);
 
   const refresh = async () => {
-    await Promise.all([loadDetail(), loadCompanies()]);
+    await Promise.all([loadDetail(true), loadCompanies()]);
   };
 
   const removeCompany = async (company: JobFairCompany) => {
@@ -133,6 +150,25 @@ export function JobFairDetailPage({ adminUserId }: { adminUserId?: string } = {}
     } catch (error) {
       message.error(errorMessage(error));
     }
+  };
+
+  const batchRemoveCompanies = async () => {
+    if (!id || selectedCompanyKeys.length === 0) {
+      return;
+    }
+    const results = await Promise.allSettled(
+      selectedCompanyKeys.map((companyId) => api.removeCompany(id, String(companyId), uuidv4())),
+    );
+    const deleted = results.filter((result) => result.status === "fulfilled").length;
+    if (deleted > 0) {
+      message.success(t("jobFair.detail.companiesDeleted", { count: deleted }));
+    }
+    const failure = results.find((result) => result.status === "rejected");
+    if (failure && failure.status === "rejected") {
+      message.error(errorMessage(failure.reason));
+    }
+    setSelectedCompanyKeys([]);
+    await refresh();
   };
 
   const closed = fair ? isJobFairClosed(fair.status) : false;
@@ -218,15 +254,22 @@ export function JobFairDetailPage({ adminUserId }: { adminUserId?: string } = {}
                 />
               </span>
             </Tooltip>
-            <Tooltip title={t("common.delete")}>
+            <Tooltip title={linkLocked ? t("jobFair.detail.linkEnabledHint") : t("common.delete")}>
               <span className="table-action-wrap">
                 <Popconfirm
                   title={t("jobFair.detail.companyDeleteConfirm", { name: record.companyName })}
                   onConfirm={() => void removeCompany(record)}
                   okText={t("common.confirm")}
                   cancelText={t("common.cancel")}
+                  disabled={linkLocked}
                 >
-                  <Button type="text" size="small" danger icon={<DeleteOutlined />} />
+                  <Button
+                    type="text"
+                    size="small"
+                    danger
+                    icon={<DeleteOutlined />}
+                    disabled={linkLocked}
+                  />
                 </Popconfirm>
               </span>
             </Tooltip>
@@ -277,10 +320,7 @@ export function JobFairDetailPage({ adminUserId }: { adminUserId?: string } = {}
             <Button icon={<LinkOutlined />} onClick={() => setShareOpen(true)}>
               {t("jobFair.share.button")}
             </Button>
-            <Button
-              icon={<ReloadOutlined />}
-              onClick={() => void refresh()}
-            >
+            <Button icon={<ReloadOutlined />} onClick={() => void refresh()}>
               {t("jobFair.refresh")}
             </Button>
             <Button icon={<ArrowLeftOutlined />} onClick={() => navigate(backTarget)}>
@@ -332,6 +372,23 @@ export function JobFairDetailPage({ adminUserId }: { adminUserId?: string } = {}
         <span className="toolbar-count">
           {companies.length} {t("common.items")}
         </span>
+        <Popconfirm
+          title={t("jobFair.detail.batchDeleteConfirm", { count: selectedCompanyKeys.length })}
+          onConfirm={() => void batchRemoveCompanies()}
+          okText={t("common.confirm")}
+          cancelText={t("common.cancel")}
+          disabled={selectedCompanyKeys.length === 0 || linkLocked}
+        >
+          <Button
+            danger
+            icon={<DeleteOutlined />}
+            disabled={selectedCompanyKeys.length === 0 || linkLocked}
+            title={linkLocked ? t("jobFair.detail.linkEnabledHint") : undefined}
+          >
+            {t("jobFair.detail.batchDelete")}
+            {selectedCompanyKeys.length > 0 ? ` (${selectedCompanyKeys.length})` : ""}
+          </Button>
+        </Popconfirm>
         <Button
           type="primary"
           icon={<PlusOutlined />}
@@ -391,6 +448,14 @@ export function JobFairDetailPage({ adminUserId }: { adminUserId?: string } = {}
             columns={columns}
             dataSource={companies}
             loading={companyLoading}
+            rowSelection={{
+              selectedRowKeys: selectedCompanyKeys,
+              onChange: setSelectedCompanyKeys,
+              getCheckboxProps: (_record) => ({
+                disabled: linkLocked,
+                title: linkLocked ? t("jobFair.detail.linkEnabledHint") : undefined,
+              }),
+            }}
             pagination={{
               current: Math.min(
                 Math.max(query.page, 1),
@@ -430,6 +495,7 @@ export function JobFairDetailPage({ adminUserId }: { adminUserId?: string } = {}
         jobFairId={id}
         adminUserId={adminUserId}
         onClose={() => setShareOpen(false)}
+        onChanged={() => void refresh()}
       />
     </>
   );

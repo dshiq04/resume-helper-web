@@ -21,10 +21,10 @@ public class RegisterDTO {
             message = "用户名只能包含字母、数字、下划线、点和短横线，长度 3-32 位")
     private String username;
 
-    @Schema(description = "登录密码明文，必填，长度 6-64 字符；服务端用 BCrypt 加盐哈希后入库，不保存明文",
+    @Schema(description = "登录密码明文，必填，长度 6-18 字符；服务端用 BCrypt 加盐哈希后入库，不保存明文",
             requiredMode = Schema.RequiredMode.REQUIRED, example = "ResumeTrail@2026")
     @NotBlank(message = "请输入密码")
-    @Size(min = 6, max = 64, message = "密码长度需为 6-64 个字符")
+    @Size(min = 6, max = 18, message = "密码长度需为 6-18 个字符")
     private String password;
 
     @Schema(description = "确认密码，必填，必须与 password 完全一致，否则报「两次输入的密码不一致」",

@@ -197,7 +197,7 @@ public class AuthController {
 
     @Operation(summary = "忘记密码-重置密码", operationId = "forgotPasswordReset", description = """
             忘记密码第二步：重置密码并注销全部旧令牌。
-            需重新提交与第一步一致的用户名与联系方式；两次密码不一致或新密码不是 6-64 位返回 400。
+            需重新提交与第一步一致的用户名与联系方式；两次密码不一致或新密码不是 6-18 位返回 400。
             成功后先同步删除本机会话再异步广播，旧 JWT 与授权码立即失效。""")
     @PostMapping("/forgot-password/reset")
     public Result<Map<String, Object>> forgotPasswordReset(

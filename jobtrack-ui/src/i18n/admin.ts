@@ -88,8 +88,10 @@ export const adminZh: Record<string, string> = {
   "admin.passwordHint": "管理员重置密码无需验证原密码。保存后会注销该用户的所有登录令牌，并删除 Redis 中的在线状态与令牌信息。",
   "admin.newPassword": "新密码",
   "admin.resetPassword": "重置密码",
+  "admin.resetPasswordConfirm": "确定将用户「{username}」的密码重置为 {password}？重置后该用户的所有登录令牌会被注销，Redis 中的会话状态会被清空，需要重新登录。",
+  "admin.resetPasswordDone": "密码已重置为 {password}，该用户已被强制退出登录",
   "admin.passwordReset": "密码已重置，该用户需要重新登录",
-  "admin.passwordLength": "密码长度需为 6-64 位",
+  "admin.passwordLength": "密码长度需为 6-18 位",
   "admin.securityHint": "修改密码后，该用户的所有设备将被强制下线。",
   "admin.currentStatus": "当前状态",
 
@@ -425,8 +427,10 @@ export const adminEn: Record<string, string> = {
   "admin.passwordHint": "Administrators can reset the password without the old one. This signs out all sessions and removes online and token data from Redis.",
   "admin.newPassword": "New password",
   "admin.resetPassword": "Reset password",
+  "admin.resetPasswordConfirm": "Reset the password of \"{username}\" to {password}? All login tokens will be revoked and the Redis session state will be cleared, so the user must sign in again.",
+  "admin.resetPasswordDone": "Password reset to {password}. The user has been signed out",
   "admin.passwordReset": "Password reset. The user must sign in again",
-  "admin.passwordLength": "Password must be 6-64 characters",
+  "admin.passwordLength": "Password must be 6-18 characters",
   "admin.securityHint": "After changing the password, all devices of this user are signed out.",
   "admin.currentStatus": "Current status",
 

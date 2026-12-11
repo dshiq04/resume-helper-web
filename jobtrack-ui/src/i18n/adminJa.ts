@@ -86,8 +86,10 @@ export const adminJa: Record<string, string> = {
   "admin.passwordHint": "管理者は現在のパスワードなしでリセットできます。保存すると、このユーザーのすべてのログイントークンが無効になり、Redis のオンライン状態とトークン情報が削除されます。",
   "admin.newPassword": "新しいパスワード",
   "admin.resetPassword": "パスワードをリセット",
+  "admin.resetPasswordConfirm": "ユーザー「{username}」のパスワードを {password} にリセットしますか？リセット後、このユーザーのすべてのログイントークンが無効になり、Redis のセッション状態が削除されるため、再ログインが必要です。",
+  "admin.resetPasswordDone": "パスワードを {password} にリセットしました。このユーザーは強制ログアウトされました",
   "admin.passwordReset": "パスワードをリセットしました。このユーザーは再ログインが必要です",
-  "admin.passwordLength": "パスワードは 6～64 文字で入力してください",
+  "admin.passwordLength": "パスワードは 6～18 文字で入力してください",
   "admin.securityHint": "パスワード変更後、このユーザーのすべてのデバイスは強制ログアウトされます。",
   "admin.currentStatus": "現在の状態",
 

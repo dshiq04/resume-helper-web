@@ -33,6 +33,9 @@ interface BanValues {
   reason?: string;
 }
 
+/** 管理员重置密码时使用的默认密码。 */
+const DEFAULT_RESET_PASSWORD = "czmm123";
+
 function statusColor(status: string) {
   if (status === "BANNED") return "red";
   if (status === "CANCELLED") return "default";
@@ -109,6 +112,31 @@ export function AdminUsersPage() {
     });
   };
 
+  const resetPassword = (record: AdminUser) => {
+    modal.confirm({
+      title: t("admin.resetPassword"),
+      content: t("admin.resetPasswordConfirm", {
+        username: record.username,
+        password: DEFAULT_RESET_PASSWORD,
+      }),
+      okText: t("admin.resetPassword"),
+      cancelText: t("common.cancel"),
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        try {
+          const updated = await adminApi.resetPassword(record.id, DEFAULT_RESET_PASSWORD);
+          replaceRow(updated);
+          modal.success({
+            title: t("admin.resetPassword"),
+            content: t("admin.resetPasswordDone", { password: DEFAULT_RESET_PASSWORD }),
+          });
+        } catch (error) {
+          message.error(errorMessage(error));
+        }
+      },
+    });
+  };
+
   const removeUser = (record: AdminUser) => {
     modal.confirm({
       title: t("admin.delete"),
@@ -171,6 +199,7 @@ export function AdminUsersPage() {
   const actionMenu = (record: AdminUser): MenuProps => ({
     items: [
       { key: "detail", label: t("admin.detail") },
+      { key: "resetPassword", label: t("admin.resetPassword") },
       { type: "divider" },
       { key: "normal", label: t("admin.restore"), disabled: record.status === "NORMAL" },
       { key: "ban", label: t("admin.ban") },
@@ -180,6 +209,7 @@ export function AdminUsersPage() {
     ],
     onClick: ({ key }) => {
       if (key === "detail") navigate(`/admin/users/${record.id}`);
+      if (key === "resetPassword") resetPassword(record);
       if (key === "normal") changeStatus(record, "NORMAL");
       if (key === "cancel") changeStatus(record, "CANCELLED");
       if (key === "ban") openBan(record);

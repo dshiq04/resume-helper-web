@@ -415,9 +415,27 @@ public class JobFairServiceImpl implements JobFairService {
     @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY},
             allEntries = true)
     public void deleteCompany(String id, String companyId, String requestId) {
+        deleteCompanyInternal(id, companyId, requestId, false);
+    }
+
+    @Override
+    @Transactional
+    @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY},
+            allEntries = true)
+    public void deleteCompanyAsAdmin(String id, String companyId, String requestId) {
+        deleteCompanyInternal(id, companyId, requestId, true);
+    }
+
+    private void deleteCompanyInternal(String id, String companyId, String requestId,
+                                       boolean ignorePublicLink) {
         String normalizedRequestId = requestGuard.normalize(requestId);
         requestGuard.reserve(normalizedRequestId, "job_fair.company.delete");
         JobFair fair = requireFair(id);
+        // 公开链接开启时禁止删除，避免公开页数据与台账不一致。
+        if (!ignorePublicLink && isPublicLinkEnabled(fair.getId())) {
+            throw BusinessException.conflict(ErrorCodes.JOB_FAIR_PUBLIC_LINK_ENABLED,
+                    "公开链接已开启，请先关闭公开链接后再删除意向企业");
+        }
         JobFairCompany company = requireCompany(companyId, fair.getId());
         int deleted = companyMapper.deleteById(company.getId());
         if (deleted != 1) {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   App as AntdApp,
   Button,
@@ -65,6 +65,8 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
   );
   const [searchInput, setSearchInput] = useState(search);
   const [loading, setLoading] = useState(true);
+  // 首次加载完成后再翻页 / 筛选时只更新表格，不再整块替换成 loading。
+  const initialLoadedRef = useRef(false);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingFair, setEditingFair] = useState<JobFair | null>(null);
@@ -74,30 +76,39 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
     setSearchInput(search);
   }, [search]);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const region = regionNames(regionPath);
-      const result = await api.list({
-        search,
-        province: region.province || undefined,
-        city: region.city || undefined,
-        district: region.district || undefined,
-        page,
-        pageSize,
-      });
-      setItems(result.items);
-      setTotal(result.total);
-      // 删除后当前页可能已经没有数据，自动回到上一页。
-      if (result.items.length === 0 && page > 1) {
-        setQuery({ page: page - 1 });
+  const load = useCallback(
+    async (silent = false) => {
+      const showLoading = !silent && !initialLoadedRef.current;
+      if (showLoading) {
+        setLoading(true);
       }
-    } catch (error) {
-      message.error(errorMessage(error));
-    } finally {
-      setLoading(false);
-    }
-  }, [api, message, page, pageSize, regionPath, search, setQuery]);
+      try {
+        const region = regionNames(regionPath);
+        const result = await api.list({
+          search,
+          province: region.province || undefined,
+          city: region.city || undefined,
+          district: region.district || undefined,
+          page,
+          pageSize,
+        });
+        initialLoadedRef.current = true;
+        setItems(result.items);
+        setTotal(result.total);
+        // 删除后当前页可能已经没有数据，自动回到上一页。
+        if (result.items.length === 0 && page > 1) {
+          setQuery({ page: page - 1 });
+        }
+      } catch (error) {
+        message.error(errorMessage(error));
+      } finally {
+        if (showLoading) {
+          setLoading(false);
+        }
+      }
+    },
+    [api, message, page, pageSize, regionPath, search, setQuery],
+  );
 
   useEffect(() => {
     void load();
@@ -105,7 +116,7 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
 
   const refresh = () => {
     setSelectedRowKeys([]);
-    void load();
+    void load(true);
   };
 
   const remove = async (record: JobFair) => {
@@ -113,7 +124,7 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
       await api.remove(record.id, uuidv4());
       message.success(t("jobFair.deleted"));
       setSelectedRowKeys((keys) => keys.filter((key) => key !== record.id));
-      await load();
+      await load(true);
     } catch (error) {
       message.error(errorMessage(error));
     }
@@ -127,7 +138,7 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
       const result = await api.batchDelete(selectedRowKeys.map(String), uuidv4());
       message.success(t("jobFair.batchDeleted", { count: result.deleted }));
       setSelectedRowKeys([]);
-      await load();
+      await load(true);
     } catch (error) {
       message.error(errorMessage(error));
     }
@@ -148,7 +159,9 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
     {
       title: t("jobFair.column.expected"),
       dataIndex: "expectedCompanyCount",
-      width: 130,
+      width: 150,
+      align: "center",
+      ellipsis: { showTitle: true },
       render: (value?: number) => (value == null ? "—" : value),
     },
     {
@@ -171,7 +184,8 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
     {
       title: t("jobFair.column.status"),
       dataIndex: "status",
-      width: 110,
+      width: 140,
+      align: "center",
       render: (_, record) => <JobFairStatusTag status={record.status} />,
     },
     {
@@ -182,72 +196,72 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
     },
     {
       title: t("jobFair.column.operations"),
-      width: 190,
+      width: 150,
       align: "center",
       fixed: "right",
       render: (_, record) => {
         const linkLocked = !adminUserId && Boolean(record.publicLinkEnabled);
         const editDisabled = record.status !== "not_started" || linkLocked;
         return (
-        <div className="row-actions">
-          <Tooltip title={t("jobFair.view")}>
-            <Button
-              type="text"
-              size="small"
-              icon={<EyeOutlined />}
-              onClick={() => navigate(detailPath(record.id))}
-            />
-          </Tooltip>
-          <Tooltip
-            title={
-              linkLocked
-                ? t("jobFair.editLinkEnabledHint")
-                : record.status !== "not_started"
-                  ? t("jobFair.editClosedHint")
-                  : t("jobFair.edit")
-            }
-          >
-            <span className="table-action-wrap">
+          <div className="row-actions">
+            <Tooltip title={t("jobFair.view")}>
               <Button
                 type="text"
                 size="small"
-                icon={<EditOutlined />}
-                disabled={editDisabled}
-                onClick={() => {
-                  setEditingFair(record);
-                  setDrawerOpen(true);
-                }}
+                icon={<EyeOutlined />}
+                onClick={() => navigate(detailPath(record.id))}
               />
-            </span>
-          </Tooltip>
-          <Tooltip title={t("jobFair.share.button")}>
-            <Button
-              type="text"
-              size="small"
-              icon={<LinkOutlined />}
-              onClick={() => setShareFairId(record.id)}
-            />
-          </Tooltip>
-          <Tooltip title={linkLocked ? t("jobFair.deleteLinkEnabledHint") : t("jobFair.delete")}>
-            <span className="table-action-wrap">
-              <Popconfirm
-                title={t("jobFair.deleteConfirm", { name: record.name })}
-                onConfirm={() => void remove(record)}
-                okText={t("common.confirm")}
-                cancelText={t("common.cancel")}
-                disabled={linkLocked}
-              >
+            </Tooltip>
+            <Tooltip
+              title={
+                linkLocked
+                  ? t("jobFair.editLinkEnabledHint")
+                  : record.status !== "not_started"
+                    ? t("jobFair.editClosedHint")
+                    : t("jobFair.edit")
+              }
+            >
+              <span className="table-action-wrap">
                 <Button
                   type="text"
                   size="small"
-                  danger
-                  icon={<DeleteOutlined />}
-                  disabled={linkLocked}
+                  icon={<EditOutlined />}
+                  disabled={editDisabled}
+                  onClick={() => {
+                    setEditingFair(record);
+                    setDrawerOpen(true);
+                  }}
                 />
-              </Popconfirm>
-            </span>
-          </Tooltip>
-        </div>
+              </span>
+            </Tooltip>
+            <Tooltip title={t("jobFair.share.button")}>
+              <Button
+                type="text"
+                size="small"
+                icon={<LinkOutlined />}
+                onClick={() => setShareFairId(record.id)}
+              />
+            </Tooltip>
+            <Tooltip title={linkLocked ? t("jobFair.deleteLinkEnabledHint") : t("jobFair.delete")}>
+              <span className="table-action-wrap">
+                <Popconfirm
+                  title={t("jobFair.deleteConfirm", { name: record.name })}
+                  onConfirm={() => void remove(record)}
+                  okText={t("common.confirm")}
+                  cancelText={t("common.cancel")}
+                  disabled={linkLocked}
+                >
+                  <Button
+                    type="text"
+                    size="small"
+                    danger
+                    icon={<DeleteOutlined />}
+                    disabled={linkLocked}
+                  />
+                </Popconfirm>
+              </span>
+            </Tooltip>
+          </div>
         );
       },
     },
@@ -255,9 +269,9 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
 
   // 已开启公开链接的招聘会不允许删除，批量删除时整批禁用；
   // 管理员代管时忽略该限制，可直接修改或删除内容。
-  const selectedHasEnabledLink = !adminUserId && items.some(
-    (item) => selectedRowKeys.includes(item.id) && item.publicLinkEnabled,
-  );
+  const selectedHasEnabledLink =
+    !adminUserId &&
+    items.some((item) => selectedRowKeys.includes(item.id) && item.publicLinkEnabled);
 
   return (
     <>
@@ -378,7 +392,7 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
                 }
               },
             }}
-            scroll={{ x: "max-content" }}
+            scroll={{ x: 1300 }}
           />
         </section>
       )}
@@ -396,7 +410,7 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
           if (!editingFair && page !== 1) {
             setQuery({ page: 1 });
           } else {
-            void load();
+            void load(true);
           }
         }}
       />
@@ -406,7 +420,7 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
         jobFairId={shareFairId ?? ""}
         adminUserId={adminUserId}
         onClose={() => setShareFairId(null)}
-        onChanged={() => void load()}
+        onChanged={() => void load(true)}
       />
     </>
   );

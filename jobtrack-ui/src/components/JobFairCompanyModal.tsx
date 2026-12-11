@@ -1,19 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  App as AntdApp,
-  Button,
-  Form,
-  Input,
-  Modal,
-  Table,
-} from "antd";
+import { App as AntdApp, Button, Form, Input, Modal, Table } from "antd";
 import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
 import { jobFairApiFor } from "../api/jobFairs";
-import type {
-  JobFairCompany,
-  JobFairCompanyInput,
-  JobFairPositionInput,
-} from "../api/types";
+import type { JobFairCompany, JobFairCompanyInput, JobFairPositionInput } from "../api/types";
 import { useI18n } from "../i18n";
 import { errorMessage } from "../utils/errors";
 import { uuidv4 } from "../utils/uuid";
@@ -143,61 +132,60 @@ export function JobFairCompanyModal({
     }
   };
 
-  const positionColumns = (remove: (index: number | number[]) => void) =>
-    [
-      {
-        title: t("jobFair.detail.position"),
-        width: 220,
-        render: (_: unknown, field: PositionField) => (
-          <Form.Item
-            name={[field.name, "position"]}
-            className="job-fair-position-field"
-            rules={[
-              {
-                required: true,
-                whitespace: true,
-                message: t("jobFair.detail.positionRequired"),
-              },
-            ]}
-          >
-            <Input maxLength={128} placeholder={t("jobFair.detail.positionPlaceholder")} />
-          </Form.Item>
-        ),
-      },
-      {
-        title: t("jobFair.detail.workLocation"),
-        width: 170,
-        render: (_: unknown, field: PositionField) => (
-          <Form.Item name={[field.name, "location"]} className="job-fair-position-field">
-            <Input maxLength={128} placeholder={t("jobFair.detail.workLocationPlaceholder")} />
-          </Form.Item>
-        ),
-      },
-      {
-        title: t("jobFair.detail.salary"),
-        width: 150,
-        render: (_: unknown, field: PositionField) => (
-          <Form.Item name={[field.name, "salary"]} className="job-fair-position-field">
-            <Input maxLength={64} placeholder={t("jobFair.detail.salaryPlaceholder")} />
-          </Form.Item>
-        ),
-      },
-      {
-        title: "",
-        width: 52,
-        align: "center" as const,
-        render: (_: unknown, field: PositionField) => (
-          <Button
-            type="text"
-            danger
-            size="small"
-            icon={<DeleteOutlined />}
-            aria-label={t("jobFair.detail.removePosition")}
-            onClick={() => remove(field.name)}
-          />
-        ),
-      },
-    ];
+  const positionColumns = (remove: (index: number | number[]) => void) => [
+    {
+      title: t("jobFair.detail.position"),
+      width: 220,
+      render: (_: unknown, field: PositionField) => (
+        <Form.Item
+          name={[field.name, "position"]}
+          className="job-fair-position-field"
+          rules={[
+            {
+              required: true,
+              whitespace: true,
+              message: t("jobFair.detail.positionRequired"),
+            },
+          ]}
+        >
+          <Input maxLength={128} placeholder={t("jobFair.detail.positionPlaceholder")} />
+        </Form.Item>
+      ),
+    },
+    {
+      title: t("jobFair.detail.workLocation"),
+      width: 170,
+      render: (_: unknown, field: PositionField) => (
+        <Form.Item name={[field.name, "location"]} className="job-fair-position-field">
+          <Input maxLength={128} placeholder={t("jobFair.detail.workLocationPlaceholder")} />
+        </Form.Item>
+      ),
+    },
+    {
+      title: t("jobFair.detail.salary"),
+      width: 150,
+      render: (_: unknown, field: PositionField) => (
+        <Form.Item name={[field.name, "salary"]} className="job-fair-position-field">
+          <Input maxLength={64} placeholder={t("jobFair.detail.salaryPlaceholder")} />
+        </Form.Item>
+      ),
+    },
+    {
+      title: t("jobFair.column.operations"),
+      width: 80,
+      align: "center" as const,
+      render: (_: unknown, field: PositionField) => (
+        <Button
+          type="text"
+          danger
+          size="small"
+          icon={<DeleteOutlined />}
+          aria-label={t("jobFair.detail.removePosition")}
+          onClick={() => remove(field.name)}
+        />
+      ),
+    },
+  ];
 
   return (
     <Modal
@@ -213,22 +201,26 @@ export function JobFairCompanyModal({
           <Form.Item
             name="companyName"
             label={t("jobFair.detail.companyName")}
-            rules={[{
-              required: true,
-              whitespace: true,
-              message: t("jobFair.detail.companyNameRequired"),
-            }]}
+            rules={[
+              {
+                required: true,
+                whitespace: true,
+                message: t("jobFair.detail.companyNameRequired"),
+              },
+            ]}
           >
             <Input maxLength={128} />
           </Form.Item>
           <Form.Item
             name="booth"
             label={t("jobFair.detail.booth")}
-            rules={[{
-              required: true,
-              whitespace: true,
-              message: t("jobFair.detail.boothRequired"),
-            }]}
+            rules={[
+              {
+                required: true,
+                whitespace: true,
+                message: t("jobFair.detail.boothRequired"),
+              },
+            ]}
           >
             <Input maxLength={64} placeholder="A-031" />
           </Form.Item>

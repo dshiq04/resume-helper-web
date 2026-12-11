@@ -224,7 +224,7 @@ export function CollectionEditModal({
   };
 
   const removeItem = async (item: ApplicationCollectionItem) => {
-    if (!collection) return;
+    if (!collection || detail?.enabled) return;
     try {
       await collectionApi.removeItem(collection.id, item.id);
       message.success(t("collection.itemRemoved"));
@@ -318,15 +318,24 @@ export function CollectionEditModal({
       align: "center",
       fixed: "right",
       render: (_, item) => (
-        <Tooltip title={t("common.delete")}>
+        <Tooltip
+          title={detail?.enabled ? t("share.manage.enabledLocked") : t("common.delete")}
+        >
           <span className="table-action-wrap">
             <Popconfirm
               title={t("collection.removeItemConfirm")}
               okText={t("common.delete")}
               cancelText={t("common.cancel")}
               onConfirm={() => void removeItem(item)}
+              disabled={Boolean(detail?.enabled)}
             >
-              <Button size="small" type="text" danger icon={<DeleteOutlined />} />
+              <Button
+                size="small"
+                type="text"
+                danger
+                icon={<DeleteOutlined />}
+                disabled={Boolean(detail?.enabled)}
+              />
             </Popconfirm>
           </span>
         </Tooltip>

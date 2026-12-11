@@ -21,7 +21,9 @@
   background: var(--sidebar);
   color: var(--sidebar-ink);
   overflow: hidden;
-  transition: width v.$ease, min-width v.$ease;
+  transition:
+    width v.$ease,
+    min-width v.$ease;
 }
 .app-shell.is-collapsed .sidebar {
   width: v.$sidebar-collapsed;
@@ -142,7 +144,9 @@
   color: var(--sidebar-muted);
   text-decoration: none;
   font-size: 12.5px;
-  transition: background 150ms ease, color 150ms ease;
+  transition:
+    background 150ms ease,
+    color 150ms ease;
 }
 .side-link:hover {
   color: var(--sidebar-ink);
@@ -287,7 +291,9 @@ button.side-user {
   background: transparent;
   color: var(--muted);
   cursor: pointer;
-  transition: background 140ms ease, color 140ms ease;
+  transition:
+    background 140ms ease,
+    color 140ms ease;
 }
 .ghost-icon:hover {
   background: var(--bg-sunken);
@@ -345,7 +351,10 @@ button.side-user {
   background: transparent;
   color: var(--muted);
   cursor: pointer;
-  transition: background v.$ease-fast, color v.$ease-fast, border-color v.$ease-fast;
+  transition:
+    background v.$ease-fast,
+    color v.$ease-fast,
+    border-color v.$ease-fast;
 
   &:hover {
     border-color: var(--line-strong);
@@ -407,4 +416,115 @@ button.side-user {
   border-left: 1px solid var(--line);
   padding-left: 6px;
   margin-left: 1px;
+}
+
+/* ---------- 独立页面题头（注销、公开分享等不套控制台外壳的页面） ---------- */
+.standalone-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  background: var(--bg);
+}
+.standalone-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 28px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-elev);
+}
+.standalone-heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.standalone-brand {
+  flex: none;
+}
+.standalone-brand strong {
+  color: var(--ink);
+}
+.standalone-brand span {
+  color: var(--muted);
+}
+.standalone-divider {
+  width: 1px;
+  height: 26px;
+  flex: none;
+  background: var(--line-strong);
+}
+.standalone-title {
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 18px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.standalone-account {
+  flex: none;
+}
+.standalone-user {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 4px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+.standalone-user:hover {
+  border-color: var(--line);
+  background: var(--bg-sunken);
+}
+.standalone-avatar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-family: var(--serif);
+  font-size: 14px;
+}
+.standalone-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.standalone-user-name {
+  max-width: 180px;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 767px) {
+  .standalone-header {
+    padding: 8px 14px;
+  }
+  .standalone-brand div:last-child,
+  .standalone-divider {
+    display: none;
+  }
+  .standalone-title {
+    font-size: 16px;
+  }
+  .standalone-user-name {
+    display: none;
+  }
 }

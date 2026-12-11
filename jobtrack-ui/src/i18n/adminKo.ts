@@ -86,8 +86,10 @@ export const adminKo: Record<string, string> = {
   "admin.passwordHint": "관리자는 기존 비밀번호 없이 재설정할 수 있습니다. 저장하면 해당 사용자의 모든 로그인 토큰이 무효화되고 Redis의 온라인 상태와 토큰 정보가 삭제됩니다.",
   "admin.newPassword": "새 비밀번호",
   "admin.resetPassword": "비밀번호 재설정",
+  "admin.resetPasswordConfirm": "사용자 「{username}」의 비밀번호를 {password}(으)로 재설정하시겠습니까? 재설정 후 해당 사용자의 모든 로그인 토큰이 무효화되고 Redis의 세션 상태가 삭제되며 다시 로그인해야 합니다.",
+  "admin.resetPasswordDone": "비밀번호가 {password}(으)로 재설정되었습니다. 해당 사용자는 강제 로그아웃되었습니다",
   "admin.passwordReset": "비밀번호가 재설정되었습니다. 해당 사용자는 다시 로그인해야 합니다",
-  "admin.passwordLength": "비밀번호는 6-64자여야 합니다",
+  "admin.passwordLength": "비밀번호는 6-18자여야 합니다",
   "admin.securityHint": "비밀번호를 변경하면 해당 사용자의 모든 기기가 강제 로그아웃됩니다.",
   "admin.currentStatus": "현재 상태",
 
