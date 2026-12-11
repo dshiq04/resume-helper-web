@@ -6,14 +6,17 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.jobtrack.application.config.CacheNames;
 import com.jobtrack.application.mapper.JobFairCompanyMapper;
+import com.jobtrack.application.mapper.JobFairCompanyPositionMapper;
 import com.jobtrack.application.mapper.JobFairMapper;
 import com.jobtrack.application.mapper.JobFairShareMapper;
 import com.jobtrack.application.pojo.dto.JobFairCompanyCreateDTO;
 import com.jobtrack.application.pojo.dto.JobFairCompanyUpdateDTO;
 import com.jobtrack.application.pojo.dto.JobFairCreateDTO;
+import com.jobtrack.application.pojo.dto.JobFairPositionDTO;
 import com.jobtrack.application.pojo.dto.JobFairUpdateDTO;
 import com.jobtrack.application.pojo.po.JobFair;
 import com.jobtrack.application.pojo.po.JobFairCompany;
+import com.jobtrack.application.pojo.po.JobFairCompanyPosition;
 import com.jobtrack.application.pojo.po.JobFairShare;
 import com.jobtrack.application.pojo.vo.JobFairCompanyVO;
 import com.jobtrack.application.pojo.vo.JobFairVO;
@@ -52,6 +55,7 @@ public class JobFairServiceImpl implements JobFairService {
 
     private final JobFairMapper jobFairMapper;
     private final JobFairCompanyMapper companyMapper;
+    private final JobFairCompanyPositionMapper companyPositionMapper;
     private final JobFairShareMapper shareMapper;
     private final JobFairRequestGuard requestGuard;
 
@@ -104,9 +108,11 @@ public class JobFairServiceImpl implements JobFairService {
                 Wrappers.<JobFairCompany>lambdaQuery()
                         .eq(JobFairCompany::getJobFairId, fair.getId())
                         .orderByAsc(JobFairCompany::getCreatedAt));
+        Map<String, List<JobFairCompanyPosition>> positionMap = positionsByCompany(companies);
         List<JobFairCompanyVO> companyVOs = new ArrayList<>();
         for (JobFairCompany company : companies) {
-            companyVOs.add(JobFairCompanyVO.of(company));
+            companyVOs.add(JobFairCompanyVO.of(company,
+                    positionMap.getOrDefault(company.getId(), List.of())));
         }
         JobFairVO vo = JobFairVO.of(fair, companyCountOf(fair), companyVOs);
         vo.setPublicLinkEnabled(isPublicLinkEnabled(fair.getId()));
@@ -277,20 +283,27 @@ public class JobFairServiceImpl implements JobFairService {
                 .eq(JobFairCompany::getJobFairId, fair.getId());
         String keyword = trimToNull(search);
         if (keyword != null) {
+            String like = "%" + keyword + "%";
             query.and(wrapper -> wrapper
                     .like(JobFairCompany::getCompanyName, keyword)
                     .or().like(JobFairCompany::getBooth, keyword)
                     .or().like(JobFairCompany::getIndustry, keyword)
-                    .or().like(JobFairCompany::getPosition, keyword)
+                    .or().exists("SELECT 1 FROM job_fair_company_position p"
+                                    + " WHERE p.company_id = job_fair_company.id"
+                                    + " AND (p.position LIKE {0} OR p.location LIKE {0}"
+                                    + " OR p.salary LIKE {0})",
+                            like)
                     .or().like(JobFairCompany::getContact, keyword)
                     .or().like(JobFairCompany::getContactPhone, keyword)
                     .or().like(JobFairCompany::getRemark, keyword));
         }
         query.orderByAsc(JobFairCompany::getCreatedAt);
         List<JobFairCompany> companies = companyMapper.selectList(query);
+        Map<String, List<JobFairCompanyPosition>> positionMap = positionsByCompany(companies);
         List<JobFairCompanyVO> result = new ArrayList<>();
         for (JobFairCompany company : companies) {
-            result.add(JobFairCompanyVO.of(company));
+            result.add(JobFairCompanyVO.of(company,
+                    positionMap.getOrDefault(company.getId(), List.of())));
         }
         return result;
     }
@@ -338,9 +351,11 @@ public class JobFairServiceImpl implements JobFairService {
             throw BusinessException.internal(ErrorCodes.JOB_FAIR_COMPANY_INSERT_FAILED,
                     "意向企业新增失败，已回滚");
         }
+        List<JobFairCompanyPosition> positions = savePositions(fair, company,
+                resolvePositions(request));
         // 企业数量同步到主表；更新失败时抛异常，连同企业插入一起回滚。
         changeCompanyCount(fair.getId(), 1);
-        return JobFairCompanyVO.of(company);
+        return JobFairCompanyVO.of(company, positions);
     }
 
     @Override
@@ -387,7 +402,12 @@ public class JobFairServiceImpl implements JobFairService {
             throw BusinessException.internal(ErrorCodes.JOB_FAIR_COMPANY_UPDATE_FAILED,
                     "意向企业修改失败，已回滚");
         }
-        return JobFairCompanyVO.of(company);
+        // 岗位整体替换：先清理旧岗位，再按本次提交顺序重新写入。
+        companyPositionMapper.delete(Wrappers.<JobFairCompanyPosition>lambdaQuery()
+                .eq(JobFairCompanyPosition::getCompanyId, company.getId()));
+        List<JobFairCompanyPosition> positions = savePositions(fair, company,
+                resolvePositions(request));
+        return JobFairCompanyVO.of(company, positions);
     }
 
     @Override
@@ -404,6 +424,9 @@ public class JobFairServiceImpl implements JobFairService {
             throw BusinessException.internal(ErrorCodes.JOB_FAIR_COMPANY_DELETE_FAILED,
                     "意向企业删除失败，已回滚");
         }
+        // 岗位是企业的子表，删除企业时一并清理。
+        companyPositionMapper.delete(Wrappers.<JobFairCompanyPosition>lambdaQuery()
+                .eq(JobFairCompanyPosition::getCompanyId, company.getId()));
         // 企业数量同步到主表；更新失败时抛异常，连同企业删除一起回滚。
         changeCompanyCount(fair.getId(), -1);
     }
@@ -472,7 +495,6 @@ public class JobFairServiceImpl implements JobFairService {
                 "请输入展位", 64, ErrorCodes.BOOTH_REQUIRED,
                 "展位不能超过 64 个字符");
         String industry = optionalText(request.getIndustry(), 64, "行业不能超过 64 个字符");
-        String position = optionalText(request.getPosition(), 128, "意向岗位不能超过 128 个字符");
         String contact = optionalText(request.getContact(), 64, "联系人不能超过 64 个字符");
         String contactPhone = optionalText(request.getContactPhone(), 64,
                 "联系电话不能超过 64 个字符");
@@ -481,10 +503,115 @@ public class JobFairServiceImpl implements JobFairService {
         company.setCompanyName(companyName);
         company.setBooth(booth);
         company.setIndustry(industry);
-        company.setPosition(position);
+        // 旧的单岗位字段继续保存第一个岗位名称，方便旧版本客户端读取。
+        List<JobFairPositionDTO> positions = resolvePositions(request);
+        company.setPosition(positions.isEmpty() ? null : positions.get(0).getPosition());
         company.setContact(contact);
         company.setContactPhone(contactPhone);
         company.setRemark(remark);
+    }
+
+    /** 新客户端使用 positions；旧客户端只传 position 时转换成一个岗位。 */
+    private List<JobFairPositionDTO> resolvePositions(JobFairCompanyCreateDTO request) {
+        List<JobFairPositionDTO> positions = request.getPositions();
+        if (positions == null || positions.isEmpty()) {
+            String legacy = trimToNull(request.getPosition());
+            if (legacy == null) {
+                return List.of();
+            }
+            JobFairPositionDTO single = new JobFairPositionDTO();
+            single.setPosition(legacy);
+            return List.of(single);
+        }
+        return resolvePositionsFromList(positions);
+    }
+
+    /** 按提交顺序保存企业下的岗位，返回写入后的列表。 */
+    private List<JobFairCompanyPosition> savePositions(JobFair fair, JobFairCompany company,
+                                                       List<JobFairPositionDTO> positions) {
+        List<JobFairCompanyPosition> saved = new ArrayList<>();
+        int sortOrder = 0;
+        for (JobFairPositionDTO item : positions) {
+            JobFairCompanyPosition position = new JobFairCompanyPosition();
+            position.setTenantId(TenantContext.require());
+            position.setJobFairId(fair.getId());
+            position.setCompanyId(company.getId());
+            position.setPosition(item.getPosition());
+            position.setLocation(item.getLocation());
+            position.setSalary(item.getSalary());
+            position.setSortOrder(sortOrder);
+            int inserted = companyPositionMapper.insert(position);
+            if (inserted != 1) {
+                throw BusinessException.internal(ErrorCodes.JOB_FAIR_COMPANY_INSERT_FAILED,
+                        "意向岗位保存失败，已回滚");
+            }
+            saved.add(position);
+            sortOrder += 1;
+        }
+        return saved;
+    }
+
+    /** 修改企业时请求可能为 null，单独抽出列表归一化逻辑供新增与修改复用。 */
+    private List<JobFairPositionDTO> resolvePositionsFromList(List<JobFairPositionDTO> positions) {
+        if (positions == null) {
+            return List.of();
+        }
+        if (positions.size() > 50) {
+            throw BusinessException.badRequest(ErrorCodes.INVALID_PARAMS,
+                    "意向岗位最多 50 个");
+        }
+        List<JobFairPositionDTO> normalized = new ArrayList<>();
+        for (JobFairPositionDTO item : positions) {
+            if (item == null) {
+                continue;
+            }
+            String position = optionalText(item.getPosition(), 128,
+                    "岗位名称不能超过 128 个字符");
+            String location = optionalText(item.getLocation(), 128,
+                    "工作地点不能超过 128 个字符");
+            String salary = optionalText(item.getSalary(), 64, "薪资不能超过 64 个字符");
+            if (position == null && location == null && salary == null) {
+                continue;
+            }
+            if (position == null) {
+                throw BusinessException.badRequest(ErrorCodes.INVALID_PARAMS,
+                        "请填写岗位名称");
+            }
+            JobFairPositionDTO normalizedItem = new JobFairPositionDTO();
+            normalizedItem.setPosition(position);
+            normalizedItem.setLocation(location);
+            normalizedItem.setSalary(salary);
+            normalized.add(normalizedItem);
+        }
+        return normalized;
+    }
+
+    /** 批量加载招聘会下所有企业的岗位，按企业 ID 分组，避免逐条查询。 */
+    private Map<String, List<JobFairCompanyPosition>> positionsByCompany(
+            List<JobFairCompany> companies) {
+        Map<String, List<JobFairCompanyPosition>> result = new HashMap<>();
+        if (companies == null || companies.isEmpty()) {
+            return result;
+        }
+        List<String> companyIds = new ArrayList<>();
+        for (JobFairCompany company : companies) {
+            if (company != null && company.getId() != null) {
+                companyIds.add(company.getId());
+            }
+        }
+        if (companyIds.isEmpty()) {
+            return result;
+        }
+        List<JobFairCompanyPosition> positions = companyPositionMapper.selectList(
+                Wrappers.<JobFairCompanyPosition>lambdaQuery()
+                        .in(JobFairCompanyPosition::getCompanyId, companyIds)
+                        .orderByAsc(JobFairCompanyPosition::getSortOrder)
+                        .orderByAsc(JobFairCompanyPosition::getCreatedAt));
+        for (JobFairCompanyPosition position : positions) {
+            result.computeIfAbsent(position.getCompanyId(), key -> new ArrayList<>())
+                    .add(position);
+        }
+        return result;
     }
 
     private String requireText(String value, String emptyCode, String emptyMessage,
@@ -593,6 +720,8 @@ public class JobFairServiceImpl implements JobFairService {
 
     private void deleteFairData(JobFair fair) {
         // 先清理子表再删招聘会；招聘会删除失败会连同子表一起回滚。
+        companyPositionMapper.delete(Wrappers.<JobFairCompanyPosition>lambdaQuery()
+                .eq(JobFairCompanyPosition::getJobFairId, fair.getId()));
         companyMapper.delete(Wrappers.<JobFairCompany>lambdaQuery()
                 .eq(JobFairCompany::getJobFairId, fair.getId()));
         int deleted = jobFairMapper.deleteById(fair.getId());

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   App as AntdApp,
   Button,
@@ -12,6 +12,7 @@ import {
   Switch,
   Table,
   Tag,
+  Tooltip,
   Typography,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -30,6 +31,7 @@ import type {
   TokenResource,
   TokenScope,
 } from "../../api/types";
+import { useTableQuery } from "../../hooks/useTableQuery";
 import { useI18n } from "../../i18n";
 import { errorMessage } from "../../utils/errors";
 
@@ -68,10 +70,18 @@ export function AdminUserTokensPanel({ userId }: { userId: string }) {
   const [created, setCreated] = useState<AccessToken | null>(null);
   const [logs, setLogs] = useState<AccessTokenLog[]>([]);
   const [logsLoading, setLogsLoading] = useState(true);
-  const [logPage, setLogPage] = useState(1);
+  // 调用记录筛选与分页同步到地址栏，刷新后保持当前查询。
+  const [logQuery, setLogQuery] = useTableQuery({
+    tokenLogName: "",
+    tokenLogResult: "",
+    tokenLogPage: 1,
+  });
   const [logTotal, setLogTotal] = useState(0);
-  const [logResult, setLogResult] = useState("");
-  const [logName, setLogName] = useState("");
+  const [logNameInput, setLogNameInput] = useState(logQuery.tokenLogName);
+
+  useEffect(() => {
+    setLogNameInput(logQuery.tokenLogName);
+  }, [logQuery.tokenLogName]);
 
   const loadTokens = () => {
     setLoading(true);
@@ -82,29 +92,31 @@ export function AdminUserTokensPanel({ userId }: { userId: string }) {
       .finally(() => setLoading(false));
   };
 
-  const loadLogs = (page = logPage, name = logName, result = logResult) => {
+  const loadLogs = useCallback(() => {
     setLogsLoading(true);
     void adminApi
       .tokenLogs(userId, {
-        page,
+        page: logQuery.tokenLogPage,
         pageSize: 10,
-        name: name || undefined,
-        result: result || undefined,
+        name: logQuery.tokenLogName || undefined,
+        result: logQuery.tokenLogResult || undefined,
       })
       .then((data) => {
         setLogs(data.items);
         setLogTotal(data.total);
-        setLogPage(data.page);
       })
       .catch((error) => message.error(errorMessage(error)))
       .finally(() => setLogsLoading(false));
-  };
+  }, [logQuery.tokenLogName, logQuery.tokenLogPage, logQuery.tokenLogResult, message, userId]);
 
   useEffect(() => {
     loadTokens();
-    loadLogs(1, "", "");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId, message]);
+
+  useEffect(() => {
+    loadLogs();
+  }, [loadLogs]);
 
   const scopeLabel = (scope: TokenScope) => {
     if (scope === "read") return t("admin.scopeRead");
@@ -155,7 +167,7 @@ export function AdminUserTokensPanel({ userId }: { userId: string }) {
       setTokens((list) => [token, ...list]);
       setCreated(token);
       setCreateOpen(false);
-      loadLogs(1);
+      loadLogs();
       message.success(t("admin.tokenCreated"));
     } catch (error) {
       message.error(errorMessage(error));
@@ -255,17 +267,22 @@ export function AdminUserTokensPanel({ userId }: { userId: string }) {
         title: t("admin.actions"),
         key: "actions",
         width: 70,
-        align: "right",
+        align: "center",
+        fixed: "right",
         render: (_, record) => (
-          <Popconfirm
-            title={t("admin.tokenDeleteConfirm")}
-            okText={t("common.confirm")}
-            cancelText={t("common.cancel")}
-            okButtonProps={{ danger: true }}
-            onConfirm={() => void deleteToken(record.id)}
-          >
-            <Button type="text" danger size="small" icon={<DeleteOutlined />} />
-          </Popconfirm>
+          <Tooltip title={t("common.delete")}>
+            <span className="table-action-wrap">
+              <Popconfirm
+                title={t("admin.tokenDeleteConfirm")}
+                okText={t("common.confirm")}
+                cancelText={t("common.cancel")}
+                okButtonProps={{ danger: true }}
+                onConfirm={() => void deleteToken(record.id)}
+              >
+                <Button type="text" danger size="small" icon={<DeleteOutlined />} />
+              </Popconfirm>
+            </span>
+          </Tooltip>
         ),
       },
     ],
@@ -373,7 +390,7 @@ export function AdminUserTokensPanel({ userId }: { userId: string }) {
           columns={columns}
           dataSource={tokens}
           pagination={false}
-          scroll={{ x: 960 }}
+          scroll={{ x: "max-content" }}
           locale={{ emptyText: t("admin.noTokens") }}
         />
       </section>
@@ -389,17 +406,17 @@ export function AdminUserTokensPanel({ userId }: { userId: string }) {
               allowClear
               placeholder={t("admin.logNameFilter")}
               style={{ width: 160 }}
+              value={logNameInput}
+              onChange={(event) => setLogNameInput(event.target.value)}
               onSearch={(value) => {
-                setLogName(value);
-                loadLogs(1, value);
+                setLogQuery({ tokenLogName: value, tokenLogPage: 1 });
               }}
             />
             <Select
-              value={logResult}
+              value={logQuery.tokenLogResult}
               style={{ width: 130 }}
               onChange={(value) => {
-                setLogResult(value);
-                loadLogs(1, logName, value);
+                setLogQuery({ tokenLogResult: value, tokenLogPage: 1 });
               }}
               options={[
                 { value: "", label: t("admin.allResults") },
@@ -410,7 +427,7 @@ export function AdminUserTokensPanel({ userId }: { userId: string }) {
                 { value: "banned", label: t("admin.logBanned") },
               ]}
             />
-            <Button icon={<ReloadOutlined />} onClick={() => loadLogs(logPage)}>
+            <Button icon={<ReloadOutlined />} onClick={loadLogs}>
               {t("admin.refresh")}
             </Button>
           </div>
@@ -422,11 +439,11 @@ export function AdminUserTokensPanel({ userId }: { userId: string }) {
           columns={logColumns}
           dataSource={logs}
           pagination={{
-            current: logPage,
+            current: logQuery.tokenLogPage,
             pageSize: 10,
             total: logTotal,
             showSizeChanger: false,
-            onChange: (page) => loadLogs(page),
+            onChange: (page) => setLogQuery({ tokenLogPage: page }),
           }}
           scroll={{ x: 840 }}
           locale={{ emptyText: t("admin.noLogs") }}

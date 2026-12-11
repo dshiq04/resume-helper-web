@@ -147,7 +147,10 @@
   color: var(--muted);
   font-size: 11px;
   cursor: pointer;
-  transition: color 180ms ease, border-color 180ms ease, background-color 180ms ease;
+  transition:
+    color 180ms ease,
+    border-color 180ms ease,
+    background-color 180ms ease;
 }
 .reaction-button:hover:not(:disabled) {
   color: var(--accent-ink);
@@ -189,7 +192,52 @@
   overflow: visible;
 }
 
-/* ---------- 招聘会 A5 竖版打印模板 ---------- */
+/* ---------- 意向岗位：页面标签与新增企业弹窗表格 ---------- */
+.job-fair-positions {
+  width: 100%;
+}
+/* 意向企业操作列居中显示编辑 / 删除按钮。 */
+.job-fair-row-actions {
+  justify-content: center;
+}
+.job-fair-position-tag {
+  margin-inline-end: 0;
+  max-width: 100%;
+  white-space: normal;
+  word-break: break-word;
+}
+.job-fair-position-empty {
+  color: var(--muted);
+}
+.job-fair-positions-editor {
+  margin-bottom: 16px;
+}
+.job-fair-positions-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.job-fair-positions-head strong {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.job-fair-positions-head span {
+  color: var(--muted);
+  font-size: 11px;
+}
+.job-fair-positions-table .job-fair-position-field {
+  margin-bottom: 0;
+}
+.job-fair-positions-table .ant-form-item-explain {
+  font-size: 11px;
+}
+.job-fair-add-position {
+  margin-top: 8px;
+}
+
+/* ---------- 招聘会打印模板（A4 / A5 竖版可选） ---------- */
 /* PrintKit 会克隆打印源到预览 / 打印窗口，源本身保持在视口外渲染。 */
 .job-fair-print-source {
   position: fixed;
@@ -200,17 +248,53 @@
   z-index: -1;
 }
 .job-fair-print-sheet {
+  --jfp-page: 210mm;
+  --jfp-pad-top: 9mm;
+  --jfp-pad-bottom: 8mm;
+  --jfp-brand-row: 10mm;
+
   box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  width: 148mm;
-  min-height: 210mm;
-  padding: 9mm 9mm 8mm;
+  width: 100%;
+  min-height: var(--jfp-page);
+  padding: var(--jfp-pad-top) 9mm var(--jfp-pad-bottom);
   background: #ffffff;
   color: #17202a;
   font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif;
   font-size: 9pt;
   line-height: 1.55;
+}
+/* A4 版式跟随纸张放宽，留出更大页边距。 */
+.job-fair-print-sheet.is-a4 {
+  --jfp-page: 297mm;
+  --jfp-pad-top: 12mm;
+  --jfp-pad-bottom: 10mm;
+  padding: var(--jfp-pad-top) 12mm var(--jfp-pad-bottom);
+}
+/* 预览 / 打印由 PrintKit 预留 9mm 页眉，可用高度相应扣减。 */
+.printkit-page .job-fair-print-sheet {
+  --jfp-page: 201mm;
+}
+.printkit-page .job-fair-print-sheet.is-a4 {
+  --jfp-page: 288mm;
+}
+/* 版式表格：thead 中的品牌行由浏览器在每一页顶部重复，tbody 承载整页内容。 */
+.jfp-layout {
+  width: 100%;
+  border-collapse: collapse;
+}
+.jfp-layout > thead > tr > td {
+  padding: 0 0 3mm;
+}
+.jfp-layout > tbody > tr > td {
+  padding: 0;
+  vertical-align: top;
+}
+.jfp-content {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(
+    var(--jfp-page) - var(--jfp-pad-top) - var(--jfp-pad-bottom) - var(--jfp-brand-row)
+  );
 }
 .jfp-brand {
   display: flex;
@@ -361,45 +445,65 @@
   display: flex;
   flex-direction: column;
 }
-.jfp-company {
-  display: grid;
-  grid-template-columns: 7mm minmax(0, 1fr) 24mm 20mm 14mm 18mm;
-  gap: 2.5mm;
-  align-items: start;
-  padding: 2.2mm 0;
-  border-bottom: 0.35pt solid #e2e8f0;
-  break-inside: avoid;
-  page-break-inside: avoid;
+.jfp-table {
+  width: 100%;
+  margin-top: 2.5mm;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 8pt;
 }
-.jfp-company-head {
-  padding: 1.2mm 0;
+.jfp-table th {
+  padding: 1.4mm 1.6mm;
   border-bottom: 0.5pt solid #9ca3af;
   color: #6b7280;
   font-size: 6.5pt;
   font-weight: 600;
   letter-spacing: 0.04em;
+  text-align: center !important;
 }
-.jfp-company-head .jfp-index {
-  padding-top: 0;
+.jfp-table td {
+  padding: 2mm 1.6mm;
+  border-bottom: 0.35pt solid #e2e8f0;
+  vertical-align: middle !important;
+  word-break: break-word;
+  text-align: center !important;
 }
-.jfp-index {
-  padding-top: 0.4mm;
+.jfp-table tr {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.jfp-col-index {
+  width: 7mm;
+  text-align: center !important;
+}
+.jfp-col-industry {
+  width: 18mm;
+}
+.jfp-col-booth {
+  width: 14mm;
+}
+.jfp-col-submit {
+  width: 16mm;
+  text-align: center !important;
+}
+.jfp-table .jfp-index {
   color: #9ca3af;
   font-size: 7.5pt;
   font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 .jfp-company-main {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5mm;
-  min-width: 0;
+  display: table-cell;
 }
 .jfp-company-main strong {
+  display: block;
   font-size: 9.5pt;
   font-weight: 600;
   word-break: break-word;
 }
 .jfp-company-main span {
+  display: block;
+  margin-top: 0.5mm;
   color: #6b7280;
   font-size: 7.5pt;
   word-break: break-word;
@@ -410,16 +514,37 @@
   line-height: 1.4;
   word-break: break-word;
 }
+.jfp-position-cell {
+  color: #17202a;
+  font-weight: 500;
+}
 .jfp-booth {
   color: #17202a;
   font-weight: 600;
   white-space: nowrap;
 }
 .jfp-company-submit {
-  align-self: stretch;
-  min-height: 4.5mm;
-  border-left: 0.35pt solid #e2e8f0;
-  border-bottom: 0.35pt solid #d1d5db;
+  text-align: center;
+  vertical-align: middle;
+}
+/* 「是否投递」列：正方形虚线框，使用 antd Checkbox 呈现。 */
+.jfp-submit-box {
+  margin: 0;
+}
+.jfp-submit-box .ant-checkbox {
+  top: 0;
+}
+.job-fair-print-sheet .jfp-submit-box .ant-checkbox-inner {
+  width: 4.4mm;
+  height: 4.4mm;
+  border: 0.45mm dashed #7b8794;
+  border-radius: 0;
+  background: transparent;
+}
+.job-fair-print-sheet .jfp-submit-box .ant-checkbox-inner::after {
+  width: 2mm;
+  height: 3.4mm;
+  border-width: 0 0.45mm 0.45mm 0;
 }
 .jfp-empty {
   margin: 3mm 0 0;
@@ -437,13 +562,16 @@
   font-size: 6.5pt;
 }
 @media print {
-  @page {
-    size: A5 portrait;
-    margin: 0;
-  }
   html,
   body {
     background: #ffffff !important;
+  }
+  /* 与 PrintKit 的 9mm @page 页眉保持一致，品牌行随表格表头重复。 */
+  .job-fair-print-sheet {
+    --jfp-page: 201mm;
+  }
+  .job-fair-print-sheet.is-a4 {
+    --jfp-page: 288mm;
   }
 }
 

@@ -842,6 +842,15 @@ export interface DashboardData {
 /** 招聘会状态：由后端按服务器时间计算。 */
 export type JobFairStatus = "not_started" | "coming_soon" | "ongoing" | "ended";
 
+/** 招聘会意向岗位：一个企业可维护多个岗位，每个岗位记录工作地点与薪资。 */
+export interface JobFairPosition {
+  id?: string;
+  position: string;
+  location?: string;
+  salary?: string;
+  sortOrder?: number;
+}
+
 /** 招聘会意向企业。 */
 export interface JobFairCompany {
   id: string;
@@ -850,6 +859,8 @@ export interface JobFairCompany {
   booth: string;
   industry?: string;
   position?: string;
+  /** 意向岗位列表：一个企业一组岗位，展示时按「岗位-工作地点-薪资」组合。 */
+  positions?: JobFairPosition[];
   contact?: string;
   contactPhone?: string;
   remark?: string;
@@ -900,15 +911,23 @@ export interface JobFairInput {
   remarks?: string;
 }
 
+/** 新增 / 修改意向岗位请求体。 */
+export interface JobFairPositionInput {
+  position: string;
+  location?: string;
+  salary?: string;
+}
+
 /** 新增 / 修改意向企业请求体（requestId 通过 X-Request-Id 请求头发送）。 */
 export interface JobFairCompanyInput {
   companyName: string;
   booth: string;
   industry?: string;
-  position?: string;
   contact?: string;
   contactPhone?: string;
   remark?: string;
+  /** 意向岗位列表：一个企业一组岗位，随企业一起保存。 */
+  positions?: JobFairPositionInput[];
 }
 
 /** 招聘会公开链接设置（本人端）。 */

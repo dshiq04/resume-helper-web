@@ -7,6 +7,7 @@ import {
   Popconfirm,
   Spin,
   Table,
+  Tooltip,
   type TableColumnsType,
 } from "antd";
 import {
@@ -22,10 +23,12 @@ import { useNavigate, useParams } from "react-router-dom";
 import { jobFairApiFor } from "../api/jobFairs";
 import type { JobFair, JobFairCompany } from "../api/types";
 import { JobFairCompanyModal } from "../components/JobFairCompanyModal";
+import { JobFairPositionTags } from "../components/JobFairPositionTags";
 import { JobFairPrintButton } from "../components/JobFairPrintButton";
 import { JobFairShareModal } from "../components/JobFairShareModal";
 import { JobFairStatusTag, isJobFairClosed } from "../components/JobFairStatusTag";
 import { PageHeader } from "../components/PageHeader";
+import { useTableQuery } from "../hooks/useTableQuery";
 import { useI18n } from "../i18n";
 import { errorMessage } from "../utils/errors";
 import { formatDate } from "../utils/format";
@@ -51,10 +54,16 @@ export function JobFairDetailPage({ adminUserId }: { adminUserId?: string } = {}
   const [loading, setLoading] = useState(true);
   const [companyLoading, setCompanyLoading] = useState(false);
   const [notFound, setNotFound] = useState(false);
-  const [search, setSearch] = useState("");
+  // 意向企业搜索与分页同步到地址栏，刷新后保持当前查询。
+  const [query, setQuery] = useTableQuery({ companySearch: "", page: 1, pageSize: 10 });
+  const [searchInput, setSearchInput] = useState(query.companySearch);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingCompany, setEditingCompany] = useState<JobFairCompany | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
+
+  useEffect(() => {
+    setSearchInput(query.companySearch);
+  }, [query.companySearch]);
 
   const loadDetail = useCallback(async () => {
     if (!id) {
@@ -66,7 +75,6 @@ export function JobFairDetailPage({ adminUserId }: { adminUserId?: string } = {}
     try {
       const data = await api.detail(id);
       setFair(data);
-      setCompanies(data.companies ?? []);
       setNotFound(false);
     } catch (error) {
       setFair(null);
@@ -78,23 +86,40 @@ export function JobFairDetailPage({ adminUserId }: { adminUserId?: string } = {}
     }
   }, [api, id, message]);
 
-  useEffect(() => {
-    void loadDetail();
-  }, [loadDetail]);
-
-  const searchCompanies = async (value: string) => {
+  const loadCompanies = useCallback(async () => {
     if (!id) {
       return;
     }
     setCompanyLoading(true);
     try {
-      setCompanies(await api.companies(id, value.trim()));
-      setSearch(value);
+      setCompanies(await api.companies(id, query.companySearch || undefined));
     } catch (error) {
       message.error(errorMessage(error));
     } finally {
       setCompanyLoading(false);
     }
+  }, [api, id, message, query.companySearch]);
+
+  useEffect(() => {
+    void loadDetail();
+  }, [loadDetail]);
+
+  useEffect(() => {
+    void loadCompanies();
+  }, [loadCompanies]);
+
+  // 删除或筛选后当前页可能超出总页数，自动回到最后一页并同步地址栏。
+  useEffect(() => {
+    const pageSize = query.pageSize > 0 ? query.pageSize : 10;
+    const maxPage = Math.max(1, Math.ceil(companies.length / pageSize));
+    const safePage = Math.min(Math.max(query.page, 1), maxPage);
+    if (safePage !== query.page) {
+      setQuery({ page: safePage });
+    }
+  }, [companies.length, query.page, query.pageSize, setQuery]);
+
+  const refresh = async () => {
+    await Promise.all([loadDetail(), loadCompanies()]);
   };
 
   const removeCompany = async (company: JobFairCompany) => {
@@ -104,7 +129,7 @@ export function JobFairDetailPage({ adminUserId }: { adminUserId?: string } = {}
     try {
       await api.removeCompany(id, company.id, uuidv4());
       message.success(t("jobFair.detail.companyDeleted"));
-      await loadDetail();
+      await refresh();
     } catch (error) {
       message.error(errorMessage(error));
     }
@@ -135,9 +160,15 @@ export function JobFairDetailPage({ adminUserId }: { adminUserId?: string } = {}
       },
       {
         title: t("jobFair.detail.position"),
-        dataIndex: "position",
-        width: 200,
-        render: (value?: string) => value || "—",
+        dataIndex: "positions",
+        width: 300,
+        render: (_, record) => (
+          <JobFairPositionTags
+            positions={record.positions}
+            fallback={record.position}
+            empty={t("common.none")}
+          />
+        ),
       },
       {
         title: t("jobFair.detail.contact"),
@@ -160,32 +191,45 @@ export function JobFairDetailPage({ adminUserId }: { adminUserId?: string } = {}
       },
       {
         title: t("jobFair.column.operations"),
-        width: 170,
+        width: 110,
+        align: "center",
+        fixed: "right",
         render: (_, record) => (
-          <div className="row-actions">
-            <Button
-              type="link"
-              size="small"
-              icon={<EditOutlined />}
-              disabled={companyLocked}
-              title={linkLocked ? t("jobFair.detail.linkEnabledHint") : undefined}
-              onClick={() => {
-                setEditingCompany(record);
-                setModalOpen(true);
-              }}
+          <div className="row-actions job-fair-row-actions">
+            <Tooltip
+              title={
+                linkLocked
+                  ? t("jobFair.detail.linkEnabledHint")
+                  : closed
+                    ? t("jobFair.detail.closedHint")
+                    : t("common.edit")
+              }
             >
-              {t("common.edit")}
-            </Button>
-            <Popconfirm
-              title={t("jobFair.detail.companyDeleteConfirm", { name: record.companyName })}
-              onConfirm={() => void removeCompany(record)}
-              okText={t("common.confirm")}
-              cancelText={t("common.cancel")}
-            >
-              <Button type="link" size="small" danger icon={<DeleteOutlined />}>
-                {t("common.delete")}
-              </Button>
-            </Popconfirm>
+              <span className="table-action-wrap">
+                <Button
+                  type="text"
+                  size="small"
+                  icon={<EditOutlined />}
+                  disabled={companyLocked}
+                  onClick={() => {
+                    setEditingCompany(record);
+                    setModalOpen(true);
+                  }}
+                />
+              </span>
+            </Tooltip>
+            <Tooltip title={t("common.delete")}>
+              <span className="table-action-wrap">
+                <Popconfirm
+                  title={t("jobFair.detail.companyDeleteConfirm", { name: record.companyName })}
+                  onConfirm={() => void removeCompany(record)}
+                  okText={t("common.confirm")}
+                  cancelText={t("common.cancel")}
+                >
+                  <Button type="text" size="small" danger icon={<DeleteOutlined />} />
+                </Popconfirm>
+              </span>
+            </Tooltip>
           </div>
         ),
       },
@@ -235,7 +279,7 @@ export function JobFairDetailPage({ adminUserId }: { adminUserId?: string } = {}
             </Button>
             <Button
               icon={<ReloadOutlined />}
-              onClick={() => void loadDetail()}
+              onClick={() => void refresh()}
             >
               {t("jobFair.refresh")}
             </Button>
@@ -280,9 +324,9 @@ export function JobFairDetailPage({ adminUserId }: { adminUserId?: string } = {}
           className="toolbar-search"
           allowClear
           placeholder={t("jobFair.detail.searchPlaceholder")}
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          onSearch={(value) => void searchCompanies(value)}
+          value={searchInput}
+          onChange={(event) => setSearchInput(event.target.value)}
+          onSearch={(value) => setQuery({ companySearch: value.trim(), page: 1 })}
           loading={companyLoading}
         />
         <span className="toolbar-count">
@@ -347,8 +391,24 @@ export function JobFairDetailPage({ adminUserId }: { adminUserId?: string } = {}
             columns={columns}
             dataSource={companies}
             loading={companyLoading}
-            pagination={false}
-            scroll={{ x: 1280 }}
+            pagination={{
+              current: Math.min(
+                Math.max(query.page, 1),
+                Math.max(1, Math.ceil(companies.length / Math.max(query.pageSize, 1))),
+              ),
+              pageSize: query.pageSize > 0 ? query.pageSize : 10,
+              total: companies.length,
+              showSizeChanger: true,
+              pageSizeOptions: [10, 20, 50, 100],
+              showTotal: (total) => `${total} ${t("common.items")}`,
+              onChange: (page, size) => {
+                setQuery({
+                  page: size === query.pageSize ? page : 1,
+                  pageSize: size,
+                });
+              },
+            }}
+            scroll={{ x: "max-content" }}
           />
         </section>
       )}
@@ -362,7 +422,7 @@ export function JobFairDetailPage({ adminUserId }: { adminUserId?: string } = {}
           setModalOpen(false);
           setEditingCompany(null);
         }}
-        onSaved={() => void loadDetail()}
+        onSaved={() => void refresh()}
       />
 
       <JobFairShareModal

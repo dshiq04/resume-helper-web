@@ -13,15 +13,17 @@ import {
   Space,
   Table,
   Tag,
+  Tooltip,
   Typography,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type { MenuProps } from "antd";
-import { ReloadOutlined, TeamOutlined } from "@ant-design/icons";
+import { MoreOutlined, ReloadOutlined, TeamOutlined } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
 import { useNavigate } from "react-router-dom";
 import { adminApi } from "../../api/admin";
 import type { AdminUser } from "../../api/types";
+import { useTableQuery } from "../../hooks/useTableQuery";
 import { useI18n } from "../../i18n";
 import { errorMessage } from "../../utils/errors";
 
@@ -44,42 +46,44 @@ export function AdminUsersPage() {
   const [banForm] = Form.useForm<BanValues>();
   const [rows, setRows] = useState<AdminUser[]>([]);
   const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
-  const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("");
+  // 搜索、状态与分页写入地址栏，刷新后保持当前查询。
+  const [query, setQuery] = useTableQuery({
+    search: "",
+    status: "",
+    page: 1,
+    pageSize: 20,
+  });
   const [loading, setLoading] = useState(true);
+  const [searchInput, setSearchInput] = useState(query.search);
   const [banTarget, setBanTarget] = useState<AdminUser | null>(null);
   const [banning, setBanning] = useState(false);
   // 封禁弹窗未打开时表单尚未挂载，传入 undefined 避免 useForm 未连接警告。
   const banType = Form.useWatch("banType", banTarget ? banForm : undefined) ?? "PERMANENT";
 
-  const load = useCallback(
-    (targetPage = 1, targetSize = pageSize) => {
-      setLoading(true);
-      void adminApi
-        .users({
-          search: search || undefined,
-          status: status || undefined,
-          page: targetPage,
-          pageSize: targetSize,
-        })
-        .then((data) => {
-          setRows(data.items);
-          setTotal(data.total);
-          setPage(data.page);
-        })
-        .catch((error) => message.error(errorMessage(error)))
-        .finally(() => setLoading(false));
-    },
-    [message, pageSize, search, status],
-  );
-
-  // 仅搜索/状态变化时回到第一页；pageSize 变化由分页回调显式加载，避免双请求竞态。
   useEffect(() => {
-    load(1, pageSize);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, status]);
+    setSearchInput(query.search);
+  }, [query.search]);
+
+  const load = useCallback(() => {
+    setLoading(true);
+    void adminApi
+      .users({
+        search: query.search || undefined,
+        status: query.status || undefined,
+        page: query.page,
+        pageSize: query.pageSize,
+      })
+      .then((data) => {
+        setRows(data.items);
+        setTotal(data.total);
+      })
+      .catch((error) => message.error(errorMessage(error)))
+      .finally(() => setLoading(false));
+  }, [message, query.page, query.pageSize, query.search, query.status]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
 
   const replaceRow = (updated: AdminUser) => {
     setRows((list) => list.map((item) => (item.id === updated.id ? updated : item)));
@@ -116,7 +120,7 @@ export function AdminUsersPage() {
         try {
           await adminApi.deleteUser(record.id);
           message.success(t("admin.deleted"));
-          load(page, pageSize);
+          load();
         } catch (error) {
           message.error(errorMessage(error));
         }
@@ -285,13 +289,17 @@ export function AdminUsersPage() {
     {
       title: t("admin.actions"),
       key: "actions",
-      width: 110,
-      align: "right",
+      width: 80,
+      align: "center",
       fixed: "right",
       render: (_, record) => (
-        <Dropdown menu={actionMenu(record)} trigger={["click"]}>
-          <Button size="small">{t("admin.changeStatus")}</Button>
-        </Dropdown>
+        <Tooltip title={t("admin.changeStatus")}>
+          <span className="table-action-wrap">
+            <Dropdown menu={actionMenu(record)} trigger={["click"]}>
+              <Button type="text" size="small" icon={<MoreOutlined />} />
+            </Dropdown>
+          </span>
+        </Tooltip>
       ),
     },
   ];
@@ -304,17 +312,17 @@ export function AdminUsersPage() {
             allowClear
             placeholder={t("admin.searchPlaceholder")}
             style={{ width: 260 }}
+            value={searchInput}
+            onChange={(event) => setSearchInput(event.target.value)}
             onSearch={(value) => {
-              setSearch(value.trim());
-              setPage(1);
+              setQuery({ search: value.trim(), page: 1 });
             }}
           />
           <Select
-            value={status}
+            value={query.status}
             style={{ width: 150 }}
             onChange={(value) => {
-              setStatus(value);
-              setPage(1);
+              setQuery({ status: value, page: 1 });
             }}
             options={[
               { value: "", label: t("common.all") },
@@ -325,7 +333,7 @@ export function AdminUsersPage() {
           />
           <span className="admin-muted admin-total">{total} {t("common.people")}</span>
         </div>
-        <Button icon={<ReloadOutlined />} onClick={() => load(page, pageSize)}>
+        <Button icon={<ReloadOutlined />} onClick={load}>
           {t("admin.refresh")}
         </Button>
       </div>
@@ -336,22 +344,19 @@ export function AdminUsersPage() {
         loading={loading}
         columns={columns}
         dataSource={rows}
-        scroll={{ x: 1340 }}
+        scroll={{ x: "max-content" }}
         pagination={{
-          current: page,
-          pageSize,
+          current: query.page,
+          pageSize: query.pageSize,
           total,
           showSizeChanger: true,
           pageSizeOptions: [10, 20, 50, 100],
           showTotal: (value) => `${value} ${t("common.people")}`,
           onChange: (nextPage, nextSize) => {
-            if (nextSize !== pageSize) {
-              setPageSize(nextSize);
-              setPage(1);
-              load(1, nextSize);
+            if (nextSize !== query.pageSize) {
+              setQuery({ page: 1, pageSize: nextSize });
             } else {
-              setPage(nextPage);
-              load(nextPage, nextSize);
+              setQuery({ page: nextPage });
             }
           },
         }}

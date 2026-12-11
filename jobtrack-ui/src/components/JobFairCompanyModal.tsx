@@ -5,9 +5,15 @@ import {
   Form,
   Input,
   Modal,
+  Table,
 } from "antd";
+import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
 import { jobFairApiFor } from "../api/jobFairs";
-import type { JobFairCompany, JobFairCompanyInput } from "../api/types";
+import type {
+  JobFairCompany,
+  JobFairCompanyInput,
+  JobFairPositionInput,
+} from "../api/types";
 import { useI18n } from "../i18n";
 import { errorMessage } from "../utils/errors";
 import { uuidv4 } from "../utils/uuid";
@@ -26,16 +32,23 @@ interface FormValues {
   companyName: string;
   booth: string;
   industry?: string;
-  position?: string;
+  positions?: JobFairPositionInput[];
   contact?: string;
   contactPhone?: string;
   remark?: string;
 }
 
+/** Form.List 提供的行描述，Table 直接以它为数据源。 */
+interface PositionField {
+  key: number;
+  name: number;
+}
+
 /**
  * 招聘会意向企业新增 / 修改弹窗。
  *
- * <p>企业名称与展位必填。每次打开弹窗生成新的 requestId，
+ * <p>企业名称与展位必填；意向岗位以 antd Table 维护，一个企业可以添加多行
+ * 「岗位-工作地点-薪资」。每次打开弹窗生成新的 requestId，
  * 通过 X-Request-Id 请求头提交，服务端据此拦截重复提交。</p>
  */
 export function JobFairCompanyModal({
@@ -61,11 +74,20 @@ export function JobFairCompanyModal({
     }
     form.resetFields();
     if (editing) {
+      const positions = editing.positions?.length
+        ? editing.positions.map((item) => ({
+            position: item.position,
+            location: item.location,
+            salary: item.salary,
+          }))
+        : editing.position
+          ? [{ position: editing.position }]
+          : [];
       form.setFieldsValue({
         companyName: editing.companyName,
         booth: editing.booth,
         industry: editing.industry,
-        position: editing.position,
+        positions,
         contact: editing.contact,
         contactPhone: editing.contactPhone,
         remark: editing.remark,
@@ -87,14 +109,21 @@ export function JobFairCompanyModal({
       message.error(t("jobFair.requestIdMissing"));
       return;
     }
+    const positions = (values.positions ?? [])
+      .map((item) => ({
+        position: item.position?.trim() ?? "",
+        location: item.location?.trim() || undefined,
+        salary: item.salary?.trim() || undefined,
+      }))
+      .filter((item) => item.position);
     const input: JobFairCompanyInput = {
       companyName: values.companyName.trim(),
       booth: values.booth.trim(),
       industry: values.industry?.trim() || undefined,
-      position: values.position?.trim() || undefined,
       contact: values.contact?.trim() || undefined,
       contactPhone: values.contactPhone?.trim() || undefined,
       remark: values.remark?.trim() || undefined,
+      positions,
     };
     setSaving(true);
     try {
@@ -114,13 +143,69 @@ export function JobFairCompanyModal({
     }
   };
 
+  const positionColumns = (remove: (index: number | number[]) => void) =>
+    [
+      {
+        title: t("jobFair.detail.position"),
+        width: 220,
+        render: (_: unknown, field: PositionField) => (
+          <Form.Item
+            name={[field.name, "position"]}
+            className="job-fair-position-field"
+            rules={[
+              {
+                required: true,
+                whitespace: true,
+                message: t("jobFair.detail.positionRequired"),
+              },
+            ]}
+          >
+            <Input maxLength={128} placeholder={t("jobFair.detail.positionPlaceholder")} />
+          </Form.Item>
+        ),
+      },
+      {
+        title: t("jobFair.detail.workLocation"),
+        width: 170,
+        render: (_: unknown, field: PositionField) => (
+          <Form.Item name={[field.name, "location"]} className="job-fair-position-field">
+            <Input maxLength={128} placeholder={t("jobFair.detail.workLocationPlaceholder")} />
+          </Form.Item>
+        ),
+      },
+      {
+        title: t("jobFair.detail.salary"),
+        width: 150,
+        render: (_: unknown, field: PositionField) => (
+          <Form.Item name={[field.name, "salary"]} className="job-fair-position-field">
+            <Input maxLength={64} placeholder={t("jobFair.detail.salaryPlaceholder")} />
+          </Form.Item>
+        ),
+      },
+      {
+        title: "",
+        width: 52,
+        align: "center" as const,
+        render: (_: unknown, field: PositionField) => (
+          <Button
+            type="text"
+            danger
+            size="small"
+            icon={<DeleteOutlined />}
+            aria-label={t("jobFair.detail.removePosition")}
+            onClick={() => remove(field.name)}
+          />
+        ),
+      },
+    ];
+
   return (
     <Modal
       open={open}
       onCancel={close}
       title={editing ? t("jobFair.detail.editCompany") : t("jobFair.detail.addCompany")}
       footer={null}
-      width={520}
+      width={720}
       destroyOnHidden
     >
       <Form form={form} layout="vertical" onFinish={submit}>
@@ -148,14 +233,43 @@ export function JobFairCompanyModal({
             <Input maxLength={64} placeholder="A-031" />
           </Form.Item>
         </div>
-        <div className="form-grid two">
-          <Form.Item name="industry" label={t("jobFair.detail.industry")}>
-            <Input maxLength={64} />
-          </Form.Item>
-          <Form.Item name="position" label={t("jobFair.detail.position")}>
-            <Input maxLength={128} />
-          </Form.Item>
+        <Form.Item name="industry" label={t("jobFair.detail.industry")}>
+          <Input maxLength={64} />
+        </Form.Item>
+
+        <div className="job-fair-positions-editor">
+          <div className="job-fair-positions-head">
+            <strong>{t("jobFair.detail.positions")}</strong>
+            <span>{t("jobFair.detail.positionsHint")}</span>
+          </div>
+          <Form.List name="positions">
+            {(fields, { add, remove }) => (
+              <>
+                {fields.length > 0 && (
+                  <Table<PositionField>
+                    className="job-fair-positions-table"
+                    size="small"
+                    bordered
+                    pagination={false}
+                    rowKey="key"
+                    dataSource={fields}
+                    columns={positionColumns(remove)}
+                  />
+                )}
+                <Button
+                  type="dashed"
+                  block
+                  icon={<PlusOutlined />}
+                  className="job-fair-add-position"
+                  onClick={() => add({ position: "" })}
+                >
+                  {t("jobFair.detail.addPosition")}
+                </Button>
+              </>
+            )}
+          </Form.List>
         </div>
+
         <div className="form-grid two">
           <Form.Item name="contact" label={t("jobFair.detail.contact")}>
             <Input maxLength={64} />

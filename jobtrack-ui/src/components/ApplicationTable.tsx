@@ -185,6 +185,7 @@ export function ApplicationTable(props: Props) {
       title: t("common.actions"),
       key: "actions",
       width: 126,
+      align: "center",
       fixed: "right",
       render: (_, record) => (
         <div className="row-actions">

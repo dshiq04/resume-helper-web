@@ -14,8 +14,10 @@ import {
   Space,
   Table,
   Tag,
+  Tooltip,
   Typography,
 } from "antd";
+import { DeleteOutlined } from "@ant-design/icons";
 import type { ColumnsType } from "antd/es/table";
 import dayjs, { type Dayjs } from "dayjs";
 import { applicationApi } from "../api/applications";
@@ -312,18 +314,22 @@ export function CollectionEditModal({
     {
       title: t("common.actions"),
       key: "actions",
-      width: 90,
+      width: 80,
+      align: "center",
+      fixed: "right",
       render: (_, item) => (
-        <Popconfirm
-          title={t("collection.removeItemConfirm")}
-          okText={t("common.delete")}
-          cancelText={t("common.cancel")}
-          onConfirm={() => void removeItem(item)}
-        >
-          <Button size="small" type="text" danger>
-            {t("common.delete")}
-          </Button>
-        </Popconfirm>
+        <Tooltip title={t("common.delete")}>
+          <span className="table-action-wrap">
+            <Popconfirm
+              title={t("collection.removeItemConfirm")}
+              okText={t("common.delete")}
+              cancelText={t("common.cancel")}
+              onConfirm={() => void removeItem(item)}
+            >
+              <Button size="small" type="text" danger icon={<DeleteOutlined />} />
+            </Popconfirm>
+          </span>
+        </Tooltip>
       ),
     },
   ];
@@ -481,6 +487,7 @@ export function CollectionEditModal({
           loading={itemsLoading}
           columns={itemColumns}
           dataSource={items}
+          scroll={{ x: "max-content" }}
           locale={{ emptyText: <Empty description={t("collection.emptyItems")} /> }}
           pagination={{
             current: itemPage,

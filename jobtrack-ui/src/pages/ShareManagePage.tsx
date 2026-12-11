@@ -255,86 +255,94 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
     {
       title: t("common.actions"),
       key: "actions",
-      width: 300,
+      width: 210,
+      align: "center",
+      fixed: "right",
       render: (_, link) => (
-        <Space size={4} wrap>
-          <Button
-            size="small"
-            type="text"
-            icon={<MessageOutlined />}
-            loading={detailLoading && detail?.shareUuid === link.shareUuid}
-            onClick={() => void openComments(link)}
+        <Space size={2} wrap>
+          <Tooltip title={t("share.manage.viewComments")}>
+            <Button
+              size="small"
+              type="text"
+              icon={<MessageOutlined />}
+              loading={detailLoading && detail?.shareUuid === link.shareUuid}
+              onClick={() => void openComments(link)}
+            />
+          </Tooltip>
+          <Tooltip title={t("share.manage.share")}>
+            <Button
+              size="small"
+              type="text"
+              icon={<QrcodeOutlined />}
+              loading={sharingId === link.id}
+              onClick={() => void openShare(link)}
+            />
+          </Tooltip>
+          <Tooltip title={t("common.edit")}>
+            <Button
+              size="small"
+              type="text"
+              icon={<EditOutlined />}
+              onClick={() => startEdit(link)}
+            />
+          </Tooltip>
+          <Tooltip
+            title={
+              link.shareType === "collection"
+                ? t("collection.preview")
+                : t("share.manage.preview")
+            }
           >
-            {t("share.manage.viewComments")}
-          </Button>
-          <Button
-            size="small"
-            type="text"
-            icon={<QrcodeOutlined />}
-            loading={sharingId === link.id}
-            onClick={() => void openShare(link)}
-          >
-            {t("share.manage.share")}
-          </Button>
-          <Button
-            size="small"
-            type="text"
-            icon={<EditOutlined />}
-            onClick={() => startEdit(link)}
-          >
-            {t("common.edit")}
-          </Button>
-          <Button
-            size="small"
-            type="text"
-            icon={<EyeOutlined />}
-            onClick={() => window.open(sharePageUrl(link.shareUuid), "_blank")}
-          >
-            {link.shareType === "collection"
-              ? t("collection.preview")
-              : t("share.manage.preview")}
-          </Button>
+            <Button
+              size="small"
+              type="text"
+              icon={<EyeOutlined />}
+              onClick={() => window.open(sharePageUrl(link.shareUuid), "_blank")}
+            />
+          </Tooltip>
           <Tooltip title={t("common.copy")}>
             <Button
               size="small"
               type="text"
               icon={<CopyOutlined />}
               onClick={() => copyLink(link)}
-            >
-              {t("common.copy")}
-            </Button>
+            />
           </Tooltip>
           {link.enabled ? (
-            <Popconfirm
-              title={t("share.manage.closeConfirm")}
-              onConfirm={() => void toggleEnabled(link, false)}
-              okText={t("common.confirm")}
-              cancelText={t("common.cancel")}
-            >
-              <Button size="small" type="text" danger icon={<StopOutlined />}>
-                {t("share.manage.close")}
-              </Button>
-            </Popconfirm>
+            <Tooltip title={t("share.manage.close")}>
+              <span className="table-action-wrap">
+                <Popconfirm
+                  title={t("share.manage.closeConfirm")}
+                  onConfirm={() => void toggleEnabled(link, false)}
+                  okText={t("common.confirm")}
+                  cancelText={t("common.cancel")}
+                >
+                  <Button size="small" type="text" danger icon={<StopOutlined />} />
+                </Popconfirm>
+              </span>
+            </Tooltip>
           ) : (
-            <Button
-              size="small"
-              type="text"
-              icon={<CheckCircleOutlined />}
-              onClick={() => void toggleEnabled(link, true)}
-            >
-              {t("share.manage.reopen")}
-            </Button>
+            <Tooltip title={t("share.manage.reopen")}>
+              <Button
+                size="small"
+                type="text"
+                icon={<CheckCircleOutlined />}
+                onClick={() => void toggleEnabled(link, true)}
+              />
+            </Tooltip>
           )}
           {/* 已开启的链接禁止删除，点击时由 confirmDelete 提示先关闭。 */}
-          <Button
-            size="small"
-            type="text"
-            danger
-            icon={<DeleteOutlined />}
-            onClick={() => confirmDelete(link)}
-          >
-            {t("common.delete")}
-          </Button>
+          <Tooltip title={t("common.delete")}>
+            <span className="table-action-wrap">
+              <Button
+                size="small"
+                type="text"
+                danger
+                icon={<DeleteOutlined />}
+                onClick={() => confirmDelete(link)}
+              />
+            </span>
+          </Tooltip>
         </Space>
       ),
     },
@@ -360,6 +368,7 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
           dataSource={links}
           loading={loading}
           pagination={false}
+          scroll={{ x: "max-content" }}
           locale={{
             emptyText: <Empty description={t("share.manage.empty")} />,
           }}

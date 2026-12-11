@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   App as AntdApp,
   Button,
@@ -14,6 +14,7 @@ import { ReloadOutlined } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
 import { adminApi } from "../../api/admin";
 import type { OperationType, UserOperationLog } from "../../api/types";
+import { useTableQuery } from "../../hooks/useTableQuery";
 import { useI18n } from "../../i18n";
 import { errorMessage } from "../../utils/errors";
 
@@ -60,53 +61,68 @@ export function OperationLogTable({
   const { message } = AntdApp.useApp();
   const [rows, setRows] = useState<UserOperationLog[]>([]);
   const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(embedded ? 10 : 20);
-  const [type, setType] = useState("ALL");
-  const [keyword, setKeyword] = useState("");
-  const [range, setRange] = useState<[Dayjs, Dayjs] | null>(null);
+  // 操作记录筛选与分页写入地址栏，刷新后保持当前查询。
+  const [query, setQuery] = useTableQuery({
+    logType: "ALL",
+    logKeyword: "",
+    logFrom: "",
+    logTo: "",
+    logPage: 1,
+    logPageSize: embedded ? 10 : 20,
+  });
   const [loading, setLoading] = useState(true);
+  const [keywordInput, setKeywordInput] = useState(query.logKeyword);
 
   useEffect(() => {
+    setKeywordInput(query.logKeyword);
+  }, [query.logKeyword]);
+
+  // RangePicker 需要 Dayjs，URL 中仅保存日期文本，避免序列化时区问题。
+  const range = useMemo<[Dayjs, Dayjs] | null>(
+    () => (query.logFrom && query.logTo ? [dayjs(query.logFrom), dayjs(query.logTo)] : null),
+    [query.logFrom, query.logTo],
+  );
+
+  const load = useCallback(() => {
     setLoading(true);
-    const from = range?.[0]?.startOf("day").format("YYYY-MM-DDTHH:mm:ss");
-    const to = range?.[1]?.endOf("day").format("YYYY-MM-DDTHH:mm:ss");
+    const from = query.logFrom
+      ? dayjs(query.logFrom).startOf("day").format("YYYY-MM-DDTHH:mm:ss")
+      : undefined;
+    const to = query.logTo
+      ? dayjs(query.logTo).endOf("day").format("YYYY-MM-DDTHH:mm:ss")
+      : undefined;
     void adminApi
       .operations({
         userId,
-        type,
+        type: query.logType,
         from,
         to,
-        keyword: keyword || undefined,
-        page,
-        pageSize,
+        keyword: query.logKeyword || undefined,
+        page: query.logPage,
+        pageSize: query.logPageSize,
       })
       .then((data) => {
         setRows(data.items);
         setTotal(data.total);
-        setPage(data.page);
-        setPageSize(data.pageSize);
       })
       .catch((error) => message.error(errorMessage(error)))
       .finally(() => setLoading(false));
-  }, [userId, type, keyword, range, page, pageSize, message]);
+  }, [
+    message,
+    query.logFrom,
+    query.logKeyword,
+    query.logPage,
+    query.logPageSize,
+    query.logTo,
+    query.logType,
+    userId,
+  ]);
 
-  const refresh = () => {
-    // 通过改变页码外的空刷新不易触发，这里直接重新请求当前页。
-    setLoading(true);
-    const from = range?.[0]?.startOf("day").format("YYYY-MM-DDTHH:mm:ss");
-    const to = range?.[1]?.endOf("day").format("YYYY-MM-DDTHH:mm:ss");
-    void adminApi
-      .operations({ userId, type, from, to, keyword: keyword || undefined, page, pageSize })
-      .then((data) => {
-        setRows(data.items);
-        setTotal(data.total);
-        setPage(data.page);
-        setPageSize(data.pageSize);
-      })
-      .catch((error) => message.error(errorMessage(error)))
-      .finally(() => setLoading(false));
-  };
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const refresh = () => load();
 
   const typeOptions = useMemo(
     () => [
@@ -197,26 +213,29 @@ export function OperationLogTable({
               allowClear
               placeholder={t("admin.opSearch")}
               style={{ width: 220 }}
+              value={keywordInput}
+              onChange={(event) => setKeywordInput(event.target.value)}
               onSearch={(value) => {
-                setKeyword(value.trim());
-                setPage(1);
+                setQuery({ logKeyword: value.trim(), logPage: 1 });
               }}
             />
           )}
           <Select
-            value={type}
+            value={query.logType}
             style={{ width: 140 }}
             options={typeOptions}
             onChange={(value) => {
-              setType(value);
-              setPage(1);
+              setQuery({ logType: value, logPage: 1 });
             }}
           />
           <DatePicker.RangePicker
             value={range}
             onChange={(values) => {
-              setRange(values as [Dayjs, Dayjs] | null);
-              setPage(1);
+              setQuery({
+                logFrom: values?.[0]?.format("YYYY-MM-DD") ?? "",
+                logTo: values?.[1]?.format("YYYY-MM-DD") ?? "",
+                logPage: 1,
+              });
             }}
             placeholder={[t("admin.opFrom"), t("admin.opTo")]}
           />
@@ -237,14 +256,17 @@ export function OperationLogTable({
         scroll={{ x: userId ? 820 : 1040 }}
         locale={{ emptyText: t("admin.opEmpty") }}
         pagination={{
-          current: page,
-          pageSize,
+          current: query.logPage,
+          pageSize: query.logPageSize,
           total,
           showSizeChanger: true,
           pageSizeOptions: [10, 20, 50, 100],
           onChange: (nextPage, nextSize) => {
-            setPage(nextPage);
-            setPageSize(nextSize);
+            if (nextSize !== query.logPageSize) {
+              setQuery({ logPage: 1, logPageSize: nextSize });
+            } else {
+              setQuery({ logPage: nextPage });
+            }
           },
         }}
       />

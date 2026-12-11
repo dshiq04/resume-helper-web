@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { App as AntdApp, Button, Input, Popconfirm, Table, Tag, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import {
@@ -12,6 +12,7 @@ import { adminApi } from "../../api/admin";
 import { downloadBlob } from "../../api/client";
 import type { Resume } from "../../api/types";
 import { ResumeUploadModal } from "../../components/ResumeUploadModal";
+import { useTableQuery } from "../../hooks/useTableQuery";
 import { useI18n } from "../../i18n";
 import { errorMessage } from "../../utils/errors";
 
@@ -33,27 +34,35 @@ export function AdminUserResumesPanel({ userId }: { userId: string }) {
   const { message } = AntdApp.useApp();
   const [rows, setRows] = useState<Resume[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
+  // 搜索关键字同步到地址栏，刷新后保持当前查询。
+  const [query, setQuery] = useTableQuery({ resumeSearch: "" });
+  const [searchInput, setSearchInput] = useState(query.resumeSearch);
   const [downloading, setDownloading] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Resume | null>(null);
   const [preview, setPreview] = useState<Resume | null>(null);
 
-  const load = (keyword = search) => {
+  useEffect(() => {
+    setSearchInput(query.resumeSearch);
+  }, [query.resumeSearch]);
+
+  const load = useCallback(() => {
     setLoading(true);
     void adminApi
-      .resumes(userId, keyword || undefined)
+      .resumes(userId, query.resumeSearch || undefined)
       .then((data) => setRows(data.items))
       .catch((error) => message.error(errorMessage(error)))
       .finally(() => setLoading(false));
-  };
+  }, [message, query.resumeSearch, userId]);
 
   useEffect(() => {
-    load("");
+    load();
+  }, [load]);
+
+  useEffect(() => {
     // 预加载预览组件，点击文件名时不再出现加载占位。
     void import("../../components/ResumePreviewModal");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId]);
+  }, []);
 
   const download = async (record: Resume) => {
     setDownloading(record.id);
@@ -137,7 +146,7 @@ export function AdminUserResumesPanel({ userId }: { userId: string }) {
       title: t("admin.actions"),
       key: "actions",
       width: 126,
-      align: "right",
+      align: "center",
       fixed: "right",
       render: (_, record) => (
         <div className="row-actions">
@@ -184,9 +193,10 @@ export function AdminUserResumesPanel({ userId }: { userId: string }) {
           allowClear
           placeholder={t("admin.searchResumes")}
           style={{ width: 240 }}
+          value={searchInput}
+          onChange={(event) => setSearchInput(event.target.value)}
           onSearch={(value) => {
-            setSearch(value);
-            load(value);
+            setQuery({ resumeSearch: value });
           }}
         />
         <div className="admin-toolbar-right">
@@ -202,7 +212,7 @@ export function AdminUserResumesPanel({ userId }: { userId: string }) {
         columns={columns}
         dataSource={rows}
         pagination={false}
-        scroll={{ x: 1000 }}
+        scroll={{ x: "max-content" }}
         locale={{ emptyText: t("admin.noResumes") }}
       />
 

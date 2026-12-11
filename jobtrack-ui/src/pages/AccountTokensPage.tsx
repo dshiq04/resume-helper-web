@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   App as AntdApp,
   Button,
@@ -12,6 +12,7 @@ import {
   Switch,
   Table,
   Tag,
+  Tooltip,
   Typography,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -27,6 +28,7 @@ import {
 import dayjs, { type Dayjs } from "dayjs";
 import { accountApi } from "../api/account";
 import type { AccessToken, AccessTokenLog, TokenResource, TokenScope } from "../api/types";
+import { useTableQuery } from "../hooks/useTableQuery";
 import { useI18n } from "../i18n";
 import { errorMessage } from "../utils/errors";
 
@@ -65,23 +67,35 @@ export function AccountTokensPage() {
   const [created, setCreated] = useState<AccessToken | null>(null);
   const [logs, setLogs] = useState<AccessTokenLog[]>([]);
   const [logsLoading, setLogsLoading] = useState(true);
-  const [logResult, setLogResult] = useState<string>("");
-  const [logName, setLogName] = useState<string>("");
-  const [logPage, setLogPage] = useState(1);
+  // 调用记录的筛选与分页同步到地址栏，刷新后保持当前查询。
+  const [logQuery, setLogQuery] = useTableQuery({
+    tokenLogName: "",
+    tokenLogResult: "",
+    tokenLogPage: 1,
+  });
   const [logTotal, setLogTotal] = useState(0);
+  const [logNameInput, setLogNameInput] = useState(logQuery.tokenLogName);
 
-  const loadLogs = (page = logPage, name = logName, result = logResult) => {
+  useEffect(() => {
+    setLogNameInput(logQuery.tokenLogName);
+  }, [logQuery.tokenLogName]);
+
+  const loadLogs = useCallback(() => {
     setLogsLoading(true);
     void accountApi
-      .tokenLogs({ page, pageSize: 10, name: name || undefined, result: result || undefined })
+      .tokenLogs({
+        page: logQuery.tokenLogPage,
+        pageSize: 10,
+        name: logQuery.tokenLogName || undefined,
+        result: logQuery.tokenLogResult || undefined,
+      })
       .then((data) => {
         setLogs(data.items);
         setLogTotal(data.total);
-        setLogPage(data.page);
       })
       .catch((error) => message.error(errorMessage(error)))
       .finally(() => setLogsLoading(false));
-  };
+  }, [logQuery.tokenLogName, logQuery.tokenLogPage, logQuery.tokenLogResult, message]);
 
   useEffect(() => {
     void accountApi
@@ -89,9 +103,11 @@ export function AccountTokensPage() {
       .then(setTokens)
       .catch((error) => message.error(errorMessage(error)))
       .finally(() => setLoading(false));
-    loadLogs(1, "", "");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [message]);
+
+  useEffect(() => {
+    loadLogs();
+  }, [loadLogs]);
 
   const toggleToken = async (record: AccessToken, enabled: boolean) => {
     try {
@@ -254,18 +270,23 @@ export function AccountTokensPage() {
       {
         title: t("tokens.columnActions"),
         key: "actions",
-        width: 80,
-        align: "right",
+        width: 70,
+        align: "center",
+        fixed: "right",
         render: (_, record) => (
-          <Popconfirm
-            title={t("tokens.deleteConfirm")}
-            okText={t("common.confirm")}
-            cancelText={t("common.cancel")}
-            okButtonProps={{ danger: true }}
-            onConfirm={() => void deleteToken(record.id)}
-          >
-            <Button type="text" danger size="small" icon={<DeleteOutlined />} />
-          </Popconfirm>
+          <Tooltip title={t("common.delete")}>
+            <span className="table-action-wrap">
+              <Popconfirm
+                title={t("tokens.deleteConfirm")}
+                okText={t("common.confirm")}
+                cancelText={t("common.cancel")}
+                okButtonProps={{ danger: true }}
+                onConfirm={() => void deleteToken(record.id)}
+              >
+                <Button type="text" danger size="small" icon={<DeleteOutlined />} />
+              </Popconfirm>
+            </span>
+          </Tooltip>
         ),
       },
     ],
@@ -374,7 +395,7 @@ export function AccountTokensPage() {
           columns={columns}
           dataSource={tokens}
           pagination={false}
-          scroll={{ x: 980 }}
+          scroll={{ x: "max-content" }}
           locale={{
             emptyText: (
               <div className="token-empty">
@@ -398,17 +419,17 @@ export function AccountTokensPage() {
               allowClear
               placeholder={t("tokens.logNameFilter")}
               style={{ width: 170 }}
+              value={logNameInput}
+              onChange={(event) => setLogNameInput(event.target.value)}
               onSearch={(value) => {
-                setLogName(value);
-                loadLogs(1, value);
+                setLogQuery({ tokenLogName: value, tokenLogPage: 1 });
               }}
             />
             <Select
-              value={logResult}
+              value={logQuery.tokenLogResult}
               style={{ width: 130 }}
               onChange={(value) => {
-                setLogResult(value);
-                loadLogs(1, logName, value);
+                setLogQuery({ tokenLogResult: value, tokenLogPage: 1 });
               }}
               options={[
                 { value: "", label: t("tokens.allResults") },
@@ -419,7 +440,7 @@ export function AccountTokensPage() {
                 { value: "banned", label: t("admin.logBanned") },
               ]}
             />
-            <Button icon={<ReloadOutlined />} onClick={() => loadLogs(logPage)}>
+            <Button icon={<ReloadOutlined />} onClick={loadLogs}>
               {t("tokens.refresh")}
             </Button>
           </div>
@@ -431,12 +452,12 @@ export function AccountTokensPage() {
           columns={logColumns}
           dataSource={logs}
           pagination={{
-            current: logPage,
+            current: logQuery.tokenLogPage,
             pageSize: 10,
             total: logTotal,
             showSizeChanger: false,
             showTotal: (total) => t("tokens.logTotal", { total }),
-            onChange: (page) => loadLogs(page),
+            onChange: (page) => setLogQuery({ tokenLogPage: page }),
           }}
           scroll={{ x: 860 }}
           locale={{

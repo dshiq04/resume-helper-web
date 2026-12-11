@@ -24,15 +24,13 @@ import { PageHeader } from "../components/PageHeader";
 import { QuickEntryModal } from "../components/QuickEntryModal";
 import { StatsCards } from "../components/StatsCards";
 import { useMediaQuery } from "../hooks/useMediaQuery";
+import { useTableQuery } from "../hooks/useTableQuery";
 import { useI18n } from "../i18n";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import {
   clearSelection,
   fetchApplications,
   removeLocal,
-  setFilter,
-  setPage,
-  setPageSize,
   setSelectedKeys,
 } from "../store/slices/applicationsSlice";
 import { errorMessage } from "../utils/errors";
@@ -95,9 +93,30 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
   const total = useAppSelector((state) => state.applications.total);
   const loading = useAppSelector((state) => state.applications.loading);
   const selectedKeys = useAppSelector((state) => state.applications.selectedKeys);
-  const filters = useAppSelector((state) => state.applications.filters);
+  // 查询条件以地址栏为准：刷新或前进后退时从 URL 还原，条件变化时同步写回 URL。
+  const [filters, setFilters] = useTableQuery<{
+    search: string;
+    status: Status | "all";
+    channel: string;
+    from: string;
+    to: string;
+    page: number;
+    pageSize: number;
+  }>({
+    search: "",
+    status: "all",
+    channel: "",
+    from: "",
+    to: "",
+    page: 1,
+    pageSize: 10,
+  });
 
   const [searchInput, setSearchInput] = useState(filters.search);
+
+  useEffect(() => {
+    setSearchInput(filters.search);
+  }, [filters.search]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editing, setEditing] = useState<Application | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
@@ -117,6 +136,22 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
       ),
     [t],
   );
+
+  // 筛选条件变化后回到第一页，并清空上一批选中项。
+  const applyFilter = (patch: Partial<typeof filters>) => {
+    dispatch(clearSelection());
+    setFilters({ page: 1, ...patch });
+  };
+
+  const changePage = (nextPage: number) => {
+    dispatch(clearSelection());
+    setFilters({ page: nextPage });
+  };
+
+  const changePageSize = (nextSize: number) => {
+    dispatch(clearSelection());
+    setFilters({ page: 1, pageSize: nextSize });
+  };
 
   // 切换投递分类后，上一分类的选中项已不可见，必须清空，避免批量操作误伤。
   useEffect(() => {
@@ -334,19 +369,19 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
             allowClear
             value={searchInput}
             onChange={(event) => setSearchInput(event.target.value)}
-            onSearch={(value) => dispatch(setFilter({ search: value.trim() }))}
+            onSearch={(value) => applyFilter({ search: value.trim() })}
             placeholder={t("dash.searchPlaceholder")}
           />
           <Select
             className="toolbar-select"
             value={filters.status}
-            onChange={(value) => dispatch(setFilter({ status: value }))}
+            onChange={(value) => applyFilter({ status: value })}
             options={[{ value: "all", label: t("dash.allStatus") }, ...statusOptions]}
           />
           <Select
             className="toolbar-select"
             value={filters.channel}
-            onChange={(value) => dispatch(setFilter({ channel: value }))}
+            onChange={(value) => applyFilter({ channel: value })}
             options={[
               { value: "", label: t("dash.allChannel") },
               ...CHANNELS.map((value) => ({ value, label: value })),
@@ -362,14 +397,12 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
             }
             onChange={(values) => {
               if (values && values[0] && values[1]) {
-                dispatch(
-                  setFilter({
-                    from: values[0].startOf("day").format("YYYY-MM-DD HH:mm:ss"),
-                    to: values[1].endOf("day").format("YYYY-MM-DD HH:mm:ss"),
-                  }),
-                );
+                applyFilter({
+                  from: values[0].startOf("day").format("YYYY-MM-DD HH:mm:ss"),
+                  to: values[1].endOf("day").format("YYYY-MM-DD HH:mm:ss"),
+                });
               } else {
-                dispatch(setFilter({ from: "", to: "" }));
+                applyFilter({ from: "", to: "" });
               }
             }}
             placeholder={[t("dash.startDate"), t("dash.endDate")]}
@@ -393,7 +426,7 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
             icon={<FilterOutlined />}
             onClick={() => {
               setSearchInput("");
-              dispatch(setFilter({ search: "", status: "all", channel: "", from: "", to: "" }));
+              applyFilter({ search: "", status: "all", channel: "", from: "", to: "" });
             }}
           >
             {t("common.reset")}
@@ -490,9 +523,9 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
                   pageSizeOptions={[10, 20, 50, 100]}
                   onChange={(nextPage, nextSize) => {
                     if (nextSize !== filters.pageSize) {
-                      dispatch(setPageSize(nextSize));
+                      changePageSize(nextSize);
                     } else {
-                      dispatch(setPage(nextPage));
+                      changePage(nextPage);
                     }
                   }}
                 />
@@ -508,8 +541,8 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
             loading={loading}
             selectedKeys={selectedKeys}
             onSelectionChange={(keys) => dispatch(setSelectedKeys(keys))}
-            onPageChange={(page) => dispatch(setPage(page))}
-            onPageSizeChange={(size) => dispatch(setPageSize(size))}
+            onPageChange={(page) => changePage(page)}
+            onPageSizeChange={(size) => changePageSize(size)}
             onView={(record) => navigate(`/applications/${record.id}`)}
             onEdit={openEdit}
             onDelete={(record) => void handleDelete(record)}

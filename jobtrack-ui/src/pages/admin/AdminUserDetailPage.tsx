@@ -69,7 +69,7 @@ export function AdminUserDetailPage() {
   const { user: currentUser } = useAuth();
   const params = useParams();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab");
   const userId = params.id && /^[0-9]{1,50}$/.test(params.id) ? params.id : null;
   const [accountForm] = Form.useForm<AccountValues>();
@@ -92,13 +92,17 @@ export function AdminUserDetailPage() {
       return;
     }
     setLoading(true);
-    setTab(requestedTab || "profile");
     void adminApi
       .user(userId)
       .then(setDetail)
       .catch((error) => message.error(errorMessage(error)))
       .finally(() => setLoading(false));
-  }, [userId, message, requestedTab]);
+  }, [userId, message]);
+
+  // 页签由地址栏参数决定：刷新或分享链接时能回到同一页签。
+  useEffect(() => {
+    setTab(requestedTab || "profile");
+  }, [userId, requestedTab]);
 
   // 详情返回后表单才挂载，这里统一回填一次，避免在未挂载时 setFieldsValue。
   const loadedUserId = detail?.user.id;
@@ -133,6 +137,22 @@ export function AdminUserDetailPage() {
       setTab("profile");
     }
   }, [detail, tab, currentUser]);
+
+  const changeTab = (next: string) => {
+    setTab(next);
+    setSearchParams(
+      (previous) => {
+        const params = new URLSearchParams(previous);
+        if (next === "profile") {
+          params.delete("tab");
+        } else {
+          params.set("tab", next);
+        }
+        return params;
+      },
+      { replace: true },
+    );
+  };
 
   const saveAccount = async (values: AccountValues) => {
     if (!userId) return;
@@ -552,7 +572,7 @@ export function AdminUserDetailPage() {
       ) : user ? (
         <Tabs
           activeKey={tab}
-          onChange={setTab}
+          onChange={changeTab}
           className="admin-detail-tabs"
           items={[
             { key: "profile", label: t("admin.tabProfile"), children: profileTab },

@@ -15,6 +15,7 @@ import { visitorId as getVisitorId } from "../api/share";
 import type { JobFairCompany, JobFairPublicView } from "../api/types";
 import { ApiError } from "../api/client";
 import { JobFairCommentSection } from "../components/JobFairCommentSection";
+import { JobFairPositionTags } from "../components/JobFairPositionTags";
 import { JobFairPrintButton } from "../components/JobFairPrintButton";
 import { JobFairStatusTag } from "../components/JobFairStatusTag";
 import { PageHeader } from "../components/PageHeader";
@@ -126,9 +127,15 @@ export function JobFairSharedPage() {
       },
       {
         title: t("jobFair.detail.position"),
-        dataIndex: "position",
-        width: 200,
-        render: (value?: string) => value || "—",
+        dataIndex: "positions",
+        width: 300,
+        render: (_, record) => (
+          <JobFairPositionTags
+            positions={record.positions}
+            fallback={record.position}
+            empty={t("common.none")}
+          />
+        ),
       },
       {
         title: t("jobFair.detail.contact"),
@@ -263,7 +270,7 @@ export function JobFairSharedPage() {
               columns={companyColumns}
               dataSource={companies}
               pagination={false}
-              scroll={{ x: 1050 }}
+              scroll={{ x: 1150 }}
             />
           </div>
         )}

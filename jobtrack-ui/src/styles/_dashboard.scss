@@ -401,6 +401,16 @@
   align-items: center;
   gap: 2px;
 }
+/* 表格操作列：固定列内按钮居中，窄屏时自动换行，避免文字被裁剪。 */
+.ant-table .row-actions {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+/* 操作按钮只保留图标，文字通过 Tooltip 展示；包裹层保证禁用态也能显示提示。 */
+.table-action-wrap {
+  display: inline-flex;
+  align-items: center;
+}
 
 /* ---------- Cards (compact list) ---------- */
 .application-cards {
