@@ -17,7 +17,9 @@ export function AccountPage() {
       ? "two-factor"
       : path.endsWith("/tokens")
         ? "tokens"
-        : "profile";
+        : path.endsWith("/resume")
+          ? "resume"
+          : "profile";
 
   return (
     <>
@@ -32,6 +34,7 @@ export function AccountPage() {
         onChange={(key) => navigate(`/account/${key}`)}
         items={[
           { key: "profile", label: t("account.profileTab") },
+          { key: "resume", label: "个人简历" },
           { key: "two-factor", label: t("account.twoFactorTab") },
           { key: "tokens", label: t("account.tokensTab") },
           { key: "cancel", label: t("account.cancelTab") },

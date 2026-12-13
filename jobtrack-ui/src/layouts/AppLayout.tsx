@@ -22,6 +22,7 @@ import {
   MonitorOutlined,
   MoonOutlined,
   ProfileOutlined,
+  SearchOutlined,
   SettingOutlined,
   ShareAltOutlined,
   SafetyCertificateOutlined,
@@ -45,6 +46,7 @@ import {
 import type { PageTab } from "../store/slices/tabsSlice";
 import { useAuth } from "../context/AuthContext";
 import { useMediaQuery } from "../hooks/useMediaQuery";
+import { UserSearchModal } from "../features/profile/UserSearchModal";
 import { useI18n } from "../i18n";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { loadOnline } from "../store/slices/metaSlice";
@@ -83,6 +85,7 @@ const PATH_KEYS: Record<string, string> = {
   "/settings": "nav.settings",
   "/account": "account.title",
   "/account/profile": "account.profileTab",
+  "/account/resume": "个人简历",
   "/account/two-factor": "account.twoFactorTab",
   "/account/tokens": "account.tokensTab",
   "/admin": "admin.title",
@@ -109,6 +112,7 @@ const PATH_CRUMB: Record<string, { group?: string; key: string }> = {
   "/settings": { key: "nav.settings" },
   "/account": { group: "nav.account", key: "account.title" },
   "/account/profile": { group: "nav.account", key: "account.profileTab" },
+  "/account/resume": { group: "nav.account", key: "个人简历" },
   "/account/two-factor": { group: "nav.account", key: "account.twoFactorTab" },
   "/account/tokens": { group: "nav.account", key: "account.tokensTab" },
   "/admin": { group: "admin.group", key: "admin.title" },
@@ -157,6 +161,7 @@ export function AppLayout() {
   const rail = !isMobile && (isTablet || collapsed);
   const tabs = useAppSelector((state) => state.tabs.tabs);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [userSearchOpen, setUserSearchOpen] = useState(false);
   const [openKeys, setOpenKeys] = useState<string[]>([
     "group:applications",
     "group:resumes",
@@ -378,6 +383,11 @@ export function AppLayout() {
                 label: t("account.profileTab"),
               },
               {
+                key: "/account/resume",
+                icon: <FileTextOutlined />,
+                label: "个人简历",
+              },
+              {
                 key: "/account/two-factor",
                 icon: <SafetyCertificateOutlined />,
                 label: t("account.twoFactorTab"),
@@ -386,6 +396,11 @@ export function AppLayout() {
                 key: "/account/tokens",
                 icon: <KeyOutlined />,
                 label: t("account.tokensTab"),
+              },
+              {
+                key: "search-user",
+                icon: <SearchOutlined />,
+                label: "查询他人",
               },
               { type: "divider" },
               {
@@ -398,6 +413,10 @@ export function AppLayout() {
             onClick: ({ key }) => {
               if (key === "logout") {
                 void handleLogout();
+                return;
+              }
+              if (key === "search-user") {
+                setUserSearchOpen(true);
                 return;
               }
               navigate(key);
@@ -590,6 +609,8 @@ export function AppLayout() {
           {sidebarContent}
         </div>
       </Drawer>
+
+      <UserSearchModal open={userSearchOpen} onClose={() => setUserSearchOpen(false)} />
     </div>
   );
 }

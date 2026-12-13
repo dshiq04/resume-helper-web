@@ -2,19 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import {
   App as AntdApp,
   Button,
-  DatePicker,
   Form,
   Input,
-  InputNumber,
   Segmented,
   Select,
   Tag,
 } from "antd";
-import dayjs, { type Dayjs } from "dayjs";
+import { EyeOutlined } from "@ant-design/icons";
 import { useNavigate } from "react-router-dom";
 import { accountApi } from "../api/account";
 import { authApi } from "../api/auth";
-import type { UserProfile } from "../api/types";
 import { useAuth } from "../context/AuthContext";
 import { useI18n } from "../i18n";
 import { COUNTRY_CODES, joinPhone, splitPhone } from "../utils/countryCodes";
@@ -24,11 +21,6 @@ import {
   FULL_PHONE_PATTERN,
   LOCAL_PHONE_PATTERN,
 } from "../utils/validation";
-
-interface ProfileValues extends Omit<UserProfile, "birthday" | "availableDate"> {
-  birthday?: Dayjs;
-  availableDate?: Dayjs;
-}
 
 interface ContactValues {
   countryCode: string;
@@ -53,13 +45,10 @@ export function AccountProfilePage() {
   const { message } = AntdApp.useApp();
   const { user, refreshUser, clearSession } = useAuth();
   const navigate = useNavigate();
-  const [profileForm] = Form.useForm<ProfileValues>();
   const [contactForm] = Form.useForm<ContactValues>();
   const [passwordForm] = Form.useForm<PasswordValues>();
   const contactType = Form.useWatch("contactType", passwordForm) ?? "phone";
-  const [savingProfile, setSavingProfile] = useState(false);
   const [savingContact, setSavingContact] = useState(false);
-  const [profileSnapshot, setProfileSnapshot] = useState<UserProfile | null>(null);
   const [avatarUrl, setAvatarUrl] = useState("");
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const avatarInput = useRef<HTMLInputElement>(null);
@@ -70,21 +59,15 @@ export function AccountProfilePage() {
       .profile()
       .then((profile) => {
         setAvatarUrl(profile.avatarUrl || "");
-        setProfileSnapshot(profile);
         const phone = splitPhone(profile.phone);
         contactForm.setFieldsValue({
           countryCode: phone.countryCode,
           phone: phone.phone,
           email: profile.email ?? "",
         });
-        profileForm.setFieldsValue({
-          ...profile,
-          birthday: profile.birthday ? dayjs(profile.birthday) : undefined,
-          availableDate: profile.availableDate ? dayjs(profile.availableDate) : undefined,
-        });
       })
       .catch((error) => message.error(errorMessage(error)));
-  }, [message, profileForm, contactForm]);
+  }, [message, contactForm]);
 
   const uploadAvatar = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -105,27 +88,6 @@ export function AccountProfilePage() {
     }
   };
 
-  const saveProfile = async (values: ProfileValues) => {
-    setSavingProfile(true);
-    try {
-      const saved = await accountApi.saveProfile({
-        ...(profileSnapshot ?? ({} as UserProfile)),
-        ...(values as unknown as UserProfile),
-        // 联系方式只能通过「账号与安全 → 联系方式」修改，这里不下发。
-        phone: undefined,
-        email: undefined,
-        birthday: values.birthday ? values.birthday.format("YYYY-MM-DD") : null,
-        availableDate: values.availableDate ? values.availableDate.format("YYYY-MM-DD") : null,
-      });
-      setProfileSnapshot(saved);
-      message.success(t("settings.saved"));
-    } catch (error) {
-      message.error(errorMessage(error));
-    } finally {
-      setSavingProfile(false);
-    }
-  };
-
   const saveContact = async (values: ContactValues) => {
     if (!values.phone.trim() && !values.email.trim()) {
       message.warning(t("auth.contactRequired"));
@@ -142,7 +104,6 @@ export function AccountProfilePage() {
         phone: local ? phone : "",
         email: values.email.trim() || undefined,
       });
-      setProfileSnapshot(saved);
       const fallback = splitPhone(saved.phone);
       contactForm.setFieldsValue({
         countryCode: fallback.countryCode,
@@ -231,6 +192,16 @@ export function AccountProfilePage() {
           />
           <Button loading={uploadingAvatar} onClick={() => avatarInput.current?.click()}>
             {t("account.avatarButton")}
+          </Button>
+          <Button
+            icon={<EyeOutlined />}
+            onClick={() => {
+              if (user?.id) {
+                window.open(`/u/${user.id}`, "_blank", "noopener");
+              }
+            }}
+          >
+            预览个人主页
           </Button>
           <p className="setting-hint">{t("account.avatarHint")}</p>
         </section>
@@ -366,125 +337,6 @@ export function AccountProfilePage() {
         </section>
       </div>
 
-      <section className="setting-card account-profile-card">
-        <div className="setting-card-head">
-          <h2>{t("account.profileTab")}</h2>
-        </div>
-        <Form form={profileForm} layout="vertical" onFinish={saveProfile} requiredMark={false}>
-          <div className="form-section-label">{t("account.basicInfo")}</div>
-          <div className="form-grid two">
-            <Form.Item name="realName" label={t("account.realName")}>
-              <Input maxLength={64} />
-            </Form.Item>
-            <Form.Item name="gender" label={t("account.gender")}>
-              <Select
-                allowClear
-                options={[
-                  { value: "male", label: t("account.male") },
-                  { value: "female", label: t("account.female") },
-                  { value: "other", label: t("account.other") },
-                ]}
-              />
-            </Form.Item>
-            <Form.Item name="birthday" label={t("account.birthday")}>
-              <DatePicker style={{ width: "100%" }} />
-            </Form.Item>
-            <Form.Item name="location" label={t("account.city")}>
-              <Input maxLength={64} />
-            </Form.Item>
-            <Form.Item name="hometown" label={t("account.hometown")}>
-              <Input maxLength={64} />
-            </Form.Item>
-            <Form.Item name="wechat" label={t("account.wechat")}>
-              <Input maxLength={64} />
-            </Form.Item>
-          </div>
-
-          <div className="form-section-label">{t("account.jobIntention")}</div>
-          <div className="form-grid two">
-            <Form.Item name="targetPosition" label={t("account.targetPosition")}>
-              <Input maxLength={128} />
-            </Form.Item>
-            <Form.Item name="expectedSalary" label={t("account.expectedSalary")}>
-              <Input maxLength={64} placeholder="20-30K" />
-            </Form.Item>
-            <Form.Item name="workMode" label={t("account.workMode")}>
-              <Select
-                allowClear
-                options={[
-                  { value: "onsite", label: t("account.workOnsite") },
-                  { value: "hybrid", label: t("account.workHybrid") },
-                  { value: "remote", label: t("account.workRemote") },
-                ]}
-              />
-            </Form.Item>
-            <Form.Item name="jobStatus" label={t("account.jobStatus")}>
-              <Select
-                allowClear
-                options={[
-                  { value: "looking", label: t("account.statusLooking") },
-                  { value: "employed", label: t("account.statusEmployed") },
-                  { value: "student", label: t("account.statusStudent") },
-                ]}
-              />
-            </Form.Item>
-            <Form.Item name="availableDate" label={t("account.availableDate")}>
-              <DatePicker style={{ width: "100%" }} />
-            </Form.Item>
-            <Form.Item name="experienceYears" label={t("account.experienceYears")}>
-              <InputNumber min={0} max={60} style={{ width: "100%" }} />
-            </Form.Item>
-            <Form.Item name="currentCompany" label={t("account.currentCompany")}>
-              <Input maxLength={128} />
-            </Form.Item>
-            <Form.Item name="currentTitle" label={t("account.currentTitle")}>
-              <Input maxLength={128} />
-            </Form.Item>
-          </div>
-
-          <div className="form-section-label">{t("account.education")}</div>
-          <div className="form-grid two">
-            <Form.Item name="school" label={t("account.school")}>
-              <Input maxLength={128} />
-            </Form.Item>
-            <Form.Item name="major" label={t("account.major")}>
-              <Input maxLength={128} />
-            </Form.Item>
-            <Form.Item name="degree" label={t("account.degree")}>
-              <Input maxLength={32} />
-            </Form.Item>
-            <Form.Item name="graduationYear" label={t("account.graduationYear")}>
-              <InputNumber min={1950} max={2100} style={{ width: "100%" }} />
-            </Form.Item>
-          </div>
-
-          <div className="form-section-label">{t("account.links")}</div>
-          <div className="form-grid two">
-            <Form.Item name="website" label={t("account.website")}>
-              <Input maxLength={255} />
-            </Form.Item>
-            <Form.Item name="github" label={t("account.github")}>
-              <Input maxLength={128} />
-            </Form.Item>
-            <Form.Item name="linkedin" label={t("account.linkedin")}>
-              <Input maxLength={128} />
-            </Form.Item>
-            <Form.Item name="languages" label={t("account.languages")}>
-              <Input maxLength={255} placeholder="中文 / English" />
-            </Form.Item>
-            <Form.Item name="skills" label={t("account.skills")} className="span-2">
-              <Input.TextArea rows={2} maxLength={1000} />
-            </Form.Item>
-            <Form.Item name="bio" label={t("account.bio")} className="span-2">
-              <Input.TextArea rows={4} maxLength={2000} />
-            </Form.Item>
-          </div>
-
-          <Button type="primary" htmlType="submit" loading={savingProfile}>
-            {t("account.saveProfile")}
-          </Button>
-        </Form>
-      </section>
     </div>
   );
 }

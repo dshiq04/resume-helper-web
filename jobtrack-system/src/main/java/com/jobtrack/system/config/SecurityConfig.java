@@ -107,7 +107,9 @@ public class SecurityConfig {
                                 "/api/tokens/validate",
                                 "/api/avatar/**",
                                 "/api/health",
-                                "/api/config")
+                                "/api/config",
+                                // 公开个人主页：访客无需登录即可查看公开简历与公开分享内容。
+                                "/api/public-profiles/**")
                         .permitAll()
                         // 监控看板：独立监控令牌由控制器校验；关闭 monitor.enabled 时路由不存在。
                         .requestMatchers("/api/monitor/login", "/api/monitor/logout").permitAll()
@@ -160,7 +162,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/stats", "/api/stats/**")
                         .access(ResourceScopeAuthorizationManager.of("statistics"))
                         .requestMatchers("/api/account/profile", "/api/account/contact",
-                                "/api/account/avatar")
+                                "/api/account/avatar", "/api/account/resume")
                         .access(ResourceScopeAuthorizationManager.of("profile"))
                         // 其余授权码权限由 SCOPE_* 权限控制：读接口需要 read/readwrite，
                         // 写接口需要 write/readwrite；JWT 登录用户拥有全部 SCOPE。

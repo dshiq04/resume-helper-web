@@ -91,16 +91,6 @@
   border-top: 1px dashed var(--line);
 }
 
-.account-profile-card {
-  .form-grid .span-2 {
-    grid-column: 1 / -1;
-  }
-
-  .ant-form-item {
-    margin-bottom: 14px;
-  }
-}
-
 .account-tokens-head {
   display: flex;
   align-items: flex-start;
