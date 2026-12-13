@@ -51,7 +51,10 @@ variables:
 # =====================================================================
 cleanup-old:
   stage: cleanup
-  image: docker:27-cli
+  # pull_policy: if-not-present —— runner 本地已有该镜像时直接复用，避免每次流水线重复拉取
+  image:
+    name: docker:27-cli
+    pull_policy: if-not-present
   tags: [docker]
   script:
     - echo "== 删除旧后端容器 =="
@@ -75,7 +78,9 @@ cleanup-old:
 # =====================================================================
 build-backend:
   stage: build
-  image: docker:27-cli
+  image:
+    name: docker:27-cli
+    pull_policy: if-not-present
   tags: [docker]
   variables:
     # 启用 BuildKit，Dockerfile 里用 cache mount 复用 Maven 依赖
@@ -90,7 +95,9 @@ build-backend:
 # =====================================================================
 build-frontend:
   stage: build
-  image: node:22-alpine
+  image:
+    name: node:22-alpine
+    pull_policy: if-not-present
   tags: [docker]
   cache:
     key:
@@ -118,7 +125,9 @@ build-frontend:
 # =====================================================================
 deploy-backend:
   stage: deploy
-  image: docker:27-cli
+  image:
+    name: docker:27-cli
+    pull_policy: if-not-present
   tags: [docker]
   # 镜像已在 build-backend 阶段构建到宿主 docker daemon 上，无需 artifact
   script:
@@ -166,7 +175,9 @@ deploy-backend:
 # =====================================================================
 deploy-frontend:
   stage: deploy
-  image: docker:27-cli
+  image:
+    name: docker:27-cli
+    pull_policy: if-not-present
   tags: [docker]
   dependencies: [build-frontend]
   script:
@@ -211,7 +222,9 @@ deploy-frontend:
 # =====================================================================
 cleanup-node_modules:
   stage: .post
-  image: node:22-alpine
+  image:
+    name: node:22-alpine
+    pull_policy: if-not-present
   tags: [docker]
   when: always
   script:
