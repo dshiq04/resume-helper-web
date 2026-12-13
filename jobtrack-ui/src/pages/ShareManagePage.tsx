@@ -477,8 +477,9 @@ function ShareEditModal({
     try {
       const input = {
         requestId,
-        startAt: range ? range[0].startOf("day").toISOString() : null,
-        endAt: range ? range[1].endOf("day").toISOString() : null,
+        // 本地墙上时间，避免后端 LocalDateTime 丢弃 Z 后有效期偏移 8 小时。
+        startAt: range ? range[0].startOf("day").format("YYYY-MM-DDTHH:mm:ss") : null,
+        endAt: range ? range[1].endOf("day").format("YYYY-MM-DDTHH:mm:ss") : null,
         isPublic,
         // 公开链接可清除密码；未公开链接必须保留非空密码。
         password: isPublic ? "" : password,

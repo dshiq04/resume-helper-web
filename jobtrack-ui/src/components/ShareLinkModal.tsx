@@ -81,8 +81,13 @@ export function ShareLinkModal({
       const values = await form.validateFields();
       const input: ShareLinkInput = {
         requestId,
-        startAt: values.range?.[0] ? values.range[0].startOf("day").toISOString() : null,
-        endAt: values.range?.[1] ? values.range[1].endOf("day").toISOString() : null,
+        // 发送本地墙上时间：后端用 LocalDateTime 保存，转成 UTC 会整体偏移 8 小时。
+        startAt: values.range?.[0]
+          ? values.range[0].startOf("day").format("YYYY-MM-DDTHH:mm:ss")
+          : null,
+        endAt: values.range?.[1]
+          ? values.range[1].endOf("day").format("YYYY-MM-DDTHH:mm:ss")
+          : null,
         isPublic: values.isPublic,
         // 公开链接不需要密码；未公开时必须填写（表单层已校验）。
         password: values.isPublic ? undefined : values.password,

@@ -30,6 +30,8 @@
         <hutool.version>5.8.48</hutool.version>
         <minio.version>8.5.17</minio.version>
         <poi.version>5.5.1</poi.version>
+        <!-- 与 POI 5.5.1 传递依赖的版本保持一致，显式声明用于读取 xlsx 中央目录。 -->
+        <commons-compress.version>1.28.0</commons-compress.version>
         <fesod.version>2.0.2-incubating</fesod.version>
         <springdoc.version>3.2.1</springdoc.version>
         <!-- springdoc 3.2.1 依赖的 swagger-annotations 版本，仅需注解时单独引用 -->

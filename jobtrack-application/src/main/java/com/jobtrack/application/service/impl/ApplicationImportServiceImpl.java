@@ -23,6 +23,9 @@ import org.apache.fesod.sheet.read.listener.ReadListener;
 import org.apache.fesod.sheet.write.handler.SheetWriteHandler;
 import org.apache.fesod.sheet.write.metadata.holder.WriteSheetHolder;
 import org.apache.fesod.sheet.write.metadata.holder.WriteWorkbookHolder;
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
+import org.apache.commons.compress.archivers.zip.ZipFile;
+import org.apache.commons.compress.utils.SeekableInMemoryByteChannel;
 import org.apache.poi.ss.usermodel.DataValidation;
 import org.apache.poi.ss.usermodel.DataValidationConstraint;
 import org.apache.poi.ss.usermodel.DataValidationHelper;
@@ -40,10 +43,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Enumeration;
 import java.util.List;
 import java.util.Locale;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 
 /**
  * 投递台账 Excel 导入与导出：模板列为 年度 / 投递类型 / 公司 / 投递地址 / 时间。
@@ -338,16 +340,24 @@ public class ApplicationImportServiceImpl implements ApplicationImportService {
     /**
      * 校验 xlsx 的 OOXML 结构并限制解压规模，避免仅凭 PK 头就放行任意 ZIP
      * （压缩炸弹 / 非 Excel 内容）。
+     *
+     * <p>Fesod 写出的 xlsx 在本地文件头中把未压缩大小记为 0，但中央目录中的
+     * 大小是正确的。{@link java.util.zip.ZipInputStream} 顺序读取时会据此认为
+     * 条目已经结束，遇到真实数据就抛 “invalid entry size”；因此这里改用基于
+     * 中央目录的 {@link ZipFile}，既能读取系统自己生成的模板与导出文件，也能
+     * 继续限制条目数与解压总大小。</p>
      */
     private boolean isValidXlsx(byte[] content) {
         boolean hasContentTypes = false;
         boolean hasWorkbook = false;
         int entries = 0;
         long totalUncompressed = 0;
-        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(content))) {
-            ZipEntry entry;
-            byte[] buffer = new byte[8192];
-            while ((entry = zip.getNextEntry()) != null) {
+        try (ZipFile zip = ZipFile.builder()
+                .setSeekableByteChannel(new SeekableInMemoryByteChannel(content))
+                .get()) {
+            Enumeration<ZipArchiveEntry> items = zip.getEntries();
+            while (items.hasMoreElements()) {
+                ZipArchiveEntry entry = items.nextElement();
                 entries++;
                 if (entries > MAX_ZIP_ENTRIES) {
                     return false;
@@ -359,14 +369,17 @@ public class ApplicationImportServiceImpl implements ApplicationImportService {
                 if ("xl/workbook.xml".equals(name)) {
                     hasWorkbook = true;
                 }
-                int read;
-                while ((read = zip.read(buffer)) != -1) {
-                    totalUncompressed += read;
-                    if (totalUncompressed > MAX_UNCOMPRESSED_BYTES) {
-                        return false;
+                // 逐个读取条目并统计真实解压大小，避免伪造中央目录大小绕过压缩炸弹限制。
+                try (InputStream entryInput = zip.getInputStream(entry)) {
+                    byte[] buffer = new byte[8192];
+                    int read;
+                    while ((read = entryInput.read(buffer)) != -1) {
+                        totalUncompressed += read;
+                        if (totalUncompressed > MAX_UNCOMPRESSED_BYTES) {
+                            return false;
+                        }
                     }
                 }
-                zip.closeEntry();
             }
         } catch (Exception exception) {
             return false;
