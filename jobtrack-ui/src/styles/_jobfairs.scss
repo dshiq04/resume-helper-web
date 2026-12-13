@@ -230,6 +230,13 @@
 .job-fair-positions-table .job-fair-position-field {
   margin-bottom: 0;
 }
+.job-fair-positions-table td {
+  vertical-align: top;
+}
+.job-fair-positions-table textarea.ant-input {
+  line-height: 1.6;
+  resize: vertical;
+}
 .job-fair-positions-table .ant-form-item-explain {
   font-size: 11px;
 }

@@ -174,10 +174,14 @@ export function JobFairCompanyModal({
     },
     {
       title: t("jobFair.detail.positionRequirement"),
-      width: 230,
+      width: 260,
       render: (_: unknown, field: PositionField) => (
         <Form.Item name={[field.name, "requirement"]} className="job-fair-position-field">
-          <Input maxLength={1000} placeholder={t("jobFair.detail.positionRequirementPlaceholder")} />
+          <Input.TextArea
+            maxLength={1000}
+            autoSize={{ minRows: 2, maxRows: 6 }}
+            placeholder={t("jobFair.detail.positionRequirementPlaceholder")}
+          />
         </Form.Item>
       ),
     },
