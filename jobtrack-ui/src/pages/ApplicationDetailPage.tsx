@@ -220,13 +220,7 @@ export function ApplicationDetailPage({ adminUserId }: { adminUserId?: string } 
           items={history?.items ?? []}
           current={record.status}
           missingStatuses={history?.missingStatuses ?? []}
-          onFill={() => {
-            fillForm.setFieldsValue({
-              status: history?.missingStatuses?.[0],
-              changedAt: dayjs(),
-            });
-            setFillOpen(true);
-          }}
+          onFill={() => setFillOpen(true)}
         />
       </div>
 
@@ -242,6 +236,8 @@ export function ApplicationDetailPage({ adminUserId }: { adminUserId?: string } 
         userId={adminUserId}
         onClose={() => setEditOpen(false)}
         onSaved={() => {
+          // 与详情刷新解耦：先关闭抽屉，避免刷新触发页面 loading 后抽屉状态残留。
+          setEditOpen(false);
           void load();
           if (!adminUserId) {
             notifyDataChanged();
@@ -256,8 +252,17 @@ export function ApplicationDetailPage({ adminUserId }: { adminUserId?: string } 
         onOk={() => fillForm.submit()}
         okText={t("common.save")}
         cancelText={t("common.cancel")}
-        // 表单在弹窗打开前就需要回填，常驻渲染避免 useForm 未连接警告。
-        forceRender
+        // 关闭后销毁内容，避免隐藏弹窗常驻可访问性树；打开动画结束后再回填，
+        // 此时 Form 已挂载，不会出现 useForm 未连接警告。
+        destroyOnHidden
+        afterOpenChange={(visible) => {
+          if (visible) {
+            fillForm.setFieldsValue({
+              status: history?.missingStatuses?.[0],
+              changedAt: dayjs(),
+            });
+          }
+        }}
       >
         <Form form={fillForm} layout="vertical" onFinish={submitFill}>
           <Form.Item name="status" label={t("detail.fillStatus")} rules={[{ required: true }]}>

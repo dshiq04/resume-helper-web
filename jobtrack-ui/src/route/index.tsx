@@ -9,6 +9,16 @@ import { AccountCancelPage } from "../pages/AccountCancelPage";
 import { AccountPage } from "../pages/AccountPage";
 import { AccountProfilePage } from "../pages/AccountProfilePage";
 import { AccountTokensPage } from "../pages/AccountTokensPage";
+import { AccountResumePage } from "../features/profile/AccountResumePage";
+import {
+  PublicProfileCollectionsTab,
+  PublicProfileIndex,
+  PublicProfileJobFairsTab,
+  PublicProfileLayout,
+  PublicProfileResumeTab,
+  PublicProfileSharesTab,
+} from "../features/profile/PublicProfilePage";
+import { TwoFactorPage } from "../pages/TwoFactorPage";
 import { ApplicationDetailPage } from "../pages/ApplicationDetailPage";
 import { DashboardPage } from "../pages/DashboardPage";
 import { JobFairSharedPage } from "../pages/JobFairSharedPage";
@@ -22,10 +32,12 @@ import { AdminOnlinePage } from "../pages/admin/AdminOnlinePage";
 import { AdminOperationsPage } from "../pages/admin/AdminOperationsPage";
 import { AdminPage } from "../pages/admin/AdminPage";
 import { AdminPermissionsPage } from "../pages/admin/AdminPermissionsPage";
+import { AdminMaintenancePage } from "../pages/admin/AdminMaintenancePage";
 import { AdminUserDetailPage } from "../pages/admin/AdminUserDetailPage";
 import { AdminUsersPage } from "../pages/admin/AdminUsersPage";
 import {
   canGrantPermissions,
+  canManageMaintenance,
   canManageUsers,
   canViewOnline,
   canViewOperations,
@@ -84,6 +96,7 @@ function AdminIndexRedirect() {
   if (canViewOnline(user)) return <Navigate to="online" replace />;
   if (canViewOperations(user)) return <Navigate to="operations" replace />;
   if (canGrantPermissions(user)) return <Navigate to="permissions" replace />;
+  if (canManageMaintenance(user)) return <Navigate to="maintenance" replace />;
   return <Navigate to="/" replace />;
 }
 
@@ -140,6 +153,18 @@ export const appRoutes: RouteObject[] = [
   { path: "resume-detail/:uuid", element: <SharedApplicationPage /> },
   // 招聘会公开页同样无需登录，只读查看招聘会、意向企业与评论。
   { path: "job-fair-share/:uuid", element: <JobFairSharedPage /> },
+  // 公开个人主页：题头 + 横向路由菜单（简历 / 投递集 / 投递链接 / 招聘会）。
+  {
+    path: "u/:userId",
+    element: <PublicProfileLayout />,
+    children: [
+      { index: true, element: <PublicProfileIndex /> },
+      { path: "resume", element: <PublicProfileResumeTab /> },
+      { path: "collections", element: <PublicProfileCollectionsTab /> },
+      { path: "shares", element: <PublicProfileSharesTab /> },
+      { path: "job-fairs", element: <PublicProfileJobFairsTab /> },
+    ],
+  },
   {
     element: <AppLayout />,
     children: [
@@ -164,6 +189,8 @@ export const appRoutes: RouteObject[] = [
         children: [
           { index: true, element: <Navigate to="profile" replace /> },
           { path: "profile", element: <AccountProfilePage /> },
+          { path: "resume", element: <AccountResumePage /> },
+          { path: "two-factor", element: <TwoFactorPage /> },
           { path: "tokens", element: <AccountTokensPage /> },
           { path: "cancel", element: <AccountCancelEntryPage /> },
         ],
@@ -230,6 +257,14 @@ export const appRoutes: RouteObject[] = [
             element: (
               <AdminRoute permission="ADMIN_PERMISSIONS">
                 <AdminPermissionsPage />
+              </AdminRoute>
+            ),
+          },
+          {
+            path: "maintenance",
+            element: (
+              <AdminRoute permission="ADMIN_MAINTENANCE">
+                <AdminMaintenancePage />
               </AdminRoute>
             ),
           },

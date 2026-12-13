@@ -110,7 +110,7 @@ export interface AgreementDocumentData {
   bodyHtml: string;
   signerName?: string | null;
   username?: string | null;
-  userId: number;
+  userId: string;
   signedAt?: string | null;
   location?: string | null;
   timezone?: string | null;

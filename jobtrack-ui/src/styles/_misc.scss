@@ -1,5 +1,8 @@
 // 启动屏、Ant Design 细节覆盖等杂项
 /* ---------- Misc ---------- */
+.monitor-grid {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
 .boot-screen {
   display: flex;
   flex-direction: column;

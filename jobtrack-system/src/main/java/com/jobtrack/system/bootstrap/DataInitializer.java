@@ -66,6 +66,10 @@ public class DataInitializer implements ApplicationRunner {
                 "用户操作记录", "查看全局与用户维度的操作日志");
         permissionService.ensurePermission(PermissionService.ADMIN_PERMISSIONS,
                 "权限授权", "给成员授予或收回权限");
+        permissionService.ensurePermission(PermissionService.ADMIN_MAINTENANCE,
+                "维护模式", "开启或结束系统维护，维护期间普通账号无法登录");
+        permissionService.ensurePermission(PermissionService.TESTER,
+                "测试员", "维护期间仍可正常登录并使用授权码与令牌");
 
         SysUser adminUser;
         if (existing == null || existing == 0) {

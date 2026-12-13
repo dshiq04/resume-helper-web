@@ -5,7 +5,6 @@ import {
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
-  type ReactNode,
 } from "react";
 import {
   AppstoreOutlined,
@@ -15,12 +14,14 @@ import {
   DeleteOutlined,
   FileTextOutlined,
   InboxOutlined,
+  KeyOutlined,
   LogoutOutlined,
   MenuFoldOutlined,
   MenuOutlined,
   MenuUnfoldOutlined,
   MoonOutlined,
   ProfileOutlined,
+  SearchOutlined,
   SettingOutlined,
   ShareAltOutlined,
   SafetyCertificateOutlined,
@@ -29,11 +30,12 @@ import {
   StarOutlined,
   SunOutlined,
   TeamOutlined,
+  ToolOutlined,
   UserSwitchOutlined,
   AuditOutlined,
   HistoryOutlined,
 } from "@ant-design/icons";
-import { App as AntdApp, Breadcrumb, Drawer, Menu as AntdMenu, type MenuProps } from "antd";
+import { App as AntdApp, Breadcrumb, Drawer, Dropdown, Menu as AntdMenu, type MenuProps } from "antd";
 import dayjs from "dayjs";
 import {
   NavLink,
@@ -44,6 +46,8 @@ import {
 import type { PageTab } from "../store/slices/tabsSlice";
 import { useAuth } from "../context/AuthContext";
 import { useMediaQuery } from "../hooks/useMediaQuery";
+import { UserSearchModal } from "../features/profile/UserSearchModal";
+import { useProfileText } from "../features/profile/useProfileText";
 import { useI18n } from "../i18n";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { loadOnline } from "../store/slices/metaSlice";
@@ -52,6 +56,7 @@ import { setSidebarCollapsed, toggleTheme } from "../store/slices/uiSlice";
 import { APP_NAME } from "../utils/appInfo";
 import {
   canGrantPermissions,
+  canManageMaintenance,
   canManageUsers,
   canViewOnline,
   canViewOperations,
@@ -82,12 +87,15 @@ const PATH_KEYS: Record<string, string> = {
   "/settings": "nav.settings",
   "/account": "account.title",
   "/account/profile": "account.profileTab",
+  "/account/resume": "profile.resumeTab",
+  "/account/two-factor": "account.twoFactorTab",
   "/account/tokens": "account.tokensTab",
   "/admin": "admin.title",
   "/admin/users": "admin.users",
   "/admin/operations": "admin.operations",
   "/admin/online": "admin.online",
   "/admin/permissions": "admin.permissions",
+  "/admin/maintenance": "admin.maintenance",
 };
 
 /** 面包屑层级：group 为一级菜单，key 为当前页对应的二级菜单 / 顶级菜单。 */
@@ -106,12 +114,15 @@ const PATH_CRUMB: Record<string, { group?: string; key: string }> = {
   "/settings": { key: "nav.settings" },
   "/account": { group: "nav.account", key: "account.title" },
   "/account/profile": { group: "nav.account", key: "account.profileTab" },
+  "/account/resume": { group: "nav.account", key: "profile.resumeTab" },
+  "/account/two-factor": { group: "nav.account", key: "account.twoFactorTab" },
   "/account/tokens": { group: "nav.account", key: "account.tokensTab" },
   "/admin": { group: "admin.group", key: "admin.title" },
   "/admin/users": { group: "admin.group", key: "admin.users" },
   "/admin/operations": { group: "admin.group", key: "admin.operations" },
   "/admin/online": { group: "admin.group", key: "admin.online" },
   "/admin/permissions": { group: "admin.group", key: "admin.permissions" },
+  "/admin/maintenance": { group: "admin.group", key: "admin.maintenance" },
 };
 
 function tabForPath(path: string): PageTab | null {
@@ -136,6 +147,7 @@ function tabForPath(path: string): PageTab | null {
 
 export function AppLayout() {
   const { t } = useI18n();
+  const pt = useProfileText();
   const { message } = AntdApp.useApp();
   const { user, logout } = useAuth();
   const dispatch = useAppDispatch();
@@ -147,10 +159,12 @@ export function AppLayout() {
   const isPhone = useMediaQuery("(max-width: 767px)");
   const stats = useAppSelector((state) => state.meta.stats);
   const themeMode = useAppSelector((state) => state.ui.themeMode);
+  const uiStyle = useAppSelector((state) => state.ui.uiStyle);
   const collapsed = useAppSelector((state) => state.ui.sidebarCollapsed);
   const rail = !isMobile && (isTablet || collapsed);
   const tabs = useAppSelector((state) => state.tabs.tabs);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [userSearchOpen, setUserSearchOpen] = useState(false);
   const [openKeys, setOpenKeys] = useState<string[]>([
     "group:applications",
     "group:resumes",
@@ -263,6 +277,9 @@ export function AppLayout() {
               ...(canGrantPermissions(user)
                 ? [{ key: "/admin/permissions", icon: <AuditOutlined />, label: t("admin.permissions") }]
                 : []),
+              ...(canManageMaintenance(user)
+                ? [{ key: "/admin/maintenance", icon: <ToolOutlined />, label: t("admin.maintenance") }]
+                : []),
             ],
           }]
         : []),
@@ -280,7 +297,8 @@ export function AppLayout() {
     }
     const known = ["/dashboard", "/all", "/spring", "/autumn", "/internship", "/social",
       "/resumes", "/job-fairs", "/shares", "/statistics", "/trash", "/settings",
-      "/admin/users", "/admin/operations", "/admin/online", "/admin/permissions"];
+      "/admin/users", "/admin/operations", "/admin/online", "/admin/permissions",
+      "/admin/maintenance"];
     return known.includes(path) ? [path] : [];
   }, [location.pathname]);
 
@@ -335,7 +353,7 @@ export function AppLayout() {
       <nav className="side-nav">
         <AntdMenu
           mode="inline"
-          theme="dark"
+          theme={uiStyle === "modern" ? "light" : "dark"}
           inlineCollapsed={rail}
           selectedKeys={selectedKeys}
           openKeys={rail ? undefined : openKeys}
@@ -359,24 +377,77 @@ export function AppLayout() {
       </nav>
 
       <div className="side-foot">
-        <NavLink to="/account/profile" className="side-user" title={t("account.title")}>
-          <div className="avatar">
-            {user?.avatarUrl ? (
-              <img src={user.avatarUrl} alt={user.displayName || user.username} />
-            ) : (
-              user?.displayName?.slice(0, 1) || "U"
-            )}
-          </div>
-          {!rail && (
-            <div className="side-user-text">
-              <strong>{user?.displayName || user?.username}</strong>
-              <span>
-                <i className="online-dot" />
-                {user?.tenantName}
-              </span>
+        <Dropdown
+          trigger={["click"]}
+          placement="topLeft"
+          menu={{
+            items: [
+              {
+                key: "/account/profile",
+                icon: <ProfileOutlined />,
+                label: t("account.profileTab"),
+              },
+              {
+                key: "/account/resume",
+                icon: <FileTextOutlined />,
+                label: pt("个人简历"),
+              },
+              {
+                key: "/account/two-factor",
+                icon: <SafetyCertificateOutlined />,
+                label: t("account.twoFactorTab"),
+              },
+              {
+                key: "/account/tokens",
+                icon: <KeyOutlined />,
+                label: t("account.tokensTab"),
+              },
+              {
+                key: "search-user",
+                icon: <SearchOutlined />,
+                label: pt("查询他人"),
+              },
+              { type: "divider" },
+              {
+                key: "logout",
+                icon: <LogoutOutlined />,
+                label: t("nav.logout"),
+                danger: true,
+              },
+            ],
+            onClick: ({ key }) => {
+              if (key === "logout") {
+                void handleLogout();
+                return;
+              }
+              if (key === "search-user") {
+                setUserSearchOpen(true);
+                return;
+              }
+              navigate(key);
+              setDrawerOpen(false);
+            },
+          }}
+        >
+          <button type="button" className="side-user" title={t("account.title")}>
+            <div className="avatar">
+              {user?.avatarUrl ? (
+                <img src={user.avatarUrl} alt={user.displayName || user.username} />
+              ) : (
+                user?.displayName?.slice(0, 1) || "U"
+              )}
             </div>
-          )}
-        </NavLink>
+            {!rail && (
+              <div className="side-user-text">
+                <strong>{user?.displayName || user?.username}</strong>
+                <span>
+                  <i className="online-dot" />
+                  {user?.tenantName}
+                </span>
+              </div>
+            )}
+          </button>
+        </Dropdown>
         {!rail && (
           <div className="side-foot-actions">
             <NavLink to="/settings" className="ghost-icon" title={t("nav.settings")}>
@@ -397,7 +468,7 @@ export function AppLayout() {
   );
 
   return (
-    <div className={`app-shell${rail ? " is-collapsed" : ""}`}>
+    <div className={`app-shell ui-${uiStyle}${rail ? " is-collapsed" : ""}`}>
       {!isMobile && (
         <aside className="sidebar">
           {sidebarContent}
@@ -543,6 +614,8 @@ export function AppLayout() {
           {sidebarContent}
         </div>
       </Drawer>
+
+      <UserSearchModal open={userSearchOpen} onClose={() => setUserSearchOpen(false)} />
     </div>
   );
 }

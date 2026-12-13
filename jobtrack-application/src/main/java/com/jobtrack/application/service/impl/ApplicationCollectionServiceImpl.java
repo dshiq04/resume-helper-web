@@ -397,6 +397,14 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
             throw BusinessException.notFound(ErrorCodes.COLLECTION_ITEM_MISMATCH,
                     "该投递不属于此投递集");
         }
+        // ④ 公开链接已开启时禁止删除，避免公开页内容与投递集不一致。
+        ShareLink link = shareLinkMapper.selectOne(Wrappers.<ShareLink>lambdaQuery()
+                .eq(ShareLink::getTenantId, TenantContext.require())
+                .eq(ShareLink::getCollectionId, collection.getId()));
+        if (link != null && Boolean.TRUE.equals(link.getEnabled())) {
+            throw BusinessException.badRequest(ErrorCodes.LINK_NOT_CLOSED,
+                    "公开链接已开启，请先关闭后再删除投递");
+        }
         int deleted = itemMapper.deleteById(item.getId());
         if (deleted != 1) {
             throw BusinessException.internal(ErrorCodes.COLLECTION_ITEM_DELETE_FAILED,

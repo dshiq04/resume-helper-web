@@ -16,6 +16,7 @@ import type { CaptchaResponse, SharedApplicationView, SharedComment } from "../a
 import { ShareCommentSection } from "../components/ShareCommentSection";
 import { PriorityChip, StatusChip } from "../components/StatusChip";
 import { StatusTimeline } from "../components/StatusTimeline";
+import { StandaloneShell } from "../components/StandaloneHeader";
 import { useI18n } from "../i18n";
 import { errorMessage } from "../utils/errors";
 import { formatDate, openExternalLink } from "../utils/format";
@@ -92,8 +93,10 @@ export function SharedApplicationPage() {
   }, []);
 
   const load = useCallback(
-    async (pwd: string) => {
-      setPhase("loading");
+    async (pwd: string, silent = false) => {
+      if (!silent) {
+        setPhase("loading");
+      }
       setGateError("");
       try {
         const data = await sharePublicApi.view(uuid, visitorId(), pwd || undefined);
@@ -124,6 +127,11 @@ export function SharedApplicationPage() {
   useEffect(() => {
     void load(initialPassword);
   }, [initialPassword, load]);
+
+  // 评论或赞踩后只刷新数据，不再切回整页 loading。
+  const reload = useCallback(() => {
+    void load(password, true);
+  }, [load, password]);
 
   // 切换分享链接时回到第一页；同一链接的赞/踩刷新不打断当前翻页。
   useEffect(() => {
@@ -196,7 +204,7 @@ export function SharedApplicationPage() {
         active ? "remove" : "add",
         password || undefined,
       );
-      await load(password);
+      await load(password, true);
     } catch (error) {
       message.error(errorMessage(error));
     } finally {
@@ -206,92 +214,100 @@ export function SharedApplicationPage() {
 
   if (phase === "loading") {
     return (
-      <div className="page-loading">
-        <Spin size="large" />
-      </div>
+      <StandaloneShell title={t("nav.shares")}>
+        <div className="page-loading">
+          <Spin size="large" />
+        </div>
+      </StandaloneShell>
     );
   }
 
   if (phase === "password") {
     return (
-      <div className="share-page">
-        <div className="share-gate">
-          <LockOutlined className="share-gate-icon" />
-          <h1>{t("share.passwordGateTitle")}</h1>
-          <p className="muted">{t("share.passwordGateDesc")}</p>
-          <Input.Password
-            size="large"
-            value={passwordInput}
-            maxLength={6}
-            autoFocus
-            placeholder={t("share.passwordPlaceholder")}
-            onChange={(event) => setPasswordInput(event.target.value)}
-            onPressEnter={() => void submitPassword()}
-          />
-          {captchaEnabled && (
-            <div className="captcha-row share-gate-captcha">
-              <Input
-                size="large"
-                value={captchaCode}
-                maxLength={8}
-                placeholder={t("auth.captchaPlaceholder")}
-                onChange={(event) => setCaptchaCode(event.target.value)}
-                onPressEnter={() => void submitPassword()}
-              />
-              <button
-                type="button"
-                className="captcha-image"
-                onClick={() => void loadCaptcha()}
-                title={t("auth.captchaRefresh")}
-              >
-                {captcha ? (
-                  <img src={captcha.image} alt={t("auth.captcha")} />
-                ) : (
-                  <ReloadOutlined />
-                )}
-              </button>
-            </div>
-          )}
-          <Button
-            type="primary"
-            size="large"
-            block
-            loading={verifying}
-            disabled={!canSubmit}
-            className="share-gate-submit"
-            onClick={() => void submitPassword()}
-          >
-            {t("share.passwordEnter")}
-          </Button>
+      <StandaloneShell title={t("nav.shares")}>
+        <div className="share-page">
+          <div className="share-gate">
+            <LockOutlined className="share-gate-icon" />
+            <h1>{t("share.passwordGateTitle")}</h1>
+            <p className="muted">{t("share.passwordGateDesc")}</p>
+            <Input.Password
+              size="large"
+              value={passwordInput}
+              maxLength={6}
+              autoFocus
+              placeholder={t("share.passwordPlaceholder")}
+              onChange={(event) => setPasswordInput(event.target.value)}
+              onPressEnter={() => void submitPassword()}
+            />
+            {captchaEnabled && (
+              <div className="captcha-row share-gate-captcha">
+                <Input
+                  size="large"
+                  value={captchaCode}
+                  maxLength={8}
+                  placeholder={t("auth.captchaPlaceholder")}
+                  onChange={(event) => setCaptchaCode(event.target.value)}
+                  onPressEnter={() => void submitPassword()}
+                />
+                <button
+                  type="button"
+                  className="captcha-image"
+                  onClick={() => void loadCaptcha()}
+                  title={t("auth.captchaRefresh")}
+                >
+                  {captcha ? (
+                    <img src={captcha.image} alt={t("auth.captcha")} />
+                  ) : (
+                    <ReloadOutlined />
+                  )}
+                </button>
+              </div>
+            )}
+            <Button
+              type="primary"
+              size="large"
+              block
+              loading={verifying}
+              disabled={!canSubmit}
+              className="share-gate-submit"
+              onClick={() => void submitPassword()}
+            >
+              {t("share.passwordEnter")}
+            </Button>
+          </div>
         </div>
-      </div>
+      </StandaloneShell>
     );
   }
 
   if (phase === "denied") {
     return (
-      <div className="share-page">
-        <div className="share-gate">
-          <LockOutlined className="share-gate-icon" />
-          <h1>{t("share.passwordDenied")}</h1>
-          <p className="muted">{gateError || t("share.passwordDeniedDesc")}</p>
-          <Button href="/" type="primary">
-            {t("share.goHome")}
-          </Button>
+      <StandaloneShell title={t("nav.shares")}>
+        <div className="share-page">
+          <div className="share-gate">
+            <LockOutlined className="share-gate-icon" />
+            <h1>{t("share.passwordDenied")}</h1>
+            <p className="muted">{gateError || t("share.passwordDeniedDesc")}</p>
+            <Button href="/" type="primary">
+              {t("share.goHome")}
+            </Button>
+          </div>
         </div>
-      </div>
+      </StandaloneShell>
     );
   }
 
   if (!view) {
     return (
-      <div className="share-page">
-        <Empty description={t("share.notFound")}>
-          <Button href="/" type="primary">
-            {t("share.goHome")}
-          </Button>
-        </Empty>
-      </div>
+      <StandaloneShell title={t("nav.shares")}>
+        <div className="share-page">
+          <Empty description={t("share.notFound")}>
+            <Button href="/" type="primary">
+              {t("share.goHome")}
+            </Button>
+          </Empty>
+        </div>
+      </StandaloneShell>
     );
   }
 
@@ -299,27 +315,29 @@ export function SharedApplicationPage() {
   const collectionItems = view.collectionItems ?? [];
   if (collectionMode && collectionItems.length === 0) {
     return (
-      <div className="share-page">
-        <header className="share-head">
-          <span className="share-eyebrow">{t("collection.shareEyebrow")}</span>
-          <h1>{view.collectionName || t("collection.tag")}</h1>
-          <p className="muted">{t("collection.emptyItems")}</p>
-        </header>
-        <Empty description={t("collection.emptyItems")}>
-          <Button href="/" type="primary">
-            {t("share.goHome")}
-          </Button>
-        </Empty>
-        {view.allowComment && (
-          <ShareCommentSection
-            shareUuid={uuid}
-            password={password || undefined}
-            allowAnonymous={Boolean(view.allowAnonymousComment)}
-            comments={comments}
-            onChanged={() => void load(password)}
-          />
-        )}
-      </div>
+      <StandaloneShell title={t("nav.shares")}>
+        <div className="share-page">
+          <header className="share-head">
+            <span className="share-eyebrow">{t("collection.shareEyebrow")}</span>
+            <h1>{view.collectionName || t("collection.tag")}</h1>
+            <p className="muted">{t("collection.emptyItems")}</p>
+          </header>
+          <Empty description={t("collection.emptyItems")}>
+            <Button href="/" type="primary">
+              {t("share.goHome")}
+            </Button>
+          </Empty>
+          {view.allowComment && (
+            <ShareCommentSection
+              shareUuid={uuid}
+              password={password || undefined}
+              allowAnonymous={Boolean(view.allowAnonymousComment)}
+              comments={comments}
+              onChanged={reload}
+            />
+          )}
+        </div>
+      </StandaloneShell>
     );
   }
 
@@ -344,105 +362,107 @@ export function SharedApplicationPage() {
   ];
 
   return (
-    <div className="share-page">
-      <header className="share-head">
-        <span className="share-eyebrow">
-          {collectionMode ? t("collection.shareEyebrow") : t("share.eyebrow")}
-        </span>
-        <h1>{collectionMode ? view.collectionName || t("collection.tag") : record.companyName}</h1>
-        <p className="muted">
-          {record.position || "—"} · {record.year}
-          {collectionMode && (
-            <> · {t("collection.pageOf", { page: safePage, total: totalPages })}</>
-          )}
-        </p>
-        <div className="share-reaction">
-          {collectionMode && (
-            <Tag color="blue">{t("collection.tag")}</Tag>
-          )}
-          <button
-            type="button"
-            className={`share-react-btn${view.liked ? " active" : ""}`}
-            onClick={() => void reactLink("like")}
-            disabled={reacting}
-          >
-            {view.liked ? <LikeFilled /> : <LikeOutlined />}
-            <span>{view.totalLikes}</span> {t("share.like")}
-          </button>
-          <button
-            type="button"
-            className={`share-react-btn${view.disliked ? " active" : ""}`}
-            onClick={() => void reactLink("dislike")}
-            disabled={reacting}
-          >
-            {view.disliked ? <DislikeFilled /> : <DislikeOutlined />}
-            <span>{view.totalDislikes}</span> {t("share.dislike")}
-          </button>
-          <StatusChip status={record.status} />
-        </div>
-      </header>
-
-      <div
-        // 切换投递时通过重新挂载触发 CSS 过渡动画。
-        key={collectionMode ? activeItem?.itemId : "application"}
-        className={collectionMode ? "share-collection-slide" : undefined}
-      >
-        <div className="detail-grid">
-          <section className="fact-panel">
-            <div className="panel-title-row">
-              <h2>{t("form.basic")}</h2>
-            </div>
-            <dl className="fact-list">
-              {facts.map((fact) => (
-                <div key={fact.label} className="fact-row">
-                  <dt>{fact.label}</dt>
-                  <dd>{fact.value}</dd>
-                </div>
-              ))}
-            </dl>
-            <div className="fact-link">
-              <span>{t("field.link")}</span>
-              <button type="button" className="inline-text" onClick={() => openExternalLink(record.link)}>
-                {record.link}
-              </button>
-            </div>
-            {record.notes && (
-              <div className="fact-notes">
-                <span>{t("field.notes")}</span>
-                <p>{record.notes}</p>
-              </div>
+    <StandaloneShell title={t("nav.shares")}>
+      <div className="share-page">
+        <header className="share-head">
+          <span className="share-eyebrow">
+            {collectionMode ? t("collection.shareEyebrow") : t("share.eyebrow")}
+          </span>
+          <h1>{collectionMode ? view.collectionName || t("collection.tag") : record.companyName}</h1>
+          <p className="muted">
+            {record.position || "—"} · {record.year}
+            {collectionMode && (
+              <> · {t("collection.pageOf", { page: safePage, total: totalPages })}</>
             )}
-          </section>
+          </p>
+          <div className="share-reaction">
+            {collectionMode && (
+              <Tag color="blue">{t("collection.tag")}</Tag>
+            )}
+            <button
+              type="button"
+              className={`share-react-btn${view.liked ? " active" : ""}`}
+              onClick={() => void reactLink("like")}
+              disabled={reacting}
+            >
+              {view.liked ? <LikeFilled /> : <LikeOutlined />}
+              <span>{view.totalLikes}</span> {t("share.like")}
+            </button>
+            <button
+              type="button"
+              className={`share-react-btn${view.disliked ? " active" : ""}`}
+              onClick={() => void reactLink("dislike")}
+              disabled={reacting}
+            >
+              {view.disliked ? <DislikeFilled /> : <DislikeOutlined />}
+              <span>{view.totalDislikes}</span> {t("share.dislike")}
+            </button>
+            <StatusChip status={record.status} />
+          </div>
+        </header>
 
-          <StatusTimeline items={history?.items ?? []} current={record.status} />
+        <div
+          // 切换投递时通过重新挂载触发 CSS 过渡动画。
+          key={collectionMode ? activeItem?.itemId : "application"}
+          className={collectionMode ? "share-collection-slide" : undefined}
+        >
+          <div className="detail-grid">
+            <section className="fact-panel">
+              <div className="panel-title-row">
+                <h2>{t("form.basic")}</h2>
+              </div>
+              <dl className="fact-list">
+                {facts.map((fact) => (
+                  <div key={fact.label} className="fact-row">
+                    <dt>{fact.label}</dt>
+                    <dd>{fact.value}</dd>
+                  </div>
+                ))}
+              </dl>
+              <div className="fact-link">
+                <span>{t("field.link")}</span>
+                <button type="button" className="inline-text" onClick={() => openExternalLink(record.link)}>
+                  {record.link}
+                </button>
+              </div>
+              {record.notes && (
+                <div className="fact-notes">
+                  <span>{t("field.notes")}</span>
+                  <p>{record.notes}</p>
+                </div>
+              )}
+            </section>
+
+            <StatusTimeline items={history?.items ?? []} current={record.status} />
+          </div>
         </div>
-      </div>
 
-      {collectionMode && totalPages > 1 && (
-        <div className="share-collection-pagination">
-          <Pagination
-            current={safePage}
-            pageSize={1}
-            total={totalPages}
-            showSizeChanger={false}
-            showTotal={() =>
-              t("collection.pageOf", { page: safePage, total: totalPages })
-            }
-            onChange={(page) => setCollectionPage(page)}
+        {collectionMode && totalPages > 1 && (
+          <div className="share-collection-pagination">
+            <Pagination
+              current={safePage}
+              pageSize={1}
+              total={totalPages}
+              showSizeChanger={false}
+              showTotal={() =>
+                t("collection.pageOf", { page: safePage, total: totalPages })
+              }
+              onChange={(page) => setCollectionPage(page)}
+            />
+          </div>
+        )}
+
+        {/* 未开放评论时整块评论区不渲染（标题、列表、编辑框全部不出现）。 */}
+        {view.allowComment && (
+          <ShareCommentSection
+            shareUuid={uuid}
+            password={password || undefined}
+            allowAnonymous={Boolean(view.allowAnonymousComment)}
+            comments={comments}
+            onChanged={reload}
           />
-        </div>
-      )}
-
-      {/* 未开放评论时整块评论区不渲染（标题、列表、编辑框全部不出现）。 */}
-      {view.allowComment && (
-        <ShareCommentSection
-          shareUuid={uuid}
-          password={password || undefined}
-          allowAnonymous={Boolean(view.allowAnonymousComment)}
-          comments={comments}
-          onChanged={() => void load(password)}
-        />
-      )}
-    </div>
+        )}
+      </div>
+    </StandaloneShell>
   );
 }

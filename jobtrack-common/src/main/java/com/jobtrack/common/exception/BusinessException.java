@@ -40,4 +40,9 @@ public class BusinessException extends RuntimeException {
     public static BusinessException internal(String code, String message) {
         return new BusinessException(500, code, message);
     }
+
+    /** 服务暂时不可用（如系统维护），调用方应稍后重试。 */
+    public static BusinessException unavailable(String code, String message) {
+        return new BusinessException(503, code, message);
+    }
 }

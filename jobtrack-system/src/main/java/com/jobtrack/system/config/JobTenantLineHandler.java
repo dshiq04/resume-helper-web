@@ -34,6 +34,8 @@ public class JobTenantLineHandler implements TenantLineHandler {
                 || "access_token_log".equalsIgnoreCase(tableName)
                 // 封禁校验同样发生在登录之前，按 user_id 查询封禁记录。
                 || "sys_user_ban".equalsIgnoreCase(tableName)
+                // 维护记录是全局数据，没有 tenant_id 列，管理端与定时任务直接按状态查询。
+                || "maintenance_record".equalsIgnoreCase(tableName)
                 // 分享链接 / 评论 / 赞踩明细会被未登录访客访问（share 公开接口），
                 // 查询时没有租户上下文；归属校验由服务层按 share_link.tenant_id 手工完成。
                 || "share_link".equalsIgnoreCase(tableName)

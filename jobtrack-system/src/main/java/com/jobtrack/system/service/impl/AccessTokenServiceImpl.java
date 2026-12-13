@@ -3,6 +3,8 @@ package com.jobtrack.system.service.impl;
 import com.jobtrack.system.service.AccessTokenService;
 import com.jobtrack.system.service.AccessTokenLogWriter;
 import com.jobtrack.system.service.BanService;
+import com.jobtrack.system.service.MaintenanceService;
+import com.jobtrack.system.service.PermissionService;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -25,6 +27,8 @@ import com.jobtrack.system.messaging.TokenLogMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
+import org.springframework.data.redis.core.Cursor;
+import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,7 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.Duration;
-import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -63,6 +67,8 @@ public class AccessTokenServiceImpl implements AccessTokenService {
     private final AsyncTaskPublisher publisher;
     private final AccessTokenLogWriter logWriter;
     private final BanService banService;
+    private final MaintenanceService maintenanceService;
+    private final PermissionService permissionService;
 
     public List<AccessTokenVO> list(String userId) {
         return tokenMapper.selectList(Wrappers.<AccessToken>lambdaQuery()
@@ -83,6 +89,35 @@ public class AccessTokenServiceImpl implements AccessTokenService {
                     .forEach(token -> evictToken(token.getCode()));
         } catch (Exception exception) {
             log.warn("清理用户授权码缓存失败: {}", exception.getMessage());
+        }
+    }
+
+    /**
+     * 清空全部授权码缓存。缓存未命中视为授权码无效，因此维护开始时删除全部缓存
+     * 可以让现有授权码立即失效；维护期间新建的授权码会重新写入缓存并正常使用，
+     * 维护结束后由管理服务重新预热数据库中的授权码。
+     */
+    public void evictAllCache() {
+        if (!cacheEnabled()) {
+            return;
+        }
+        String pattern = redisSettings.getKeyPrefix() + CACHE_PREFIX + "*";
+        try (Cursor<String> cursor = redisTemplate.scan(
+                ScanOptions.scanOptions().match(pattern).count(500).build())) {
+            List<String> batch = new ArrayList<>();
+            while (cursor.hasNext()) {
+                batch.add(cursor.next());
+                if (batch.size() >= 200) {
+                    redisTemplate.delete(batch);
+                    batch.clear();
+                }
+            }
+            if (!batch.isEmpty()) {
+                redisTemplate.delete(batch);
+            }
+            log.info("授权码缓存已全部清空");
+        } catch (Exception exception) {
+            log.warn("清空授权码缓存失败: {}", exception.getMessage());
         }
     }
 
@@ -180,6 +215,12 @@ public class AccessTokenServiceImpl implements AccessTokenService {
             logUse(token, null, "banned", code, ip, userAgent);
             return TokenValidationVO.invalid("banned", banService.message(user));
         }
+        // 维护期间除管理员权限与 TESTER 测试员外，授权码使用一律拒绝。
+        if (maintenanceService.isActive()
+                && !maintenanceService.isExempt(permissionService.permissionsOf(user.getId()))) {
+            logUse(token, user, "maintenance", code, ip, userAgent);
+            return TokenValidationVO.invalid("maintenance", maintenanceService.message());
+        }
 
         logUse(token, user, "valid", code, ip, userAgent);
 
@@ -274,8 +315,14 @@ public class AccessTokenServiceImpl implements AccessTokenService {
                 return cached;
             }
             // 缓存未命中视为无效（启动时会全量同步数据库中的授权码）。
+            // 维护开始时清空全部授权码缓存，因此旧授权码会立即失效；
+            // 维护期间新建的授权码会重新写入缓存并正常使用。
             return null;
         }
+        return selectByCode(code);
+    }
+
+    private AccessToken selectByCode(String code) {
         return tokenMapper.selectOne(Wrappers.<AccessToken>lambdaQuery()
                 .eq(AccessToken::getCode, code));
     }

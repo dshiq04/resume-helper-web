@@ -39,4 +39,46 @@ public class ApplicationImportRow {
             + "留空按导入当天时间；导入产生的记录状态固定为初筛（screening）", example = "2026-09-15 10:00")
     @ExcelProperty("时间")
     private String time;
+
+    // ==================== 全字段导出回灌（可选列） ====================
+    // 这些列在旧模板中不存在，按表头读取；留空时保持原有行为。
+
+    @ExcelProperty("状态")
+    private String status;
+
+    @ExcelProperty("岗位名称")
+    private String position;
+
+    @ExcelProperty("投递渠道")
+    private String channel;
+
+    @ExcelProperty("工作城市")
+    private String city;
+
+    @ExcelProperty("薪资范围")
+    private String salary;
+
+    @ExcelProperty("联系人")
+    private String contact;
+
+    @ExcelProperty("联系方式")
+    private String contactInfo;
+
+    @ExcelProperty("工作方式")
+    private String workMode;
+
+    @ExcelProperty("优先级")
+    private String priority;
+
+    @ExcelProperty("面试轮次")
+    private String interviewRound;
+
+    @ExcelProperty("下次跟进")
+    private String nextActionAt;
+
+    @ExcelProperty("备注")
+    private String notes;
+
+    @ExcelProperty("置顶")
+    private String pinned;
 }

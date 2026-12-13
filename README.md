@@ -32,7 +32,7 @@
 ### 招聘会
 
 - **招聘会台账**：记录想去的招聘会，包含名称、省市区级联选择、详细地点、起止时间、预期企业数量与备注。
-- **意向企业**：在招聘会详情页维护想重点关注的展位与企业，企业名称与展位必填，支持按企业、展位、岗位等模糊搜索。
+- **意向企业**：在招聘会详情页维护想重点关注的展位与企业，企业名称与展位必填；每个企业可维护一组意向岗位（岗位、工作地点、薪资），页面按「岗位-工作地点-薪资」标签展示，支持按企业、展位、岗位等模糊搜索。
 - **开始后冻结**：招聘会基本信息仅「未开始」状态可修改；即将开始、进行中或已结束后，新增 / 修改意向企业同样会被拒绝，删除只校验招聘会与记录是否存在。
 - **写操作幂等**：新增、修改、删除都会从请求头 `X-Request-Id` 读取 requestId，先在 `job_fair_request` 中占位；已存在说明同一请求已经成功执行，返回 409 拒绝重复执行。
 - **企业数量同步**：企业新增 / 删除时同步维护 `job_fair.company_count`，列表与打印直接读取主表。
@@ -64,6 +64,7 @@
 - 密码使用 Spring Security Crypto 的 BCrypt 哈希保存。
 - 登录、注册、修改密码、忘记密码表单使用 RSA 传输加密：前端 JSEncrypt 按公钥分块加密表单 JSON，后端用 Spring Security Crypto 的 `RsaRawEncryptor` 解密后再做参数校验。
 - 可选的图形验证码（Hutool Captcha），验证码通过 Redisson 一次性存储。**开启验证码必须同时开启 Redis / Redisson**，否则服务会拒绝启动。
+- 可选的二次验证（2FA，TOTP）：使用 GoogleAuth 实现 RFC 6238，兼容 Google Authenticator 等标准认证器。开启后登录分两步，密码校验通过只下发 5 分钟有效的 `mfaTicket`，TOTP 验证通过后才正式签发 JWT；密钥使用 AES-GCM 加密落库，扩展授权码无权读取或关闭二次验证。动态验证码一次性使用：验证通过后立即按“用户 + 时间步”原子消费，同一验证码在有效期内不能再次登录。
 - 可选的闲置自动锁定。
 
 ### 查询缓存
@@ -214,7 +215,7 @@ Vite 默认监听 `0.0.0.0:5173`，同一局域网内的手机/平板可通过�
 | 变量 | 说明 | 默认值 |
 | --- | --- | --- |
 | `VITE_APP_TITLE` | 应用名称（浏览器标题、登录页/侧边栏品牌） | `履途 ResumeTrail` |
-| `VITE_APP_VERSION` | 应用版本号（登录页与设置页展示，可填 `1.2.1` 或 `V1.2.1`） | `V1.2.1` |
+| `VITE_APP_VERSION` | 应用版本号（登录页与设置页展示，可填 `1.3` 或 `V1.3`） | `V1.3` |
 | `VITE_APP_DEFAULT_LANGUAGE` | 默认界面语言 | `zh-CN` |
 | `VITE_SHOW_DEVELOPMENT_WATERMARK` | 是否显示「开发中品质，请谅解」水印 | `true` |
 | `VITE_API_BASE_URL` | 后端接口地址 | `/api` |
@@ -334,6 +335,36 @@ app:
 
 ---
 
+## 监控与运维
+
+- 后端引入 Spring Boot Actuator，暴露健康、指标、环境、线程、日志等端点；主应用通过 JWT / HTTP Basic 保护 Actuator。
+- 监控系统内嵌在主应用中，不再单独部署：
+  - **Spring Boot Admin 看板**：`monitor.enabled=true` 时随主应用启动，默认地址 `http://localhost:18080/sba`，账号密码 `admin / 123456`；
+  - **应用内轻量监控页**：管理员 → 系统监控，展示 JVM、数据库连接池、Redis 与在线会话。
+- SBA 看板与主应用同进程、同端口，关闭 `monitor.enabled` 时不会加载任何 SBA 组件，也不会占用额外端口。
+- 主应用在 `monitor.enabled=true` 时作为 SBA Client 注册到内嵌看板，SBA 再通过 Actuator 拉取数据。
+
+```yaml
+monitor:
+  enabled: ${MONITOR_ENABLED:false}
+  username: ${MONITOR_USERNAME:admin}
+  password: ${MONITOR_PASSWORD:123456}
+  token-ttl: 2h
+  admin-url: ${MONITOR_ADMIN_URL:http://localhost:18080/sba}
+  sba-path: ${MONITOR_SBA_PATH:/sba}
+  service-url: ${MONITOR_SERVICE_URL:}
+```
+
+- 启动完成后控制台会打印服务地址、Swagger UI、OpenAPI JSON、内嵌 SBA 看板、监控看板 / 监控接口与健康检查完整链接；生产环境可通过 `FRONTEND_URL` 指定前端地址，便于打印监控看板链接。
+- 全站安全响应头由 Spring Security 与 `deploy/nginx/resume-helper.conf` 同时提供：CSP、HSTS、X-Content-Type-Options、Referrer-Policy、Permissions-Policy。
+- 数据库逻辑备份与恢复位于「设置 → 数据库连接」：备份导出完整 SQL 脚本，恢复前会清空现有业务表，请先下载备份。
+- 日志写入 `logging.file.path`（默认 `./log`）：`jobtrack.log` 为总日志，另有 `jobtrack-error/warn/info/debug.log` 按级别拆分，单文件 50MB、保留 30 天。
+- 控制台彩色日志由 `spring.output.ansi.enabled` 控制；控制台编码默认跟随 `stdout.encoding`（Windows 下通常为 GBK），避免中文乱码。若 IDE 终端实际为 UTF-8，可加 `-Dlogging.charset.console=UTF-8` 覆盖。
+- 前端可在「设置 → 外观 → 界面风格」切换经典 / 现代两种 UI；选择保存在浏览器本地，不影响其他账号。
+- 前端提供 PWA 清单与 Service Worker，生产构建后支持安装到桌面和弱网离线打开应用壳。
+
+---
+
 ## 前端部署
 
 前端构建产物位于 `jobtrack-ui/dist`，可以放到任意静态服务器。Nginx 同域部署示例：
@@ -408,6 +439,7 @@ server {
 | `share_reaction` | 分享链接与评论的赞/踩明细 |
 | `job_fair` | 招聘会主表，含主表冗余企业数量 `company_count` |
 | `job_fair_company` | 招聘会意向企业 |
+| `job_fair_company_position` | 招聘会意向岗位：一个企业一组岗位，含岗位、工作地点与薪资 |
 | `job_fair_share` | 招聘会公开链接设置（独立于 `share_link`） |
 | `job_fair_comment` | 招聘会公开页评论与点赞 / 点踩计数 |
 | `job_fair_request` | 招聘会写操作幂等记录（按租户唯一 request_id） |
@@ -429,9 +461,10 @@ server {
 
 ## 账户设置与授权码
 
-点击左下角头像或昵称进入「账户设置」（`/account/profile`、`/account/tokens` 二级路由）：
+点击左下角头像或昵称会弹出账户菜单，进入「账户设置」（`/account/profile`、`/account/two-factor`、`/account/tokens` 二级路由）：
 
 - **个人资料**：头像上传、用户名、密码，以及基本信息 / 求职意向 / 教育背景 / 链接与简介等扩展资料，独立存放在 `user_profile` 表。
+- **二次验证**：生成 TOTP 密钥并用 Ant Design `QRCode` 展示二维码，支持用 `Input.OTP` 输入 6 位验证码进行测试、开启与关闭。开启后登录需要密码 + 动态验证码两步；验证码连续错误 5 次本次登录票据失效。
 - **授权码**：为浏览器扩展生成访问码，可选择权限类型（`read` / `write` / `readwrite`）和数据范围（投递、简历、统计、个人资料），支持有效期或长期有效、启用/停用与逻辑删除；页面下方展示最近 10 条使用记录，可按结果筛选。
 
 扩展或第三方工具可调用无需登录的校验接口：
@@ -481,7 +514,8 @@ Content-Type: application/json
 | `GET` | `/api/auth/status` | 登录状态 |
 | `GET` | `/api/auth/captcha` | 获取图形验证码（需开启验证码） |
 | `GET` | `/api/auth/public-key` | 获取登录表单 RSA 加密公钥 |
-| `POST` | `/api/auth/login` | 登录（请求体为 `{ chunks: [...] }` 加密表单） |
+| `POST` | `/api/auth/login` | 登录（请求体为 `{ chunks: [...] }` 加密表单）；开启 2FA 时返回 `mfaRequired` 与 `mfaTicket` |
+| `POST` | `/api/auth/login/totp` | 登录第二步：`mfaTicket` + 6 位 TOTP 验证码换取正式 JWT |
 | `POST` | `/api/auth/register` | 注册并创建工作区（加密表单） |
 | `GET` | `/api/auth/me` | 当前用户 |
 | `PUT` | `/api/auth/me` | 修改昵称 |
@@ -517,6 +551,11 @@ Content-Type: application/json
 | `GET/PUT` | `/api/account/profile` | 读取 / 保存个人资料 |
 | `PUT` | `/api/account/username` | 修改用户名 |
 | `GET/POST` | `/api/account/tokens` | 授权码列表 / 生成授权码 |
+| `GET` | `/api/account/2fa` | 二次验证状态 |
+| `POST` | `/api/account/2fa/setup` | 生成 TOTP 密钥与 otpauth 链接 |
+| `POST` | `/api/account/2fa/test` | 测试 6 位动态验证码 |
+| `POST` | `/api/account/2fa/enable` | 开启二次验证 |
+| `POST` | `/api/account/2fa/disable` | 关闭二次验证 |
 | `PUT` | `/api/account/tokens/{id}/enabled` | 启用 / 停用授权码 |
 | `DELETE` | `/api/account/tokens/{id}` | 逻辑删除授权码（数据库保留） |
 | `GET` | `/api/account/tokens/logs?page=1&pageSize=10&name=&result=` | 授权码使用日志（分页，可按名称与结果过滤） |

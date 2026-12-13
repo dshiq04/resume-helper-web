@@ -15,7 +15,9 @@ import dayjs, { type Dayjs } from "dayjs";
 import { shareApi, sharePageUrl, type ShareLinkInput } from "../api/share";
 import type { Application, ShareLink } from "../api/types";
 import { useI18n } from "../i18n";
+import { copyText } from "../utils/clientInfo";
 import { errorMessage } from "../utils/errors";
+import { uuidv4 } from "../utils/uuid";
 
 interface FormValues {
   range: [Dayjs, Dayjs] | null;
@@ -51,7 +53,7 @@ export function ShareLinkModal({
   useEffect(() => {
     if (!open || !application) return;
     // 每次打开弹窗生成新的请求 ID；失败重试沿用同一个，成功后换新。
-    setRequestId(crypto.randomUUID());
+    setRequestId(uuidv4());
     void shareApi
       .list(application.id)
       .then((result) => setLinks(result))
@@ -79,8 +81,13 @@ export function ShareLinkModal({
       const values = await form.validateFields();
       const input: ShareLinkInput = {
         requestId,
-        startAt: values.range?.[0] ? values.range[0].startOf("day").toISOString() : null,
-        endAt: values.range?.[1] ? values.range[1].endOf("day").toISOString() : null,
+        // 发送本地墙上时间：后端用 LocalDateTime 保存，转成 UTC 会整体偏移 8 小时。
+        startAt: values.range?.[0]
+          ? values.range[0].startOf("day").format("YYYY-MM-DDTHH:mm:ss")
+          : null,
+        endAt: values.range?.[1]
+          ? values.range[1].endOf("day").format("YYYY-MM-DDTHH:mm:ss")
+          : null,
         isPublic: values.isPublic,
         // 公开链接不需要密码；未公开时必须填写（表单层已校验）。
         password: values.isPublic ? undefined : values.password,
@@ -91,7 +98,7 @@ export function ShareLinkModal({
       setCreated(link);
       setLinks((previous) => [link, ...previous]);
       // 成功后再准备一个新的请求 ID，便于继续生成下一条链接。
-      setRequestId(crypto.randomUUID());
+      setRequestId(uuidv4());
       message.success(t("share.generated"));
     } catch (error) {
       message.error(errorMessage(error));
@@ -195,7 +202,7 @@ export function ShareLinkModal({
                 addonAfter={
                   <CopyOutlined
                     onClick={() => {
-                      void navigator.clipboard.writeText(shareUrl);
+                      void copyText(shareUrl);
                     }}
                   />
                 }

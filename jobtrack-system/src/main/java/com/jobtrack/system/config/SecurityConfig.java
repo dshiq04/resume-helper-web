@@ -5,6 +5,7 @@ import com.jobtrack.system.security.ResourceScopeAuthorizationManager;
 import com.jobtrack.system.security.RestAccessDeniedHandler;
 import com.jobtrack.system.security.RestAuthenticationEntryPoint;
 import lombok.RequiredArgsConstructor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -43,8 +44,11 @@ public class SecurityConfig {
     /**
      * 本项目使用 JWT 过滤器认证，不提供表单登录。
      * 显式声明一个空的 UserDetailsService，避免 Spring Boot 生成随机的内存账号。
+     * 监控开启时由 MonitorActuatorSecurityConfig 提供 Basic 认证用户。
      */
     @Bean
+    @ConditionalOnProperty(prefix = "monitor", name = "enabled", havingValue = "false",
+            matchIfMissing = true)
     public UserDetailsService userDetailsService() {
         return username -> {
             throw new UsernameNotFoundException("JWT authentication only");
@@ -64,7 +68,29 @@ public class SecurityConfig {
                 .headers(headers -> headers
                         .frameOptions(frame -> frame.sameOrigin())
                         // 统一禁止 MIME 嗅探，降低上传文件被当作 HTML/JS 执行的风险。
-                        .contentTypeOptions(Customizer.withDefaults()))
+                        .contentTypeOptions(Customizer.withDefaults())
+                        // 基础安全响应头：CSP / HSTS / Referrer / Permissions。
+                        // CSP 保留 unsafe-inline（Ant Design 与打印预览依赖内联样式）。
+                        .contentSecurityPolicy(csp -> csp.policyDirectives(
+                                "default-src 'self'; "
+                                        + "script-src 'self' 'unsafe-inline' 'unsafe-eval'; "
+                                        + "style-src 'self' 'unsafe-inline'; "
+                                        + "img-src 'self' data: blob: http: https:; "
+                                        + "font-src 'self' data:; "
+                                        + "connect-src 'self' http: https: ws: wss: blob: data:; "
+                                        + "worker-src 'self' blob:; "
+                                        + "frame-src 'self' blob: data:; "
+                                        + "object-src 'none'; base-uri 'self'; "
+                                        + "frame-ancestors 'self'"))
+                        .httpStrictTransportSecurity(hsts -> hsts
+                                .includeSubDomains(true)
+                                .maxAgeInSeconds(31_536_000))
+                        .referrerPolicy(referrer -> referrer.policy(
+                                org.springframework.security.web.header.writers
+                                        .ReferrerPolicyHeaderWriter.ReferrerPolicy
+                                        .STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
+                        .permissionsPolicy(permissions -> permissions.policy(
+                                "camera=(), microphone=(), geolocation=(), payment=()")))
                 .exceptionHandling(handling -> handling
                         .authenticationEntryPoint(authenticationEntryPoint)
                         .accessDeniedHandler(accessDeniedHandler))
@@ -72,6 +98,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(
                                 "/api/auth/login",
+                                "/api/auth/login/totp",
                                 "/api/auth/register",
                                 "/api/auth/status",
                                 "/api/auth/captcha",
@@ -80,8 +107,18 @@ public class SecurityConfig {
                                 "/api/tokens/validate",
                                 "/api/avatar/**",
                                 "/api/health",
-                                "/api/config")
+                                "/api/config",
+                                "/api/maintenance",
+                                // 公开个人主页：访客无需登录即可查看公开简历与公开分享内容。
+                                "/api/public-profiles/**")
                         .permitAll()
+                        // 监控看板：独立监控令牌由控制器校验；关闭 monitor.enabled 时路由不存在。
+                        .requestMatchers("/api/monitor/login", "/api/monitor/logout").permitAll()
+                        // 监控令牌由 MonitorController 自行校验，不占用业务 JWT 权限体系。
+                        .requestMatchers("/api/monitor/**").permitAll()
+                        .requestMatchers("/actuator/health", "/actuator/info").permitAll()
+                        .requestMatchers("/actuator/**")
+                        .hasAnyRole("ADMIN", "ADMIN_CONSOLE")
                         // 分享页公开接口：访客无需登录即可查看与评论（服务层校验
                         // 链接有效性、公开开关与有效期；带 token 时过滤器仍会识别身份）。
                         .requestMatchers("/api/share/**").permitAll()
@@ -95,6 +132,8 @@ public class SecurityConfig {
                                 "/api/admin/users/*/permissions",
                                 "/api/admin/users/*/permissions/**")
                         .hasAnyRole("ADMIN", "ADMIN_CONSOLE", "ADMIN_PERMISSIONS")
+                        .requestMatchers("/api/admin/maintenance", "/api/admin/maintenance/**")
+                        .hasAnyRole("ADMIN", "ADMIN_CONSOLE", "ADMIN_MAINTENANCE")
                         .requestMatchers("/api/admin/online/**")
                         .hasAnyRole("ADMIN", "ADMIN_CONSOLE", "ADMIN_ONLINE")
                         .requestMatchers("/api/admin/operations", "/api/admin/operations/**")
@@ -107,6 +146,9 @@ public class SecurityConfig {
                         // 授权码管理属于账号级高敏感操作：只允许网页登录态（SESSION_WEB）访问。
                         // 扩展授权码没有 SESSION_WEB，即使勾选了全部数据范围也不能自行扩权，
                         // 更不能读取或删除用户的其他授权码。
+                        // 二次验证密钥与开关同理，绝不允许扩展授权码读取或关闭。
+                        .requestMatchers("/api/account/2fa", "/api/account/2fa/**")
+                        .hasAuthority("SESSION_WEB")
                         .requestMatchers("/api/account/tokens", "/api/account/tokens/**")
                         .hasAuthority("SESSION_WEB")
                         // 授权码的数据范围（resources）在这里生效：
@@ -123,7 +165,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/stats", "/api/stats/**")
                         .access(ResourceScopeAuthorizationManager.of("statistics"))
                         .requestMatchers("/api/account/profile", "/api/account/contact",
-                                "/api/account/avatar")
+                                "/api/account/avatar", "/api/account/resume")
                         .access(ResourceScopeAuthorizationManager.of("profile"))
                         // 其余授权码权限由 SCOPE_* 权限控制：读接口需要 read/readwrite，
                         // 写接口需要 write/readwrite；JWT 登录用户拥有全部 SCOPE。

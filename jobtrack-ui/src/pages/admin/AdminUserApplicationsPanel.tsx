@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   App as AntdApp,
   Button,
@@ -16,6 +16,7 @@ import { useNavigate } from "react-router-dom";
 import { adminApi } from "../../api/admin";
 import type { Application, Category, Status } from "../../api/types";
 import { ApplicationFormDrawer } from "../../components/ApplicationFormDrawer";
+import { useTableQuery } from "../../hooks/useTableQuery";
 import { useI18n } from "../../i18n";
 import { errorMessage } from "../../utils/errors";
 
@@ -35,39 +36,58 @@ export function AdminUserApplicationsPanel({ userId }: { userId: string }) {
   const navigate = useNavigate();
   const [rows, setRows] = useState<Application[]>([]);
   const [loading, setLoading] = useState(true);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  // 搜索、分类、状态与分页同步到地址栏，刷新后保持当前查询。
+  const [query, setQuery] = useTableQuery<{
+    appSearch: string;
+    appCategory: Category | "all";
+    appStatus: Status | "all";
+    appPage: number;
+    appPageSize: number;
+  }>({
+    appSearch: "",
+    appCategory: "all",
+    appStatus: "all",
+    appPage: 1,
+    appPageSize: 10,
+  });
   const [total, setTotal] = useState(0);
-  const [search, setSearch] = useState("");
-  const [category, setCategory] = useState("all");
-  const [status, setStatus] = useState("all");
+  const [searchInput, setSearchInput] = useState(query.appSearch);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Application | null>(null);
 
-  const load = (nextPage = page, nextSize = pageSize) => {
+  useEffect(() => {
+    setSearchInput(query.appSearch);
+  }, [query.appSearch]);
+
+  const load = useCallback(() => {
     setLoading(true);
     void adminApi
       .applications(userId, {
-        search: search || undefined,
-        category,
-        status,
-        page: nextPage,
-        pageSize: nextSize,
+        search: query.appSearch || undefined,
+        category: query.appCategory,
+        status: query.appStatus,
+        page: query.appPage,
+        pageSize: query.appPageSize,
       })
       .then((data) => {
         setRows(data.items);
         setTotal(data.total);
-        setPage(data.page);
-        setPageSize(data.pageSize);
       })
       .catch((error) => message.error(errorMessage(error)))
       .finally(() => setLoading(false));
-  };
+  }, [
+    message,
+    query.appCategory,
+    query.appPage,
+    query.appPageSize,
+    query.appSearch,
+    query.appStatus,
+    userId,
+  ]);
 
   useEffect(() => {
-    load(1);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId, search, category, status]);
+    load();
+  }, [load]);
 
   const openCreate = () => {
     setEditing(null);
@@ -83,7 +103,7 @@ export function AdminUserApplicationsPanel({ userId }: { userId: string }) {
     try {
       await adminApi.deleteApplication(userId, record.id);
       message.success(t("admin.applicationDeleted"));
-      load(1);
+      load();
     } catch (error) {
       message.error(errorMessage(error));
     }
@@ -158,7 +178,7 @@ export function AdminUserApplicationsPanel({ userId }: { userId: string }) {
       title: t("admin.actions"),
       key: "actions",
       width: 126,
-      align: "right",
+      align: "center",
       fixed: "right",
       render: (_, record) => (
         <div className="row-actions">
@@ -205,21 +225,23 @@ export function AdminUserApplicationsPanel({ userId }: { userId: string }) {
             allowClear
             placeholder={t("admin.searchApplications")}
             style={{ width: 220 }}
-            onSearch={setSearch}
+            value={searchInput}
+            onChange={(event) => setSearchInput(event.target.value)}
+            onSearch={(value) => setQuery({ appSearch: value, appPage: 1 })}
           />
           <Select
-            value={category}
+            value={query.appCategory}
             style={{ width: 120 }}
-            onChange={setCategory}
+            onChange={(value) => setQuery({ appCategory: value, appPage: 1 })}
             options={[
               { value: "all", label: t("common.all") },
               ...CATEGORIES.map((item) => ({ value: item, label: t(`category.${item}`) })),
             ]}
           />
           <Select
-            value={status}
+            value={query.appStatus}
             style={{ width: 130 }}
-            onChange={setStatus}
+            onChange={(value) => setQuery({ appStatus: value, appPage: 1 })}
             options={[
               { value: "all", label: t("common.all") },
               ...STATUSES.map((item) => ({ value: item, label: t(`status.${item}`) })),
@@ -238,15 +260,21 @@ export function AdminUserApplicationsPanel({ userId }: { userId: string }) {
         loading={loading}
         columns={columns}
         dataSource={rows}
-        scroll={{ x: 1130 }}
+        scroll={{ x: "max-content" }}
         pagination={{
-          current: page,
-          pageSize,
+          current: query.appPage,
+          pageSize: query.appPageSize,
           total,
           showSizeChanger: true,
           pageSizeOptions: [10, 20, 50],
           showTotal: (value) => `${value} ${t("common.items")}`,
-          onChange: (nextPage, nextSize) => load(nextPage, nextSize),
+          onChange: (nextPage, nextSize) => {
+            if (nextSize !== query.appPageSize) {
+              setQuery({ appPage: 1, appPageSize: nextSize });
+            } else {
+              setQuery({ appPage: nextPage });
+            }
+          },
         }}
         locale={{ emptyText: t("admin.noApplications") }}
       />
@@ -255,9 +283,11 @@ export function AdminUserApplicationsPanel({ userId }: { userId: string }) {
         open={formOpen}
         editing={editing}
         userId={userId}
-        defaultCategory={category !== "all" ? (category as Category) : undefined}
+        defaultCategory={
+          query.appCategory !== "all" ? (query.appCategory as Category) : undefined
+        }
         onClose={() => setFormOpen(false)}
-        onSaved={() => load(1)}
+        onSaved={load}
       />
     </section>
   );

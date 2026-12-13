@@ -1,0 +1,170 @@
+// 投递记录 PDF 模板：A4 横向（1123 × 794），品牌标识在左上角。
+$lp-font: "Inter", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+
+.ledger-pdf-source {
+  position: fixed;
+  left: -12000px;
+  top: 0;
+  width: 1123px;
+  pointer-events: none;
+  z-index: -1;
+}
+
+// 隐藏的整表模板：只用于按真实列宽测量行高（页面内左右内边距 36px）。
+.ledger-print-sheet {
+  width: 1051px;
+  background: #ffffff;
+  color: #16161d;
+  font-family: $lp-font;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+// 单页 A4 横向模板：页眉 / 表格 / 页脚纵向排布，表格占据剩余高度。
+.ledger-print-page {
+  display: flex;
+  flex-direction: column;
+  width: 1123px;
+  height: 794px;
+  padding: 30px 36px 26px;
+  overflow: hidden;
+  background: #ffffff;
+  color: #16161d;
+  font-family: $lp-font;
+  font-size: 11px;
+  line-height: 1.5;
+  box-sizing: border-box;
+}
+.lp-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+.lp-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  padding-bottom: 14px;
+  border-bottom: 2px solid #14201c;
+}
+.lp-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lp-logo {
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+}
+.lp-brand-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lp-brand-copy strong {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.lp-brand-copy span {
+  color: #6f7770;
+  font-size: 8px;
+  letter-spacing: 0.3em;
+}
+.lp-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  color: #6f7770;
+  font-size: 10px;
+}
+.lp-meta span {
+  color: #16161d;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.lp-meta em {
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+.lp-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 16px 0 18px;
+}
+.lp-summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 12px;
+  border: 1px solid #e2dacb;
+  border-radius: 5px;
+  background: #faf9f5;
+}
+.lp-summary span {
+  color: #6f7770;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.lp-summary strong {
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.lp-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.lp-table th {
+  padding: 7px 6px;
+  border-bottom: 1.5px solid #14201c;
+  color: #6f7770;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-align: left;
+  text-transform: uppercase;
+}
+.lp-table td {
+  padding: 6px;
+  border-bottom: 1px solid #ece6d9;
+  vertical-align: top;
+  word-break: break-word;
+}
+.lp-table td strong {
+  display: inline;
+  font-size: 11px;
+  font-weight: 600;
+}
+.lp-table td em {
+  margin-left: 5px;
+  color: #8a8f89;
+  font-size: 9px;
+  font-style: normal;
+}
+.lp-foot {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 18px;
+  padding-top: 10px;
+  border-top: 1px solid #ece6d9;
+  color: #8a8f89;
+  font-size: 9px;
+}
+
+// 导出时临时挂载的分页容器：停留在视口外，避免影响页面布局。
+.ledger-pdf-pages {
+  position: fixed;
+  left: -20000px;
+  top: 0;
+  width: 1123px;
+  pointer-events: none;
+  z-index: -1;
+}

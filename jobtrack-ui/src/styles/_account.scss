@@ -91,16 +91,6 @@
   border-top: 1px dashed var(--line);
 }
 
-.account-profile-card {
-  .form-grid .span-2 {
-    grid-column: 1 / -1;
-  }
-
-  .ant-form-item {
-    margin-bottom: 14px;
-  }
-}
-
 .account-tokens-head {
   display: flex;
   align-items: flex-start;
@@ -317,32 +307,7 @@
   align-items: center;
 }
 
-/* 申请注销：独立整页（脱离控制台外壳），上下结构：顶部菜单 + 居中步骤 */
-.cancel-standalone {
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  background: var(--bg);
-}
-
-.cancel-header {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  padding: 14px 28px;
-  background: var(--bg-elev);
-  border-bottom: 1px solid var(--line);
-
-  .cancel-title {
-    margin: 0;
-    color: var(--ink);
-    font-family: var(--serif);
-    font-size: 18px;
-    font-weight: 650;
-    text-align: center;
-  }
-}
-
+/* 申请注销：独立整页（脱离控制台外壳），上下结构：顶部题头 + 居中步骤 */
 .cancel-main {
   flex: 1;
   display: flex;
@@ -358,5 +323,110 @@
 
   .cancel-agreement-body {
     max-height: 56vh;
+  }
+}
+
+// ===== 二次验证（2FA / TOTP） =====
+.two-factor-card {
+  max-width: 760px;
+
+  .setting-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+
+    h2 {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+  }
+}
+
+.two-factor-lead {
+  margin: 0 0 16px;
+}
+
+.form-section-label.danger {
+  color: var(--danger, #cf4444);
+}
+
+.two-factor-actions {
+  margin-top: 18px;
+}
+
+.two-factor-setup {
+  display: flex;
+  gap: 28px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.two-factor-qr {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  line-height: 0;
+}
+
+.two-factor-steps {
+  flex: 1;
+  min-width: 280px;
+
+  p {
+    margin: 0 0 10px;
+    color: var(--muted);
+    font-size: 12.5px;
+    line-height: 1.7;
+  }
+}
+
+.two-factor-secret {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 14px;
+  padding: 10px 12px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  background: var(--bg-elev);
+
+  code {
+    flex: 1;
+    overflow-wrap: anywhere;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+    letter-spacing: 0.08em;
+  }
+}
+
+.two-factor-code-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+
+  .ant-otp {
+    gap: 6px;
+  }
+
+  .ant-otp-input {
+    width: 40px;
+    height: 44px;
+    font-size: 18px;
+  }
+}
+
+@media (max-width: 767px) {
+  .two-factor-setup {
+    gap: 18px;
+  }
+
+  .two-factor-code-row .ant-otp-input {
+    width: 34px;
+    height: 40px;
   }
 }

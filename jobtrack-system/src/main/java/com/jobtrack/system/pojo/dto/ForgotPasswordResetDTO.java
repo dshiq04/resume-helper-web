@@ -2,6 +2,7 @@ package com.jobtrack.system.pojo.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 /**
@@ -27,9 +28,10 @@ public class ForgotPasswordResetDTO {
     @NotBlank(message = "请输入手机号或邮箱")
     private String contact;
 
-    @Schema(description = "新密码明文，必填，长度 6-64 字符；需与 confirmPassword 一致，否则报「两次输入的密码不一致」",
+    @Schema(description = "新密码明文，必填，长度 6-18 字符；需与 confirmPassword 一致，否则报「两次输入的密码不一致」",
             requiredMode = Schema.RequiredMode.REQUIRED, example = "ResumeTrail@2026")
     @NotBlank(message = "请输入新密码")
+    @Size(min = 6, max = 18, message = "新密码长度需为 6-18 个字符")
     private String newPassword;
 
     @Schema(description = "确认新密码，必填，必须与 newPassword 完全一致",

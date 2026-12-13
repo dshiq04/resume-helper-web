@@ -3,7 +3,6 @@ import type {
   Application,
   ApplicationInput,
   ApplicationList,
-  ApplicationSuggest,
   ApplicationSuggestList,
   ApplicationUpdate,
   Category,

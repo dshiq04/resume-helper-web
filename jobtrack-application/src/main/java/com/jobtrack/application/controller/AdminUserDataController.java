@@ -696,7 +696,7 @@ public class AdminUserDataController {
     }
 
     @Operation(summary = "代用户删除意向企业", operationId = "deleteUserJobFairCompany", description = """
-            管理员代目标用户删除意向企业，同步维护招聘会企业数量。""")
+            管理员代目标用户删除意向企业，忽略公开链接启用限制，同步维护招聘会企业数量。""")
     @DeleteMapping("/job-fairs/{jobFairId}/companies/{companyId}")
     public Result<Map<String, Object>> deleteJobFairCompany(
             @Parameter(description = "目标用户 ID", required = true)
@@ -709,7 +709,7 @@ public class AdminUserDataController {
             @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId) {
         SysUser user = requireUser(userId);
         return Result.success(inTenant(user.getTenantId(), () -> {
-            jobFairService.deleteCompany(jobFairId, companyId, requestId);
+            jobFairService.deleteCompanyAsAdmin(jobFairId, companyId, requestId);
             return Map.of("deleted", 1);
         }));
     }

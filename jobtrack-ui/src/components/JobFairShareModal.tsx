@@ -21,6 +21,7 @@ import dayjs, { type Dayjs } from "dayjs";
 import { jobFairApiFor, jobFairShareUrl } from "../api/jobFairs";
 import type { JobFairShare, JobFairShareInput } from "../api/types";
 import { useI18n } from "../i18n";
+import { copyText } from "../utils/clientInfo";
 import { errorMessage } from "../utils/errors";
 import { uuidv4 } from "../utils/uuid";
 
@@ -105,7 +106,7 @@ export function JobFairShareModal({
   const shareUrl = share ? jobFairShareUrl(share.shareUuid) : "";
 
   const copy = (text: string) => {
-    void navigator.clipboard.writeText(text);
+    void copyText(text);
     message.success(t("common.copied"));
   };
 

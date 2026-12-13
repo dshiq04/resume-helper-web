@@ -151,6 +151,8 @@ export function ApplicationSuggestAutoComplete({
       fetchPage(keyword, 1);
     }, 220);
     return () => window.clearTimeout(timer);
+    // fetchPage 依赖 t / adminUserId，随输入变化重建；这里只希望值变化时防抖搜索。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedCompanyName, value]);
 
   /** 下拉滚动到底部：还有更多时自动取下一页并追加。 */

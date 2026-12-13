@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { App as AntdApp, Button, Empty, Popconfirm, Spin, Table, type TableColumnsType } from "antd";
+import { App as AntdApp, Button, Empty, Popconfirm, Spin, Table, Tooltip, type TableColumnsType } from "antd";
 import { DeleteOutlined, UndoOutlined } from "@ant-design/icons";
 import { trashApi } from "../api/trash";
 import type { TrashItem } from "../api/types";
@@ -95,20 +95,31 @@ export function TrashPage() {
     },
     {
       title: t("common.actions"),
-      width: 160,
+      width: 100,
+      align: "center",
+      fixed: "right",
       render: (_, record) => (
         <div className="row-actions">
-          <Button size="small" icon={<UndoOutlined />} onClick={() => void restore(record)}>
-            {t("trash.restore")}
-          </Button>
-          <Popconfirm
-            title={t("trash.deleteConfirm", { name: record.companyName })}
-            onConfirm={() => void remove(record)}
-            okText={t("common.confirm")}
-            cancelText={t("common.cancel")}
-          >
-            <Button size="small" danger icon={<DeleteOutlined />} />
-          </Popconfirm>
+          <Tooltip title={t("trash.restore")}>
+            <Button
+              type="text"
+              size="small"
+              icon={<UndoOutlined />}
+              onClick={() => void restore(record)}
+            />
+          </Tooltip>
+          <Tooltip title={t("common.delete")}>
+            <span className="table-action-wrap">
+              <Popconfirm
+                title={t("trash.deleteConfirm", { name: record.companyName })}
+                onConfirm={() => void remove(record)}
+                okText={t("common.confirm")}
+                cancelText={t("common.cancel")}
+              >
+                <Button type="text" size="small" danger icon={<DeleteOutlined />} />
+              </Popconfirm>
+            </span>
+          </Tooltip>
         </div>
       ),
     },
@@ -159,7 +170,7 @@ export function TrashPage() {
             columns={columns}
             dataSource={items}
             pagination={false}
-            scroll={{ x: 780 }}
+            scroll={{ x: "max-content" }}
           />
         </section>
       )}

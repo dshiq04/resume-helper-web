@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.jobtrack.application.mapper.JobFairCommentMapper;
 import com.jobtrack.application.mapper.JobFairCompanyMapper;
+import com.jobtrack.application.mapper.JobFairCompanyPositionMapper;
 import com.jobtrack.application.mapper.JobFairMapper;
 import com.jobtrack.application.mapper.JobFairShareMapper;
 import com.jobtrack.application.pojo.dto.JobFairCommentDTO;
@@ -12,6 +13,7 @@ import com.jobtrack.application.pojo.dto.JobFairShareSettingsDTO;
 import com.jobtrack.application.pojo.po.JobFair;
 import com.jobtrack.application.pojo.po.JobFairComment;
 import com.jobtrack.application.pojo.po.JobFairCompany;
+import com.jobtrack.application.pojo.po.JobFairCompanyPosition;
 import com.jobtrack.application.pojo.po.JobFairShare;
 import com.jobtrack.application.pojo.vo.JobFairCommentVO;
 import com.jobtrack.application.pojo.vo.JobFairCompanyVO;
@@ -52,6 +54,7 @@ public class JobFairShareServiceImpl implements JobFairShareService {
 
     private final JobFairMapper jobFairMapper;
     private final JobFairCompanyMapper companyMapper;
+    private final JobFairCompanyPositionMapper companyPositionMapper;
     private final JobFairShareMapper shareMapper;
     private final JobFairCommentMapper commentMapper;
     private final JobFairShareCache shareCache;
@@ -172,9 +175,31 @@ public class JobFairShareServiceImpl implements JobFairShareService {
                     Wrappers.<JobFairCompany>lambdaQuery()
                             .eq(JobFairCompany::getJobFairId, fair.getId())
                             .orderByAsc(JobFairCompany::getCreatedAt));
+            Map<String, List<JobFairCompanyPosition>> positionMap = new LinkedHashMap<>();
+            if (!companies.isEmpty()) {
+                List<String> companyIds = new ArrayList<>();
+                for (JobFairCompany company : companies) {
+                    if (company.getId() != null) {
+                        companyIds.add(company.getId());
+                    }
+                }
+                if (!companyIds.isEmpty()) {
+                    List<JobFairCompanyPosition> positions =
+                            companyPositionMapper.selectList(
+                                    Wrappers.<JobFairCompanyPosition>lambdaQuery()
+                                            .in(JobFairCompanyPosition::getCompanyId, companyIds)
+                                            .orderByAsc(JobFairCompanyPosition::getSortOrder)
+                                            .orderByAsc(JobFairCompanyPosition::getCreatedAt));
+                    for (JobFairCompanyPosition position : positions) {
+                        positionMap.computeIfAbsent(position.getCompanyId(),
+                                key -> new ArrayList<>()).add(position);
+                    }
+                }
+            }
             List<JobFairCompanyVO> companyVOs = new ArrayList<>();
             for (JobFairCompany company : companies) {
-                companyVOs.add(JobFairCompanyVO.of(company));
+                companyVOs.add(JobFairCompanyVO.of(company,
+                        positionMap.getOrDefault(company.getId(), List.of())));
             }
             long companyCount = fair.getCompanyCount() == null
                     ? companyVOs.size() : Math.max(fair.getCompanyCount(), 0);

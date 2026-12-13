@@ -1,0 +1,318 @@
+// 现代界面风格：由设置页切换，根节点 data-ui="modern" 时生效。
+// 与默认的暖色编辑风并存，不改动任何业务组件结构，只覆盖设计变量与外壳。
+
+:root[data-ui="modern"] {
+  --bg: #f6f7f8;
+  --bg-elev: #ffffff;
+  --bg-sunken: #eef0f2;
+  --ink: #111827;
+  --muted: #667085;
+  --line: #e5e7eb;
+  --line-strong: #d1d5db;
+  --accent: #2563eb;
+  --accent-ink: #1d4ed8;
+  --accent-soft: #eef4ff;
+  --clay: #b45309;
+  --gold: #b45309;
+  --danger: #dc2626;
+  --sidebar: #ffffff;
+  --sidebar-ink: #1f2937;
+  --sidebar-muted: #6b7280;
+  --serif: var(--sans);
+}
+
+:root[data-ui="modern"][data-theme="dark"] {
+  --bg: #0e0f12;
+  --bg-elev: #15161a;
+  --bg-sunken: #0a0b0d;
+  --ink: #e5e7eb;
+  --muted: #9ca3af;
+  --line: #26282e;
+  --line-strong: #353841;
+  --accent: #60a5fa;
+  --accent-ink: #93c5fd;
+  --accent-soft: #16233a;
+  --clay: #fbbf24;
+  --gold: #fbbf24;
+  --danger: #f87171;
+  --sidebar: #111215;
+  --sidebar-ink: #e5e7eb;
+  --sidebar-muted: #8b93a1;
+}
+
+:root[data-ui="modern"] body {
+  letter-spacing: 0.002em;
+}
+
+/* ---------- Shell ---------- */
+:root[data-ui="modern"] .sidebar {
+  border-right: 1px solid var(--line);
+}
+:root[data-ui="modern"] .brand {
+  padding-bottom: 18px;
+}
+:root[data-ui="modern"] .brand-text strong {
+  font-family: var(--sans);
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+:root[data-ui="modern"] .brand-text span {
+  color: var(--sidebar-muted);
+  font-size: 8px;
+  letter-spacing: 0.2em;
+}
+:root[data-ui="modern"] .side-nav .ant-menu {
+  background: transparent;
+  border-inline-end: 0 !important;
+  font-size: 12.5px;
+}
+:root[data-ui="modern"] .side-nav .ant-menu-item,
+:root[data-ui="modern"] .side-nav .ant-menu-submenu-title {
+  height: 36px;
+  line-height: 36px;
+  color: var(--sidebar-muted);
+}
+:root[data-ui="modern"] .side-nav .ant-menu-item:hover,
+:root[data-ui="modern"] .side-nav .ant-menu-submenu-title:hover {
+  background: var(--bg-sunken);
+  color: var(--ink);
+}
+:root[data-ui="modern"] .side-nav .ant-menu-item-selected {
+  font-weight: 550;
+}
+:root[data-ui="modern"] .side-nav .menu-count {
+  background: var(--bg-sunken);
+  color: var(--muted);
+}
+:root[data-ui="modern"] .side-foot {
+  border-top: 1px solid var(--line);
+}
+:root[data-ui="modern"] .side-user:hover {
+  background: var(--bg-sunken);
+}
+:root[data-ui="modern"] .avatar {
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  color: var(--accent-ink);
+  font-family: var(--sans);
+}
+:root[data-ui="modern"] .side-user-text strong {
+  color: var(--sidebar-ink);
+  font-weight: 600;
+}
+:root[data-ui="modern"] .side-user-text span {
+  color: var(--sidebar-muted);
+}
+:root[data-ui="modern"] .sidebar .ghost-icon {
+  color: var(--muted);
+}
+:root[data-ui="modern"] .sidebar .ghost-icon:hover {
+  background: var(--bg-sunken);
+  color: var(--ink);
+}
+
+/* ---------- Topbar ---------- */
+:root[data-ui="modern"] .topbar {
+  height: 50px;
+  min-height: 50px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-elev);
+}
+:root[data-ui="modern"] .topbar-crumb .crumb-section {
+  letter-spacing: 0.06em;
+  text-transform: none;
+  font-weight: 500;
+}
+:root[data-ui="modern"] .topbar-crumb .crumb-page {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+:root[data-ui="modern"] .topbar-collapse {
+  border-radius: 6px;
+}
+:root[data-ui="modern"] .topbar-date {
+  padding-right: 4px;
+  letter-spacing: 0.04em;
+}
+
+/* ---------- Page tabs ---------- */
+:root[data-ui="modern"] .page-tabs {
+  height: 40px;
+  min-height: 40px;
+  padding: 0 18px;
+  background: var(--bg-elev);
+}
+:root[data-ui="modern"] .page-tab {
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  font-size: 12px;
+}
+:root[data-ui="modern"] .page-tab:hover {
+  background: var(--bg-sunken);
+}
+:root[data-ui="modern"] .page-tab.is-active {
+  background: transparent;
+  border: 0;
+  box-shadow: inset 0 -2px 0 var(--accent);
+  color: var(--ink);
+  font-weight: 550;
+}
+:root[data-ui="modern"] .page-tab-dot {
+  display: none;
+}
+
+/* ---------- Headings / metrics ---------- */
+:root[data-ui="modern"] .page-head {
+  align-items: flex-start;
+  margin-bottom: 18px;
+}
+:root[data-ui="modern"] .eyebrow {
+  color: var(--muted);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+}
+:root[data-ui="modern"] .page-head h1 {
+  font-family: var(--sans);
+  font-size: 28px;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+:root[data-ui="modern"] .page-head p {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+:root[data-ui="modern"] .metric-row {
+  gap: 12px;
+}
+:root[data-ui="modern"] .metric-card {
+  padding: 15px 16px;
+  border-radius: 8px;
+  background: var(--bg-elev);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+:root[data-ui="modern"] .metric-card::before {
+  display: none;
+}
+:root[data-ui="modern"] .metric-label {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+}
+:root[data-ui="modern"] .metric-value {
+  font-family: var(--sans);
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+:root[data-ui="modern"] .metric-note,
+:root[data-ui="modern"] .metric-note-card {
+  font-size: 10px;
+}
+:root[data-ui="modern"] .metric-note-card {
+  border-radius: 8px;
+  background: var(--bg-elev);
+}
+:root[data-ui="modern"] .metric-note-card strong {
+  font-family: var(--sans);
+  font-weight: 600;
+}
+
+/* ---------- Panels / tables ---------- */
+:root[data-ui="modern"] .ledger-panel,
+:root[data-ui="modern"] .setting-card,
+:root[data-ui="modern"] .about-card,
+:root[data-ui="modern"] .dashboard-panel,
+:root[data-ui="modern"] .stat-panel {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-elev);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+:root[data-ui="modern"] .ledger-toolbar {
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-elev);
+}
+:root[data-ui="modern"] .setting-card-head h2,
+:root[data-ui="modern"] .about-head h2,
+:root[data-ui="modern"] .panel-head h2,
+:root[data-ui="modern"] .ant-modal-title,
+:root[data-ui="modern"] .ant-drawer-title {
+  font-family: var(--sans);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+:root[data-ui="modern"] .setting-row {
+  border-bottom: 1px solid var(--line);
+}
+:root[data-ui="modern"] .about-icon {
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+:root[data-ui="modern"] .ant-table {
+  font-size: 12.5px;
+}
+:root[data-ui="modern"] .ant-table-thead > tr > th {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+:root[data-ui="modern"] .ant-btn {
+  font-weight: 500;
+}
+:root[data-ui="modern"] .ant-btn-primary {
+  box-shadow: none;
+}
+:root[data-ui="modern"] .ant-empty-description,
+:root[data-ui="modern"] .ant-form-item-label > label {
+  color: var(--muted) !important;
+}
+:root[data-ui="modern"] .ant-modal-content,
+:root[data-ui="modern"] .ant-drawer-content {
+  background: var(--bg-elev) !important;
+}
+:root[data-ui="modern"] .ant-tag,
+:root[data-ui="modern"] .text-chip {
+  border-radius: 4px;
+}
+
+/* ---------- Login / shared pages ---------- */
+:root[data-ui="modern"] .login-editorial {
+  background: #0f172a;
+}
+:root[data-ui="modern"] .login-editorial::before,
+:root[data-ui="modern"] .login-editorial::after {
+  display: none;
+}
+:root[data-ui="modern"] .login-brand strong,
+:root[data-ui="modern"] .editorial-body h1 {
+  font-family: var(--sans);
+  letter-spacing: -0.02em;
+}
+:root[data-ui="modern"] .login-panel {
+  background: var(--bg);
+}
+:root[data-ui="modern"] .login-heading h2 {
+  font-family: var(--sans);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+/* ---------- Mobile ---------- */
+:root[data-ui="modern"] .mobile-bottom-nav {
+  border-top: 1px solid var(--line);
+  background: var(--bg-elev);
+}
+:root[data-ui="modern"] .mobile-drawer .ant-drawer-body {
+  background: var(--sidebar);
+}

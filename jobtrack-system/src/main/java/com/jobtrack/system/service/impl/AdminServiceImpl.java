@@ -318,6 +318,8 @@ public class AdminServiceImpl implements AdminService {
         userMapper.updateById(user);
         // 修改密码后：注销全部登录令牌，并删除 Redis 中的在线状态与令牌信息。
         sessionService.deleteByUser(userId, user.getTenantId());
+        // 异步通知其他实例清空该用户的会话缓存，确保重启密码后旧令牌立即失效。
+        publisher.publishTokenInvalidate(userId, user.getTenantId(), null);
         return view(user, tenantNames(), onlineCounts());
     }
 

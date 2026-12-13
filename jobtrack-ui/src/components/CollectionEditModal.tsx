@@ -14,8 +14,10 @@ import {
   Space,
   Table,
   Tag,
+  Tooltip,
   Typography,
 } from "antd";
+import { DeleteOutlined } from "@ant-design/icons";
 import type { ColumnsType } from "antd/es/table";
 import dayjs, { type Dayjs } from "dayjs";
 import { applicationApi } from "../api/applications";
@@ -31,6 +33,7 @@ import { StatusChip } from "./StatusChip";
 import { useI18n } from "../i18n";
 import { errorMessage } from "../utils/errors";
 import { formatDate } from "../utils/format";
+import { uuidv4 } from "../utils/uuid";
 
 interface BasicValues {
   name: string;
@@ -68,7 +71,7 @@ export function CollectionEditModal({
   const hasOpenedRef = useRef(false);
   const [detail, setDetail] = useState<ApplicationCollection | null>(null);
   const [saving, setSaving] = useState(false);
-  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
+  const [requestId, setRequestId] = useState(() => uuidv4());
 
   const [items, setItems] = useState<ApplicationCollectionItem[]>([]);
   const [itemTotal, setItemTotal] = useState(0);
@@ -139,7 +142,7 @@ export function CollectionEditModal({
       setCandidateSearch("");
       setCandidateCategory("all");
       setSelectedCandidateKeys([]);
-      setRequestId(crypto.randomUUID());
+      setRequestId(uuidv4());
     }, 250);
     return () => window.clearTimeout(timer);
   }, [form, open]);
@@ -199,8 +202,9 @@ export function CollectionEditModal({
       const updated = await collectionApi.update(collection.id, {
         requestId,
         name: values.name.trim(),
-        startAt: values.range[0].toISOString(),
-        endAt: values.range[1].toISOString(),
+        // 本地墙上时间，避免后端 LocalDateTime 丢弃 Z 后有效期整体偏移。
+        startAt: values.range[0].format("YYYY-MM-DDTHH:mm:ss"),
+        endAt: values.range[1].format("YYYY-MM-DDTHH:mm:ss"),
         isPublic: values.isPublic,
         password: values.isPublic ? undefined : values.password,
         allowComment: values.allowComment,
@@ -208,7 +212,7 @@ export function CollectionEditModal({
       });
       setDetail(updated);
       // 成功后为下一次修改准备新的请求 ID；失败重试仍沿用当前 ID。
-      setRequestId(crypto.randomUUID());
+      setRequestId(uuidv4());
       message.success(t("collection.saved"));
       onSaved();
       // 保存成功后先关闭窗口，弹窗卸载时会清除全部表单与列表状态。
@@ -221,7 +225,7 @@ export function CollectionEditModal({
   };
 
   const removeItem = async (item: ApplicationCollectionItem) => {
-    if (!collection) return;
+    if (!collection || detail?.enabled) return;
     try {
       await collectionApi.removeItem(collection.id, item.id);
       message.success(t("collection.itemRemoved"));
@@ -311,18 +315,31 @@ export function CollectionEditModal({
     {
       title: t("common.actions"),
       key: "actions",
-      width: 90,
+      width: 80,
+      align: "center",
+      fixed: "right",
       render: (_, item) => (
-        <Popconfirm
-          title={t("collection.removeItemConfirm")}
-          okText={t("common.delete")}
-          cancelText={t("common.cancel")}
-          onConfirm={() => void removeItem(item)}
+        <Tooltip
+          title={detail?.enabled ? t("share.manage.enabledLocked") : t("common.delete")}
         >
-          <Button size="small" type="text" danger>
-            {t("common.delete")}
-          </Button>
-        </Popconfirm>
+          <span className="table-action-wrap">
+            <Popconfirm
+              title={t("collection.removeItemConfirm")}
+              okText={t("common.delete")}
+              cancelText={t("common.cancel")}
+              onConfirm={() => void removeItem(item)}
+              disabled={Boolean(detail?.enabled)}
+            >
+              <Button
+                size="small"
+                type="text"
+                danger
+                icon={<DeleteOutlined />}
+                disabled={Boolean(detail?.enabled)}
+              />
+            </Popconfirm>
+          </span>
+        </Tooltip>
       ),
     },
   ];
@@ -480,6 +497,7 @@ export function CollectionEditModal({
           loading={itemsLoading}
           columns={itemColumns}
           dataSource={items}
+          scroll={{ x: "max-content" }}
           locale={{ emptyText: <Empty description={t("collection.emptyItems")} /> }}
           pagination={{
             current: itemPage,

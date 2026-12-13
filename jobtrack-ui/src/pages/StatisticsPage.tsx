@@ -22,6 +22,9 @@ const STATUS_COLORS: Record<Status, string> = {
   rejected: "#b23b32",
 };
 
+/** 分类饼图配色：固定在模块作用域，避免每次渲染生成新数组导致 useMemo 失效。 */
+const CATEGORY_PALETTE = ["#4f46e5", "#8b5cf6", "#0ea5e9", "#f59e0b", "#10b981", "#ef4444"];
+
 function quarterStart() {
   const now = dayjs();
   return now.month(Math.floor(now.month() / 3) * 3).startOf("month");
@@ -117,7 +120,6 @@ export function StatisticsPage() {
   const dark = themeMode === "dark";
   const axisColor = dark ? "#8f9a93" : "#7a817a";
   const splitColor = dark ? "#242d29" : "#ece5d8";
-  const palette = ["#4f46e5", "#8b5cf6", "#0ea5e9", "#f59e0b", "#10b981", "#ef4444"];
 
   const yearList = useMemo(() => {
     const current = new Date().getFullYear();
@@ -145,7 +147,7 @@ export function StatisticsPage() {
       stack: "total",
       areaStyle: { opacity: 0.16 },
       lineStyle: { width: 1.6 },
-      itemStyle: { color: palette[index] },
+      itemStyle: { color: CATEGORY_PALETTE[index % CATEGORY_PALETTE.length] },
       data: dates.map(
         (date) =>
           daily.find((item) => item.date === date && item.category === category)?.count ?? 0,
@@ -170,7 +172,7 @@ export function StatisticsPage() {
       },
       series,
     };
-  }, [axisColor, daily, palette, splitColor, t]);
+  }, [axisColor, daily, splitColor, t]);
 
   const statusOption = useMemo(() => {
     const statuses: Status[] = ["screening", "written", "interview", "pending", "offer", "rejected"];
@@ -204,6 +206,8 @@ export function StatisticsPage() {
     return {
       tooltip: {
         trigger: "axis",
+        // ECharts 回调参数类型由图表库定义，这里只读取已知字段。
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         formatter: (params: any) => {
           const item = params?.[0];
           return item ? `${item.name}<br/>${item.value} · ${item.data.conversion}%` : "";
@@ -233,6 +237,7 @@ export function StatisticsPage() {
             position: "right",
             color: axisColor,
             fontSize: 11,
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
             formatter: (params: any) => `${params.value}`,
           },
           data: stages.map((stage) => ({ value: stage.count, conversion: stage.conversion })),
@@ -362,8 +367,11 @@ export function StatisticsPage() {
     return {
       tooltip: {
         trigger: "axis",
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         formatter: (params: any) => {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const total = params?.find((item: any) => item.seriesIndex === 0);
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const rate = params?.find((item: any) => item.seriesIndex === 1);
           if (!total) return "";
           let text = `${total.name}<br/>${total.seriesName}: ${total.value}`;
@@ -425,6 +433,7 @@ export function StatisticsPage() {
     const max = Math.max(1, ...data.map(([, count]) => count));
     return {
       tooltip: {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         formatter: (params: any) => `${params.value?.[0]} · ${params.value?.[1]}`,
       },
       visualMap: {
@@ -460,7 +469,7 @@ export function StatisticsPage() {
         },
       ],
     };
-  }, [axisColor, calendarYear, daily, dark, splitColor]);
+  }, [axisColor, calendarYear, daily, dark]);
 
   /**
    * 导出统计图片：使用 html-to-image（SVG foreignObject 渲染）。

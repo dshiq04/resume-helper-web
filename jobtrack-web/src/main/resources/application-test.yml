@@ -4,6 +4,14 @@ server:
   port: ${SERVER_PORT:18081}
 
 spring:
+  output:
+    ansi:
+      enabled: ALWAYS
+  boot:
+    admin:
+      client:
+        instance:
+          service-url: ${MONITOR_SERVICE_URL:http://localhost:18081}
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/${DB_NAME:jobtrack_test}?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
@@ -70,8 +78,22 @@ app:
     display-name: 管理员
     tenant-name: 测试工作区
 
+monitor:
+  enabled: ${MONITOR_ENABLED:false}
+  username: ${MONITOR_USERNAME:admin}
+  password: ${MONITOR_PASSWORD:123456}
+  token-ttl: 2h
+  admin-url: ${MONITOR_ADMIN_URL:http://localhost:18081/sba}
+  sba-path: ${MONITOR_SBA_PATH:/sba}
+  service-url: ${MONITOR_SERVICE_URL:}
+
 logging:
   level:
     root: INFO
   file:
-    name: ./log/jobtrack-test.log
+    path: ./log
+  logback:
+    rollingpolicy:
+      max-file-size: 50MB
+      max-history: 30
+      total-size-cap: 1GB

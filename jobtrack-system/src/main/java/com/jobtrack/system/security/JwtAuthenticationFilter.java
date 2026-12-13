@@ -7,6 +7,7 @@ import com.jobtrack.system.i18n.ErrorMessage;
 import com.jobtrack.system.i18n.MessageUtils;
 import com.jobtrack.system.service.AccessTokenService;
 import com.jobtrack.system.service.BanService;
+import com.jobtrack.system.service.MaintenanceService;
 import com.jobtrack.system.service.PermissionService;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
@@ -51,11 +52,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final SessionService sessionService;
     private final AccessTokenService accessTokenService;
     private final BanService banService;
+    private final MaintenanceService maintenanceService;
+    private final PermissionService permissionService;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
         try {
+            // 登录页维护公告必须始终可读，不能受维护状态或旧 token 影响。
+            if ("/api/maintenance".equals(request.getRequestURI())) {
+                filterChain.doFilter(request, response);
+                return;
+            }
             String token = resolveToken(request);
             if (token != null && SecurityContextHolder.getContext().getAuthentication() == null) {
                 if (token.startsWith(TOKEN_PREFIX)) {
@@ -81,14 +89,20 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             // 由 RestAuthenticationEntryPoint 返回 401「用户未登录」。
             SessionInfo session = sessionService.resolve(principal.sessionId(), ttl);
             if (session != null) {
+                // 维护期间普通账号的 JWT 一律拒绝；管理员权限与 TESTER 正常放行。
+                List<String> permissions = session.getPermissions() == null
+                        ? List.of() : session.getPermissions();
+                if (maintenanceService.isActive()
+                        && !maintenanceService.isExempt(permissions)) {
+                    writeMaintenance(response);
+                    return false;
+                }
                 if (banService.isBanned(session.getUserId())) {
                     String message = banService.message(session.getUserId());
                     writeBanned(response, message == null ? "该账号已被封禁" : message);
                     return false;
                 }
                 // 将 Redis 中的权限与用户名整合进 Spring Security 上下文。
-                List<String> permissions = session.getPermissions() == null
-                        ? List.of() : session.getPermissions();
                 List<GrantedAuthority> authorities = new ArrayList<>();
                 // 网页端登录用户拥有全部读写权限与全部数据范围。
                 authorities.add(new SimpleGrantedAuthority("SCOPE_read"));
@@ -141,6 +155,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (auth == null) {
             return true;
         }
+        // 维护期间普通账号的授权码请求一律拒绝；管理员权限与 TESTER 正常放行。
+        if (maintenanceService.isActive() && !maintenanceService.isExempt(
+                permissionService.permissionsOf(auth.user().getId()))) {
+            writeMaintenance(response);
+            return false;
+        }
         if (banService.isBanned(auth.user())) {
             String message = banService.message(auth.user());
             writeBanned(response, message == null ? "该账号已被封禁" : message);
@@ -191,6 +211,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         response.getWriter().write(JsonUtils.toJson(Result.error(
                 HttpServletResponse.SC_SERVICE_UNAVAILABLE,
                 MessageUtils.get(ErrorMessage.SERVICE_UNAVAILABLE, "服务暂时不可用，请稍后重试"))));
+    }
+
+    /** 维护模式下返回 503，并带上维护原因与预计恢复时间。 */
+    private void writeMaintenance(HttpServletResponse response) throws IOException {
+        response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        String message = maintenanceService.message();
+        response.getWriter().write(JsonUtils.toJson(Result.error(
+                HttpServletResponse.SC_SERVICE_UNAVAILABLE,
+                message == null || message.isBlank()
+                        ? "系统维护中，请稍后再试" : message)));
     }
 
     private String resolveToken(HttpServletRequest request) {

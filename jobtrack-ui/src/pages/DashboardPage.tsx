@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { App as AntdApp, Button, DatePicker, Empty, Input, Pagination, Popconfirm, Select } from "antd";
+import { App as AntdApp, Button, DatePicker, Empty, Input, Pagination, Popconfirm, Segmented, Select } from "antd";
 import dayjs from "dayjs";
 import { useNavigate } from "react-router-dom";
 import {
@@ -14,6 +14,7 @@ import {
 import { applicationApi } from "../api/applications";
 import type { Application, ApplicationUpdate, Category, Status } from "../api/types";
 import { ApplicationCards } from "../components/ApplicationCards";
+import { ApplicationBoard } from "../components/ApplicationBoard";
 import { ApplicationFormDrawer } from "../components/ApplicationFormDrawer";
 import { ApplicationTable } from "../components/ApplicationTable";
 import { CollectionCreateModal } from "../components/CollectionCreateModal";
@@ -23,15 +24,13 @@ import { PageHeader } from "../components/PageHeader";
 import { QuickEntryModal } from "../components/QuickEntryModal";
 import { StatsCards } from "../components/StatsCards";
 import { useMediaQuery } from "../hooks/useMediaQuery";
+import { useTableQuery } from "../hooks/useTableQuery";
 import { useI18n } from "../i18n";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import {
   clearSelection,
   fetchApplications,
   removeLocal,
-  setFilter,
-  setPage,
-  setPageSize,
   setSelectedKeys,
 } from "../store/slices/applicationsSlice";
 import { errorMessage } from "../utils/errors";
@@ -94,15 +93,41 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
   const total = useAppSelector((state) => state.applications.total);
   const loading = useAppSelector((state) => state.applications.loading);
   const selectedKeys = useAppSelector((state) => state.applications.selectedKeys);
-  const filters = useAppSelector((state) => state.applications.filters);
+  // 查询条件以地址栏为准：刷新或前进后退时从 URL 还原，条件变化时同步写回 URL。
+  const [filters, setFilters] = useTableQuery<{
+    search: string;
+    status: Status | "all";
+    channel: string;
+    from: string;
+    to: string;
+    page: number;
+    pageSize: number;
+  }>({
+    search: "",
+    status: "all",
+    channel: "",
+    from: "",
+    to: "",
+    page: 1,
+    pageSize: 10,
+  });
 
   const [searchInput, setSearchInput] = useState(filters.search);
+
+  useEffect(() => {
+    setSearchInput(filters.search);
+  }, [filters.search]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editing, setEditing] = useState<Application | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [collectionOpen, setCollectionOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<"table" | "board">(() =>
+    localStorage.getItem("jobtrack.ledgerView") === "board" ? "board" : "table",
+  );
+  const [boardItems, setBoardItems] = useState<Application[]>([]);
+  const [boardLoading, setBoardLoading] = useState(false);
 
   const statusOptions = useMemo(
     () =>
@@ -111,6 +136,22 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
       ),
     [t],
   );
+
+  // 筛选条件变化后回到第一页，并清空上一批选中项。
+  const applyFilter = (patch: Partial<typeof filters>) => {
+    dispatch(clearSelection());
+    setFilters({ page: 1, ...patch });
+  };
+
+  const changePage = (nextPage: number) => {
+    dispatch(clearSelection());
+    setFilters({ page: nextPage });
+  };
+
+  const changePageSize = (nextSize: number) => {
+    dispatch(clearSelection());
+    setFilters({ page: 1, pageSize: nextSize });
+  };
 
   // 切换投递分类后，上一分类的选中项已不可见，必须清空，避免批量操作误伤。
   useEffect(() => {
@@ -142,6 +183,36 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
     filters.to,
   ]);
 
+  const loadBoard = async () => {
+    setBoardLoading(true);
+    try {
+      const data = await applicationApi.list({
+        search: filters.search,
+        category,
+        status: filters.status,
+        channel: filters.channel,
+        from: filters.from,
+        to: filters.to,
+        page: 1,
+        pageSize: 100,
+      });
+      setBoardItems(data.items);
+    } catch (error) {
+      message.error(errorMessage(error));
+    } finally {
+      setBoardLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (viewMode !== "board") {
+      return;
+    }
+    void loadBoard();
+    // 看板与列表共用同一组筛选条件，筛选变化时重新拉取。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewMode, category, filters.search, filters.status, filters.channel, filters.from, filters.to]);
+
   const refresh = () => {
     dispatch(
       fetchApplications({
@@ -155,6 +226,9 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
         pageSize: filters.pageSize,
       }),
     );
+    if (viewMode === "board") {
+      void loadBoard();
+    }
     notifyDataChanged();
   };
 
@@ -295,19 +369,19 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
             allowClear
             value={searchInput}
             onChange={(event) => setSearchInput(event.target.value)}
-            onSearch={(value) => dispatch(setFilter({ search: value.trim() }))}
+            onSearch={(value) => applyFilter({ search: value.trim() })}
             placeholder={t("dash.searchPlaceholder")}
           />
           <Select
             className="toolbar-select"
             value={filters.status}
-            onChange={(value) => dispatch(setFilter({ status: value }))}
+            onChange={(value) => applyFilter({ status: value })}
             options={[{ value: "all", label: t("dash.allStatus") }, ...statusOptions]}
           />
           <Select
             className="toolbar-select"
             value={filters.channel}
-            onChange={(value) => dispatch(setFilter({ channel: value }))}
+            onChange={(value) => applyFilter({ channel: value })}
             options={[
               { value: "", label: t("dash.allChannel") },
               ...CHANNELS.map((value) => ({ value, label: value })),
@@ -323,25 +397,36 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
             }
             onChange={(values) => {
               if (values && values[0] && values[1]) {
-                dispatch(
-                  setFilter({
-                    from: values[0].startOf("day").format("YYYY-MM-DD HH:mm:ss"),
-                    to: values[1].endOf("day").format("YYYY-MM-DD HH:mm:ss"),
-                  }),
-                );
+                applyFilter({
+                  from: values[0].startOf("day").format("YYYY-MM-DD HH:mm:ss"),
+                  to: values[1].endOf("day").format("YYYY-MM-DD HH:mm:ss"),
+                });
               } else {
-                dispatch(setFilter({ from: "", to: "" }));
+                applyFilter({ from: "", to: "" });
               }
             }}
             placeholder={[t("dash.startDate"), t("dash.endDate")]}
             format="YYYY-MM-DD"
+          />
+          <Segmented
+            size="small"
+            value={viewMode}
+            onChange={(value) => {
+              const next = value as "table" | "board";
+              setViewMode(next);
+              localStorage.setItem("jobtrack.ledgerView", next);
+            }}
+            options={[
+              { label: t("dash.viewTable"), value: "table" },
+              { label: t("dash.viewBoard"), value: "board" },
+            ]}
           />
           <Button
             type="text"
             icon={<FilterOutlined />}
             onClick={() => {
               setSearchInput("");
-              dispatch(setFilter({ search: "", status: "all", channel: "", from: "", to: "" }));
+              applyFilter({ search: "", status: "all", channel: "", from: "", to: "" });
             }}
           >
             {t("common.reset")}
@@ -397,7 +482,14 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
           </div>
         )}
 
-        {isCompact ? (
+        {viewMode === "board" ? (
+          <ApplicationBoard
+            items={boardItems}
+            loading={boardLoading}
+            onStatusChange={(record, status) => void handleStatus(record, status)}
+            onView={(record) => navigate(`/applications/${record.id}`)}
+          />
+        ) : isCompact ? (
           <>
             <ApplicationCards
               items={items}
@@ -431,9 +523,9 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
                   pageSizeOptions={[10, 20, 50, 100]}
                   onChange={(nextPage, nextSize) => {
                     if (nextSize !== filters.pageSize) {
-                      dispatch(setPageSize(nextSize));
+                      changePageSize(nextSize);
                     } else {
-                      dispatch(setPage(nextPage));
+                      changePage(nextPage);
                     }
                   }}
                 />
@@ -449,8 +541,8 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
             loading={loading}
             selectedKeys={selectedKeys}
             onSelectionChange={(keys) => dispatch(setSelectedKeys(keys))}
-            onPageChange={(page) => dispatch(setPage(page))}
-            onPageSizeChange={(size) => dispatch(setPageSize(size))}
+            onPageChange={(page) => changePage(page)}
+            onPageSizeChange={(size) => changePageSize(size)}
             onView={(record) => navigate(`/applications/${record.id}`)}
             onEdit={openEdit}
             onDelete={(record) => void handleDelete(record)}

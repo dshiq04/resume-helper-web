@@ -4,7 +4,9 @@ export const ADMIN_USERS = "ADMIN_USERS";
 export const ADMIN_ONLINE = "ADMIN_ONLINE";
 export const ADMIN_OPERATIONS = "ADMIN_OPERATIONS";
 export const ADMIN_PERMISSIONS = "ADMIN_PERMISSIONS";
+export const ADMIN_MAINTENANCE = "ADMIN_MAINTENANCE";
 export const ADMIN_CONSOLE = "ADMIN_CONSOLE";
+export const TESTER = "TESTER";
 
 function permissionSet(user?: User | null) {
   return new Set((user?.permissions ?? []).map((code) => code.toUpperCase()));
@@ -39,8 +41,19 @@ export function canGrantPermissions(user?: User | null) {
   return hasAdminPermission(user, ADMIN_PERMISSIONS);
 }
 
+/** 维护模式：管理员权限（ADMIN / ADMIN_*）可查看和操作。 */
+export function canManageMaintenance(user?: User | null) {
+  return hasAdminPermission(user, ADMIN_MAINTENANCE);
+}
+
+/** 测试员权限：维护期间仍可登录并使用授权码与令牌。 */
+export function isTester(user?: User | null) {
+  return !!user && permissionSet(user).has(TESTER);
+}
+
 /** 当前登录用户是否可以进入管理员控制台（任意一个子权限即可）。 */
 export function isAdminUser(user?: User | null) {
   return canManageUsers(user) || canViewOnline(user)
-    || canViewOperations(user) || canGrantPermissions(user);
+    || canViewOperations(user) || canGrantPermissions(user)
+    || canManageMaintenance(user);
 }

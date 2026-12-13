@@ -20,11 +20,30 @@ public interface PermissionService {
     String ADMIN_OPERATIONS = "ADMIN_OPERATIONS";
     /** 权限授权权限：给成员授予或收回权限。 */
     String ADMIN_PERMISSIONS = "ADMIN_PERMISSIONS";
+    /** 维护模式权限：开启/结束系统维护，维护期间普通账号无法登录与使用令牌。 */
+    String ADMIN_MAINTENANCE = "ADMIN_MAINTENANCE";
+    /** 测试员权限：维护期间仍可登录、使用授权码与令牌。 */
+    String TESTER = "TESTER";
 
     /** 所有管理员控制台权限编码。 */
     static List<String> adminConsolePermissions() {
         return List.of(ADMIN_CONSOLE, ADMIN_USERS, ADMIN_ONLINE,
-                ADMIN_OPERATIONS, ADMIN_PERMISSIONS);
+                ADMIN_OPERATIONS, ADMIN_PERMISSIONS, ADMIN_MAINTENANCE);
+    }
+
+    /**
+     * 维护模式豁免：管理员控制台权限（ADMIN / ADMIN_*）与测试员不受维护限制。
+     * 权限编码为空或普通 USER 时返回 false。
+     */
+    static boolean maintenanceExempt(List<String> permissions) {
+        if (permissions == null || permissions.isEmpty()) {
+            return false;
+        }
+        return permissions.stream().filter(code -> code != null && !code.isBlank())
+                .map(code -> code.trim().toUpperCase(java.util.Locale.ROOT))
+                .anyMatch(code -> "ADMIN".equals(code)
+                        || code.startsWith("ADMIN_")
+                        || TESTER.equals(code));
     }
 
     /** 用户拥有的全部权限编码，如 [USER] 或 [USER, ADMIN]。 */

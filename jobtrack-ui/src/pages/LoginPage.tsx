@@ -8,7 +8,9 @@ import {
 } from "@ant-design/icons";
 import { authApi } from "../api/auth";
 import { configApi } from "../api/config";
-import type { CaptchaResponse, PublicConfig } from "../api/types";
+import { maintenanceApi } from "../api/maintenance";
+import type { CaptchaResponse, MaintenancePublicStatus, PublicConfig } from "../api/types";
+import { MaintenanceNoticeModal } from "../components/MaintenanceNoticeModal";
 import { UserAgreementModal } from "../components/UserAgreementModal";
 import { useAuth } from "../context/AuthContext";
 import { LANGUAGES, useI18n } from "../i18n";
@@ -21,6 +23,14 @@ import { errorMessage } from "../utils/errors";
 import { EMAIL_PATTERN, FULL_PHONE_PATTERN, LOCAL_PHONE_PATTERN } from "../utils/validation";
 
 type Mode = "login" | "register" | "forgot";
+
+/** 维护中登录接口返回 503；错误对象可能是 ApiError 或 Redux 序列化后的普通对象。 */
+function isMaintenanceUnavailable(error: unknown) {
+  if (!error || typeof error !== "object") {
+    return false;
+  }
+  return (error as { status?: unknown }).status === 503;
+}
 
 interface AuthValues {
   username: string;
@@ -49,7 +59,7 @@ interface ForgotValues {
 export function LoginPage() {
   const { t, lang, setLang } = useI18n();
   const { message } = AntdApp.useApp();
-  const { login, register } = useAuth();
+  const { login, register, loginTotp } = useAuth();
   const dispatch = useAppDispatch();
   const themeMode = useAppSelector((state) => state.ui.themeMode);
   const [mode, setMode] = useState<Mode>("login");
@@ -63,6 +73,11 @@ export function LoginPage() {
   const [forgotContact, setForgotContact] = useState("");
   const [forgotContactType, setForgotContactType] = useState<"phone" | "email">("phone");
   const [forgotUsername, setForgotUsername] = useState("");
+  const [mfaTicket, setMfaTicket] = useState("");
+  const [mfaCode, setMfaCode] = useState("");
+  const [mfaSubmitting, setMfaSubmitting] = useState(false);
+  const [maintenanceNoticeOpen, setMaintenanceNoticeOpen] = useState(false);
+  const [maintenanceInfo, setMaintenanceInfo] = useState<MaintenancePublicStatus | null>(null);
   const [forgotForm] = Form.useForm<ForgotValues>();
   const forgotContactTypeWatch =
     Form.useWatch("contactType", mode === "forgot" ? forgotForm : undefined) ?? "phone";
@@ -91,6 +106,26 @@ export function LoginPage() {
   useEffect(() => {
     void loadConfig();
   }, [loadConfig]);
+
+  const showMaintenanceNotice = useCallback(async () => {
+    try {
+      const info = await maintenanceApi.status();
+      if (info.active) {
+        setMaintenanceInfo(info);
+        setMaintenanceNoticeOpen(true);
+        return true;
+      }
+      setMaintenanceNoticeOpen(false);
+    } catch {
+      // 维护公告接口失败时回退为普通错误提示。
+    }
+    return false;
+  }, []);
+
+  useEffect(() => {
+    // 登录页打开时如果正在维护，直接弹出维护公告。
+    void showMaintenanceNotice();
+  }, [showMaintenanceNotice]);
 
   useEffect(() => {
     if (config?.captchaEnabled) {
@@ -222,12 +257,18 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       if (mode === "login") {
-        await login({
+        const result = await login({
           username: values.username,
           password: values.password,
           captchaId: captcha?.captchaId,
           captchaCode: values.captchaCode,
         });
+        // 账号开启 2FA：密码已通过，但此时还没有登录态，进入动态验证码步骤。
+        if ("mfaRequired" in result && result.mfaRequired) {
+          setMfaTicket(result.ticket);
+          setMfaCode("");
+          form.setFieldValue("captchaCode", "");
+        }
       } else {
         await register({
           username: values.username,
@@ -247,6 +288,14 @@ export function LoginPage() {
         });
       }
     } catch (error) {
+      // 维护中：登录接口返回 503，改为弹出维护公告，避免只显示一条 toast。
+      if (isMaintenanceUnavailable(error) && await showMaintenanceNotice()) {
+        form.setFieldValue("captchaCode", "");
+        if (currentConfig.captchaEnabled) {
+          void loadCaptcha();
+        }
+        return;
+      }
       // 登录失败统一提示，避免显示通用错误或暴露账号是否存在。
       message.error(errorMessage(error));
       form.setFieldValue("captchaCode", "");
@@ -255,6 +304,51 @@ export function LoginPage() {
       }
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  /** 登录第二步：提交 6 位 TOTP 验证码，成功后才真正建立会话。 */
+  const handleMfaSubmit = async () => {
+    const code = mfaCode.replace(/\D/g, "");
+    if (code.length !== 6) {
+      message.warning(t("auth.mfaCodeRequired"));
+      return;
+    }
+    // 验证码只提交一次：提交瞬间立即从界面状态中销毁，避免残留在输入框或内存。
+    setMfaCode("");
+    setMfaSubmitting(true);
+    try {
+      await loginTotp(mfaTicket, code);
+    } catch (error) {
+      if (isMaintenanceUnavailable(error) && await showMaintenanceNotice()) {
+        return;
+      }
+      message.error(errorMessage(error));
+      const errorCode = (error as { code?: string } | null)?.code;
+      // 票据过期、已使用或错误次数过多时，必须回到第一步重新输入密码。
+      if (
+        errorCode === "mfa_ticket_expired"
+        || errorCode === "mfa_ticket_used"
+        || errorCode === "mfa_ticket_invalid"
+        || errorCode === "mfa_too_many_attempts"
+      ) {
+        setMfaTicket("");
+        form.resetFields();
+        if (config?.captchaEnabled) {
+          void loadCaptcha();
+        }
+      }
+    } finally {
+      setMfaSubmitting(false);
+    }
+  };
+
+  const backToPassword = () => {
+    setMfaTicket("");
+    setMfaCode("");
+    form.resetFields();
+    if (config?.captchaEnabled) {
+      void loadCaptcha();
     }
   };
 
@@ -306,7 +400,7 @@ export function LoginPage() {
 
         <div className="login-form-wrap">
           {/* 忘记密码有自己的标题，这里隐藏共享标题，避免同时出现两个 heading。 */}
-          {mode !== "forgot" && (
+          {mode !== "forgot" && !mfaTicket && (
             <div className="login-heading">
               <span className="eyebrow">
                 {mode === "login" ? t("auth.signInEyebrow") : t("auth.createAccountEyebrow")}
@@ -316,6 +410,7 @@ export function LoginPage() {
             </div>
           )}
 
+          {!mfaTicket && (
           <div className="auth-switch">
             <button
               type="button"
@@ -338,8 +433,41 @@ export function LoginPage() {
               {t("auth.register")}
             </button>
           </div>
+          )}
 
-          {mode === "forgot" ? (
+          {mfaTicket ? (
+            <div className="mfa-step">
+              <div className="login-heading">
+                <span className="eyebrow">{t("auth.mfaEyebrow")}</span>
+                <h2>{t("auth.mfaTitle")}</h2>
+                <p>{t("auth.mfaSubtitle")}</p>
+              </div>
+              <div className="mfa-otp-wrap">
+                <Input.OTP
+                  size="large"
+                  length={6}
+                  value={mfaCode}
+                  onChange={(value) => setMfaCode(value.replace(/\D/g, ""))}
+                  inputMode="numeric"
+                  autoFocus
+                />
+              </div>
+              <Button
+                type="primary"
+                size="large"
+                block
+                loading={mfaSubmitting}
+                className="login-submit"
+                onClick={() => void handleMfaSubmit()}
+              >
+                {t("auth.mfaSubmit")}
+                <ArrowRightOutlined />
+              </Button>
+              <button type="button" className="forgot-back-link" onClick={backToPassword}>
+                {t("auth.mfaBack")}
+              </button>
+            </div>
+          ) : mode === "forgot" ? (
             <>
               <div className="login-heading">
                 <span className="eyebrow">{t("auth.forgotEyebrow")}</span>
@@ -415,7 +543,7 @@ export function LoginPage() {
                       label={t("settings.newPassword")}
                       rules={[
                         { required: true, message: t("settings.newPasswordRequired") },
-                        { min: 6, max: 64, message: t("settings.newPasswordInvalid") },
+                        { min: 6, max: 18, message: t("settings.newPasswordInvalid") },
                       ]}
                     >
                       <Input.Password size="large" autoComplete="new-password" />
@@ -484,7 +612,7 @@ export function LoginPage() {
               rules={[
                 { required: true, message: t("auth.password") },
                 ...(mode === "register"
-                  ? [{ min: 6, max: 64, message: t("settings.newPasswordInvalid") }]
+                  ? [{ min: 6, max: 18, message: t("settings.newPasswordInvalid") }]
                   : []),
               ]}
             >
@@ -663,7 +791,7 @@ export function LoginPage() {
           </Form>
           )}
 
-          {mode === "login" && (
+          {mode === "login" && !mfaTicket && (
             <button
               type="button"
               className="forgot-link"
@@ -678,6 +806,12 @@ export function LoginPage() {
           )}
         </div>
       </section>
+
+      <MaintenanceNoticeModal
+        open={maintenanceNoticeOpen}
+        info={maintenanceInfo}
+        onClose={() => setMaintenanceNoticeOpen(false)}
+      />
 
       <UserAgreementModal
         open={agreementOpen}

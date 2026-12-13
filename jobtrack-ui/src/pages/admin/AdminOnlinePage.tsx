@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { App as AntdApp, Avatar, Button, Table, Tag } from "antd";
+import { App as AntdApp, Avatar, Button, Table, Tag, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { ReloadOutlined, ThunderboltOutlined, UserOutlined } from "@ant-design/icons";
 import { adminApi } from "../../api/admin";
@@ -89,12 +89,19 @@ export function AdminOnlinePage() {
     {
       title: t("admin.actions"),
       key: "actions",
-      width: 100,
-      align: "right",
+      width: 90,
+      align: "center",
+      fixed: "right",
       render: (_, record) => (
-        <Button danger size="small" icon={<ThunderboltOutlined />} onClick={() => kick(record)}>
-          {t("admin.kick")}
-        </Button>
+        <Tooltip title={t("admin.kick")}>
+          <Button
+            type="text"
+            danger
+            size="small"
+            icon={<ThunderboltOutlined />}
+            onClick={() => kick(record)}
+          />
+        </Tooltip>
       ),
     },
   ];
@@ -118,7 +125,7 @@ export function AdminOnlinePage() {
         columns={columns}
         dataSource={rows}
         pagination={false}
-        scroll={{ x: 760 }}
+        scroll={{ x: "max-content" }}
         locale={{ emptyText: t("admin.noOnline") }}
       />
     </section>

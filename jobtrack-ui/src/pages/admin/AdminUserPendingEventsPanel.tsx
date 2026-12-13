@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { App as AntdApp, Button, Input, Popconfirm, Select, Table, Tag, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined } from "@ant-design/icons";
@@ -6,6 +6,7 @@ import { adminApi } from "../../api/admin";
 import type { PendingEvent, PendingEventState, PendingEventType } from "../../api/types";
 import { PendingEventDetailModal } from "../../components/PendingEventDetailModal";
 import { PendingEventFormModal } from "../../components/PendingEventFormModal";
+import { useTableQuery } from "../../hooks/useTableQuery";
 import { useI18n } from "../../i18n";
 import { errorMessage } from "../../utils/errors";
 import { formatDate } from "../../utils/format";
@@ -18,38 +19,55 @@ export function AdminUserPendingEventsPanel({ userId }: { userId: string }) {
   const { message } = AntdApp.useApp();
   const [rows, setRows] = useState<PendingEvent[]>([]);
   const [loading, setLoading] = useState(true);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  // 搜索、类型与分页同步到地址栏，刷新后保持当前查询。
+  const [query, setQuery] = useTableQuery<{
+    eventSearch: string;
+    eventType: PendingEventType | "all";
+    eventPage: number;
+    eventPageSize: number;
+  }>({
+    eventSearch: "",
+    eventType: "all",
+    eventPage: 1,
+    eventPageSize: 10,
+  });
   const [total, setTotal] = useState(0);
-  const [search, setSearch] = useState("");
-  const [eventType, setEventType] = useState<PendingEventType | "all">("all");
+  const [searchInput, setSearchInput] = useState(query.eventSearch);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<PendingEvent | null>(null);
   const [detail, setDetail] = useState<PendingEvent | null>(null);
 
-  const load = (nextPage = page, nextSize = pageSize) => {
+  useEffect(() => {
+    setSearchInput(query.eventSearch);
+  }, [query.eventSearch]);
+
+  const load = useCallback(() => {
     setLoading(true);
     void adminApi
       .pendingEvents(userId, {
-        search: search || undefined,
-        eventType: eventType === "all" ? undefined : eventType,
-        page: nextPage,
-        pageSize: nextSize,
+        search: query.eventSearch || undefined,
+        eventType: query.eventType === "all" ? undefined : query.eventType,
+        page: query.eventPage,
+        pageSize: query.eventPageSize,
       })
       .then((data) => {
         setRows(data.items);
         setTotal(data.total);
-        setPage(data.page);
-        setPageSize(data.pageSize);
       })
       .catch((error) => message.error(errorMessage(error)))
       .finally(() => setLoading(false));
-  };
+  }, [
+    message,
+    query.eventPage,
+    query.eventPageSize,
+    query.eventSearch,
+    query.eventType,
+    userId,
+  ]);
 
   useEffect(() => {
-    load(1);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId, search, eventType]);
+    load();
+  }, [load]);
 
   const openCreate = () => {
     setEditing(null);
@@ -67,7 +85,7 @@ export function AdminUserPendingEventsPanel({ userId }: { userId: string }) {
       await adminApi.deleteUserPendingEvent(userId, event.id);
       setDetail(null);
       message.success(t("board.deleted"));
-      load(1);
+      load();
     } catch (error) {
       message.error(errorMessage(error));
     }
@@ -124,7 +142,7 @@ export function AdminUserPendingEventsPanel({ userId }: { userId: string }) {
       title: t("admin.actions"),
       key: "actions",
       width: 126,
-      align: "right",
+      align: "center",
       fixed: "right",
       render: (_, record) => (
         <div className="row-actions">
@@ -163,12 +181,14 @@ export function AdminUserPendingEventsPanel({ userId }: { userId: string }) {
             allowClear
             placeholder={t("board.searchPlaceholder")}
             style={{ width: 220 }}
-            onSearch={setSearch}
+            value={searchInput}
+            onChange={(event) => setSearchInput(event.target.value)}
+            onSearch={(value) => setQuery({ eventSearch: value, eventPage: 1 })}
           />
           <Select
-            value={eventType}
+            value={query.eventType}
             style={{ width: 140 }}
-            onChange={setEventType}
+            onChange={(value) => setQuery({ eventType: value, eventPage: 1 })}
             options={[
               { value: "all", label: t("common.all") },
               ...EVENT_TYPES.map((value) => ({
@@ -190,15 +210,21 @@ export function AdminUserPendingEventsPanel({ userId }: { userId: string }) {
         loading={loading}
         columns={columns}
         dataSource={rows}
-        scroll={{ x: 1040 }}
+        scroll={{ x: "max-content" }}
         pagination={{
-          current: page,
-          pageSize,
+          current: query.eventPage,
+          pageSize: query.eventPageSize,
           total,
           showSizeChanger: true,
           pageSizeOptions: [10, 20, 50],
           showTotal: (value) => `${value} ${t("common.items")}`,
-          onChange: (nextPage, nextSize) => load(nextPage, nextSize),
+          onChange: (nextPage, nextSize) => {
+            if (nextSize !== query.eventPageSize) {
+              setQuery({ eventPage: 1, eventPageSize: nextSize });
+            } else {
+              setQuery({ eventPage: nextPage });
+            }
+          },
         }}
         locale={{ emptyText: t("board.empty") }}
       />
@@ -208,7 +234,7 @@ export function AdminUserPendingEventsPanel({ userId }: { userId: string }) {
         editing={editing}
         adminUserId={userId}
         onClose={() => setFormOpen(false)}
-        onSaved={() => load(1)}
+        onSaved={() => load()}
       />
       <PendingEventDetailModal
         open={detail !== null}

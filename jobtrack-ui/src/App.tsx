@@ -79,7 +79,8 @@ function AppShell() {
   // 分享页是公开只读页面：未登录访客也能查看（/resume-detail/{uuid}、
   // /job-fair-share/{uuid}）。
   const isPublicShare = location.pathname.startsWith("/resume-detail/")
-    || location.pathname.startsWith("/job-fair-share/");
+    || location.pathname.startsWith("/job-fair-share/")
+    || location.pathname.startsWith("/u/");
   const body = isPublicShare ? (
     routeElement
   ) : loading ? (

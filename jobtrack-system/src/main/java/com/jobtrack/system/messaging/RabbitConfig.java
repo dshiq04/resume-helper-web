@@ -1,7 +1,11 @@
 package com.jobtrack.system.messaging;
 
 import org.springframework.amqp.core.AcknowledgeMode;
+import org.springframework.amqp.core.Binding;
+import org.springframework.amqp.core.BindingBuilder;
+import org.springframework.amqp.core.DirectExchange;
 import org.springframework.amqp.core.Queue;
+import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.amqp.rabbit.annotation.EnableRabbit;
 import org.springframework.amqp.rabbit.config.SimpleRabbitListenerContainerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -55,6 +59,13 @@ public class RabbitConfig {
                 rabbitAdmin.declareQueue(new Queue(MessagingQueues.USER_BAN, true));
                 rabbitAdmin.declareQueue(new Queue(MessagingQueues.USER_OPERATION, true));
                 rabbitAdmin.declareQueue(new Queue(MessagingQueues.APPLICATION_RECORD, true));
+                rabbitAdmin.declareExchange(maintenanceDeadLetterExchange());
+                rabbitAdmin.declareQueue(maintenanceStartScheduleQueue());
+                rabbitAdmin.declareQueue(maintenanceStartQueue());
+                rabbitAdmin.declareBinding(maintenanceStartBinding());
+                rabbitAdmin.declareQueue(maintenanceScheduleQueue());
+                rabbitAdmin.declareQueue(maintenanceEndQueue());
+                rabbitAdmin.declareBinding(maintenanceEndBinding());
                 log.info("RabbitMQ 队列已声明");
             } catch (Exception exception) {
                 log.warn("RabbitMQ 队列声明失败（Broker 不可用时会自动降级）: {}", exception.getMessage());
@@ -90,6 +101,60 @@ public class RabbitConfig {
     @Bean
     public Queue applicationRecordQueue() {
         return new Queue(MessagingQueues.APPLICATION_RECORD, true);
+    }
+
+    /** 维护结束使用的死信交换机。 */
+    @Bean
+    public DirectExchange maintenanceDeadLetterExchange() {
+        return new DirectExchange(MessagingQueues.MAINTENANCE_DLX, true, false);
+    }
+
+    /**
+     * 维护开始延迟队列：没有消费者，消息 TTL 到期后由 Broker 通过
+     * x-dead-letter-exchange 转发到维护开始队列。
+     */
+    @Bean
+    public Queue maintenanceStartScheduleQueue() {
+        return QueueBuilder.durable(MessagingQueues.MAINTENANCE_START_SCHEDULE)
+                .deadLetterExchange(MessagingQueues.MAINTENANCE_DLX)
+                .deadLetterRoutingKey(MessagingQueues.MAINTENANCE_START_ROUTING_KEY)
+                .build();
+    }
+
+    @Bean
+    public Queue maintenanceStartQueue() {
+        return QueueBuilder.durable(MessagingQueues.MAINTENANCE_START).build();
+    }
+
+    @Bean
+    public Binding maintenanceStartBinding() {
+        return BindingBuilder.bind(maintenanceStartQueue())
+                .to(maintenanceDeadLetterExchange())
+                .with(MessagingQueues.MAINTENANCE_START_ROUTING_KEY);
+    }
+
+    /**
+     * 维护结束延迟队列：没有消费者，消息 TTL 到期后由 Broker 通过
+     * x-dead-letter-exchange 转发到维护结束队列。
+     */
+    @Bean
+    public Queue maintenanceScheduleQueue() {
+        return QueueBuilder.durable(MessagingQueues.MAINTENANCE_SCHEDULE)
+                .deadLetterExchange(MessagingQueues.MAINTENANCE_DLX)
+                .deadLetterRoutingKey(MessagingQueues.MAINTENANCE_END_ROUTING_KEY)
+                .build();
+    }
+
+    @Bean
+    public Queue maintenanceEndQueue() {
+        return QueueBuilder.durable(MessagingQueues.MAINTENANCE_END).build();
+    }
+
+    @Bean
+    public Binding maintenanceEndBinding() {
+        return BindingBuilder.bind(maintenanceEndQueue())
+                .to(maintenanceDeadLetterExchange())
+                .with(MessagingQueues.MAINTENANCE_END_ROUTING_KEY);
     }
 
     @Bean

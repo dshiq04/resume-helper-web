@@ -20,6 +20,9 @@ import type {
   Resume,
   ResumeList,
   HistoryResponse,
+  MaintenanceStatus,
+  MaintenanceStartInput,
+  MaintenanceRecordPage,
   ShareInfo,
   ShareLinkDetail,
   ShareLinkManage,
@@ -50,7 +53,7 @@ export const adminApi = {
   /** 用户操作记录：按用户、类型与时间范围分页查询。 */
   operations(
     params: {
-      userId: string;
+      userId?: string;
       type?: string;
       from?: string;
       to?: string;
@@ -329,6 +332,32 @@ export const adminApi = {
   revoke(id: string, code: string) {
     return request<AdminUser>(`/admin/users/${id}/permissions/${encodeURIComponent(code)}`, {
       method: "DELETE",
+    });
+  },
+  maintenance() {
+    return request<MaintenanceStatus>("/admin/maintenance");
+  },
+  maintenanceRecords(params: { page?: number; pageSize?: number } = {}) {
+    const search = new URLSearchParams();
+    search.set("page", String(params.page ?? 1));
+    search.set("pageSize", String(params.pageSize ?? 20));
+    return request<MaintenanceRecordPage>(`/admin/maintenance/records?${search.toString()}`);
+  },
+  startMaintenance(input: MaintenanceStartInput) {
+    return request<MaintenanceStatus>("/admin/maintenance/start", {
+      method: "POST",
+      data: input,
+    });
+  },
+  updateMaintenance(input: MaintenanceStartInput) {
+    return request<MaintenanceStatus>("/admin/maintenance", {
+      method: "PUT",
+      data: input,
+    });
+  },
+  stopMaintenance() {
+    return request<MaintenanceStatus>("/admin/maintenance/stop", {
+      method: "POST",
     });
   },
 };
