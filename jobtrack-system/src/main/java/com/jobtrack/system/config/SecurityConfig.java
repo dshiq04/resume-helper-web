@@ -108,6 +108,7 @@ public class SecurityConfig {
                                 "/api/avatar/**",
                                 "/api/health",
                                 "/api/config",
+                                "/api/maintenance",
                                 // 公开个人主页：访客无需登录即可查看公开简历与公开分享内容。
                                 "/api/public-profiles/**")
                         .permitAll()
@@ -131,6 +132,8 @@ public class SecurityConfig {
                                 "/api/admin/users/*/permissions",
                                 "/api/admin/users/*/permissions/**")
                         .hasAnyRole("ADMIN", "ADMIN_CONSOLE", "ADMIN_PERMISSIONS")
+                        .requestMatchers("/api/admin/maintenance", "/api/admin/maintenance/**")
+                        .hasAnyRole("ADMIN", "ADMIN_CONSOLE", "ADMIN_MAINTENANCE")
                         .requestMatchers("/api/admin/online/**")
                         .hasAnyRole("ADMIN", "ADMIN_CONSOLE", "ADMIN_ONLINE")
                         .requestMatchers("/api/admin/operations", "/api/admin/operations/**")

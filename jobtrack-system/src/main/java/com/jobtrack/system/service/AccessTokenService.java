@@ -22,6 +22,9 @@ public interface AccessTokenService {
     /** 删除指定用户授权码在 Redis 中的缓存，用于级联删除用户。 */
     void evictUserCache(String userId);
 
+    /** 删除全部授权码缓存，维护开始时用于强制所有授权码立即失效。 */
+    void evictAllCache();
+
     AccessTokenVO create(String tenantId, String userId, AccessTokenCreateDTO request);
 
     void delete(String userId, String id);

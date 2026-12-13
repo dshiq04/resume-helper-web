@@ -147,6 +147,61 @@ export interface PermissionItem {
   description?: string | null;
 }
 
+/** 系统维护状态：active=true 时普通账号无法登录，授权码与令牌校验会被拒绝。 */
+export interface MaintenanceStatus {
+  active: boolean;
+  scheduled: boolean;
+  startAt?: string | null;
+  endAt?: string | null;
+  reason?: string | null;
+  operatorId?: string | null;
+  operatorName?: string | null;
+  remainingSeconds?: number;
+  secondsUntilStart?: number;
+}
+
+export interface MaintenanceStartInput {
+  reason: string;
+  startAt: string;
+  endAt: string;
+}
+
+export type MaintenanceRecordStatus = "SCHEDULED" | "ACTIVE" | "ENDED" | "CANCELLED";
+
+/** 维护历史记录。 */
+export interface MaintenanceRecord {
+  id: string;
+  reason?: string | null;
+  startAt: string;
+  endAt: string;
+  actualStartAt?: string | null;
+  actualEndAt?: string | null;
+  status: MaintenanceRecordStatus | string;
+  endMode?: string | null;
+  operatorId?: string | null;
+  operatorName?: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface MaintenanceRecordPage {
+  items: MaintenanceRecord[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+/** 登录页维护公告：不包含操作人信息。 */
+export interface MaintenancePublicStatus {
+  active: boolean;
+  scheduled: boolean;
+  startAt?: string | null;
+  endAt?: string | null;
+  reason?: string | null;
+  remainingSeconds?: number;
+  secondsUntilStart?: number;
+}
+
 export interface OnlineUser {
   userId: string;
   tenantId: string;
@@ -222,7 +277,7 @@ export interface AccessTokenLog {
   codePrefix?: string | null;
   scope?: TokenScope | null;
   resources: TokenResource[];
-  result: "valid" | "invalid" | "expired" | "disabled" | "banned";
+  result: "valid" | "invalid" | "expired" | "disabled" | "banned" | "maintenance";
   ip?: string | null;
   userAgent?: string | null;
   createdAt?: string | null;
@@ -290,7 +345,6 @@ export interface PublicConfig {
   registrationEnabled: boolean;
   captchaEnabled: boolean;
   onlineMode: "redis" | "memory";
-  monitorEnabled?: boolean;
 }
 
 export interface Application {

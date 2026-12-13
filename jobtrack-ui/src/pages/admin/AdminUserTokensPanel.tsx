@@ -55,6 +55,7 @@ const LOG_COLORS: Record<AccessTokenLog["result"] | string, string> = {
   expired: "orange",
   disabled: "default",
   banned: "red",
+  maintenance: "volcano",
 };
 
 const ALL_RESOURCES: TokenResource[] = ["applications", "resumes", "statistics", "profile"];
@@ -136,6 +137,7 @@ export function AdminUserTokensPanel({ userId }: { userId: string }) {
     if (result === "expired") return t("admin.logExpired");
     if (result === "disabled") return t("admin.logDisabled");
     if (result === "banned") return t("admin.logBanned");
+    if (result === "maintenance") return t("admin.logMaintenance");
     return t("admin.logInvalid");
   };
 
@@ -425,6 +427,7 @@ export function AdminUserTokensPanel({ userId }: { userId: string }) {
                 { value: "expired", label: t("admin.logExpired") },
                 { value: "disabled", label: t("admin.logDisabled") },
                 { value: "banned", label: t("admin.logBanned") },
+                { value: "maintenance", label: t("admin.logMaintenance") },
               ]}
             />
             <Button icon={<ReloadOutlined />} onClick={loadLogs}>

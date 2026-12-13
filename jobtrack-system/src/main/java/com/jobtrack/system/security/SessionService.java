@@ -232,6 +232,37 @@ public class SessionService {
         memory.entrySet().removeIf(entry -> userId.equals(entry.getValue().info.getUserId()));
     }
 
+    /**
+     * 强制删除全部登录会话（维护开始时调用）。
+     *
+     * <p>删除 Redis 中的会话、用户会话集合与租户在线集合，并清空本机内存副本；
+     * 其他实例在下次解析会话时发现 Redis 中已不存在，也会立即拒绝旧令牌。
+     * 管理员与测试员可以重新登录，维护期间登录和令牌校验仍然放行。</p>
+     */
+    public void deleteAll() {
+        memory.clear();
+        if (!useRedis()) {
+            return;
+        }
+        String prefix = redisSettings.getKeyPrefix();
+        try {
+            deleteByPattern(prefix + "session:*");
+            deleteByPattern(prefix + "user:*:sessions");
+            deleteByPattern(prefix + "tenant:*:online");
+            recordRedisSuccess();
+            log.info("已强制清除全部登录会话");
+        } catch (Exception exception) {
+            recordRedisFailure(exception);
+        }
+    }
+
+    private void deleteByPattern(String pattern) {
+        try (Stream<String> keys = redisson.getKeys()
+                .getKeysStreamByPattern(pattern, 500)) {
+            keys.forEach(key -> redisson.getKeys().delete(key));
+        }
+    }
+
     private boolean isRevoked(String sid) {
         Instant until = revokedSessions.get(sid);
         if (until == null) {

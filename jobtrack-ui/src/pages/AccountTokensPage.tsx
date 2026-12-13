@@ -52,6 +52,7 @@ const LOG_COLORS: Record<AccessTokenLog["result"], string> = {
   expired: "orange",
   disabled: "default",
   banned: "red",
+  maintenance: "volcano",
 };
 
 const ALL_RESOURCES: TokenResource[] = ["applications", "resumes", "statistics", "profile"];
@@ -137,6 +138,7 @@ export function AccountTokensPage() {
     if (result === "expired") return t("tokens.logExpired");
     if (result === "disabled") return t("tokens.logDisabled");
     if (result === "banned") return t("admin.logBanned");
+    if (result === "maintenance") return t("admin.logMaintenance");
     return t("tokens.logInvalid");
   };
 
@@ -438,6 +440,7 @@ export function AccountTokensPage() {
                 { value: "expired", label: t("tokens.logExpired") },
                 { value: "disabled", label: t("tokens.logDisabled") },
                 { value: "banned", label: t("admin.logBanned") },
+                { value: "maintenance", label: t("admin.logMaintenance") },
               ]}
             />
             <Button icon={<ReloadOutlined />} onClick={loadLogs}>

@@ -28,15 +28,16 @@ import { ShareManagePage } from "../pages/ShareManagePage";
 import { SharedApplicationPage } from "../pages/SharedApplicationPage";
 import { SettingsPage } from "../pages/SettingsPage";
 import { TrashPage } from "../pages/TrashPage";
-import { AdminMonitorPage } from "../pages/admin/AdminMonitorPage";
 import { AdminOnlinePage } from "../pages/admin/AdminOnlinePage";
 import { AdminOperationsPage } from "../pages/admin/AdminOperationsPage";
 import { AdminPage } from "../pages/admin/AdminPage";
 import { AdminPermissionsPage } from "../pages/admin/AdminPermissionsPage";
+import { AdminMaintenancePage } from "../pages/admin/AdminMaintenancePage";
 import { AdminUserDetailPage } from "../pages/admin/AdminUserDetailPage";
 import { AdminUsersPage } from "../pages/admin/AdminUsersPage";
 import {
   canGrantPermissions,
+  canManageMaintenance,
   canManageUsers,
   canViewOnline,
   canViewOperations,
@@ -95,6 +96,7 @@ function AdminIndexRedirect() {
   if (canViewOnline(user)) return <Navigate to="online" replace />;
   if (canViewOperations(user)) return <Navigate to="operations" replace />;
   if (canGrantPermissions(user)) return <Navigate to="permissions" replace />;
+  if (canManageMaintenance(user)) return <Navigate to="maintenance" replace />;
   return <Navigate to="/" replace />;
 }
 
@@ -259,10 +261,10 @@ export const appRoutes: RouteObject[] = [
             ),
           },
           {
-            path: "monitor",
+            path: "maintenance",
             element: (
-              <AdminRoute>
-                <AdminMonitorPage />
+              <AdminRoute permission="ADMIN_MAINTENANCE">
+                <AdminMaintenancePage />
               </AdminRoute>
             ),
           },

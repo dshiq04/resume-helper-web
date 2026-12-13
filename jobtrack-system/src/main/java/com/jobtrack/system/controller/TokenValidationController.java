@@ -40,9 +40,9 @@ public class TokenValidationController {
             扩展据此决定能调用哪些业务接口。来源 IP 依 X-Forwarded-For / X-Real-IP 解析，
             User-Agent 一并记入调用日志。
 
-            HTTP 状态与 reason 对应：valid → 200；invalid（不存在或已删除）→ 401；
+             HTTP 状态与 reason 对应：valid → 200；invalid（不存在或已删除）→ 401；
             expired（已过期）→ 410；disabled（已停用或账号状态异常）、banned（账号被封禁）→ 403；
-            超过限流阈值 → 429。""")
+            maintenance（系统维护中）→ 503；超过限流阈值 → 429。""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "授权码有效，返回用户与数据范围"),
             @ApiResponse(responseCode = "401", description = "授权码无效或已被删除",
@@ -50,6 +50,8 @@ public class TokenValidationController {
             @ApiResponse(responseCode = "403", description = "授权码已停用或账号被封禁",
                     content = @Content),
             @ApiResponse(responseCode = "410", description = "授权码已过期", content = @Content),
+            @ApiResponse(responseCode = "503", description = "系统维护中（管理员与测试员除外）",
+                    content = @Content),
             @ApiResponse(responseCode = "429", description = "单 IP 每分钟校验次数超过 60 次",
                     content = @Content)
     })
@@ -67,6 +69,7 @@ public class TokenValidationController {
         int status = switch (String.valueOf(result.getReason())) {
             case "expired" -> 410;
             case "disabled", "banned" -> 403;
+            case "maintenance" -> 503;
             default -> 401;
         };
         response.setStatus(status);
@@ -81,6 +84,7 @@ public class TokenValidationController {
             case "expired" -> "授权码已过期";
             case "disabled" -> "授权码已停用或账号状态异常";
             case "banned" -> "该账号已被封禁";
+            case "maintenance" -> "系统维护中，请稍后再试";
             default -> "授权码无效或已被删除";
         };
     }

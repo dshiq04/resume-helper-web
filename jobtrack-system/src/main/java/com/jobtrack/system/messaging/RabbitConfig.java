@@ -1,6 +1,9 @@
 package com.jobtrack.system.messaging;
 
 import org.springframework.amqp.core.AcknowledgeMode;
+import org.springframework.amqp.core.Binding;
+import org.springframework.amqp.core.BindingBuilder;
+import org.springframework.amqp.core.CustomExchange;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.rabbit.annotation.EnableRabbit;
 import org.springframework.amqp.rabbit.config.SimpleRabbitListenerContainerFactory;
@@ -14,6 +17,8 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+
+import java.util.Map;
 
 /**
  * Spring Boot 4.2 的 spring-boot-starter-amqp 只包含 AMQP 1.0 支持，
@@ -55,6 +60,11 @@ public class RabbitConfig {
                 rabbitAdmin.declareQueue(new Queue(MessagingQueues.USER_BAN, true));
                 rabbitAdmin.declareQueue(new Queue(MessagingQueues.USER_OPERATION, true));
                 rabbitAdmin.declareQueue(new Queue(MessagingQueues.APPLICATION_RECORD, true));
+                rabbitAdmin.declareExchange(maintenanceDelayedExchange());
+                rabbitAdmin.declareQueue(maintenanceStartQueue());
+                rabbitAdmin.declareBinding(maintenanceStartBinding());
+                rabbitAdmin.declareQueue(maintenanceEndQueue());
+                rabbitAdmin.declareBinding(maintenanceEndBinding());
                 log.info("RabbitMQ 队列已声明");
             } catch (Exception exception) {
                 log.warn("RabbitMQ 队列声明失败（Broker 不可用时会自动降级）: {}", exception.getMessage());
@@ -90,6 +100,40 @@ public class RabbitConfig {
     @Bean
     public Queue applicationRecordQueue() {
         return new Queue(MessagingQueues.APPLICATION_RECORD, true);
+    }
+
+    /** 维护延迟交换机：需要 RabbitMQ 启用 rabbitmq_delayed_message_exchange 插件。 */
+    @Bean
+    public CustomExchange maintenanceDelayedExchange() {
+        return new CustomExchange(MessagingQueues.MAINTENANCE_DELAY_EXCHANGE,
+                "x-delayed-message", true, false,
+                Map.of("x-delayed-type", "direct"));
+    }
+
+    @Bean
+    public Queue maintenanceStartQueue() {
+        return new Queue(MessagingQueues.MAINTENANCE_START, true);
+    }
+
+    @Bean
+    public Binding maintenanceStartBinding() {
+        return BindingBuilder.bind(maintenanceStartQueue())
+                .to(maintenanceDelayedExchange())
+                .with(MessagingQueues.MAINTENANCE_START_ROUTING_KEY)
+                .noargs();
+    }
+
+    @Bean
+    public Queue maintenanceEndQueue() {
+        return new Queue(MessagingQueues.MAINTENANCE_END, true);
+    }
+
+    @Bean
+    public Binding maintenanceEndBinding() {
+        return BindingBuilder.bind(maintenanceEndQueue())
+                .to(maintenanceDelayedExchange())
+                .with(MessagingQueues.MAINTENANCE_END_ROUTING_KEY)
+                .noargs();
     }
 
     @Bean

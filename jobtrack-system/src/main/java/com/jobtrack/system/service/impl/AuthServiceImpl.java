@@ -6,6 +6,7 @@ import com.jobtrack.system.service.BanService;
 import com.jobtrack.system.service.CaptchaService;
 import com.jobtrack.system.service.AvatarService;
 import com.jobtrack.system.service.CacheService;
+import com.jobtrack.system.service.MaintenanceService;
 import com.jobtrack.system.service.TwoFactorService;
 import com.jobtrack.system.service.UserAgreementService;
 import com.jobtrack.system.config.AppProperties;
@@ -75,6 +76,7 @@ public class AuthServiceImpl implements AuthService {
     private final CacheService cacheService;
     private final AsyncTaskPublisher publisher;
     private final AppProperties appProperties;
+    private final MaintenanceService maintenanceService;
 
     private static final int MFA_MAX_ATTEMPTS = 5;
     private static final String MFA_USED_PREFIX = "mfa:used:";
@@ -106,6 +108,10 @@ public class AuthServiceImpl implements AuthService {
         if ("BANNED".equalsIgnoreCase(user.getStatus())) {
             user.setStatus("NORMAL");
             userMapper.updateById(user);
+        }
+        // 系统维护：管理员权限与 TESTER 测试员可正常登录，其余账号一律拒绝。
+        if (!maintenanceService.isExempt(permissionService.permissionsOf(user.getId()))) {
+            maintenanceService.requireAvailable();
         }
         // 第一因子（密码）通过后不能直接签发令牌：已开启二次验证的账号
         // 只拿到 5 分钟有效的 mfaTicket，必须再通过 TOTP 校验。
@@ -156,6 +162,10 @@ public class AuthServiceImpl implements AuthService {
             throw BusinessException.badRequest(ErrorCodes.TOTP_NOT_ENABLED,
                     "该账号未开启二次验证，请重新登录");
         }
+        // 两步验证之间如果开启维护，同样按维护规则拦截（管理员 / TESTER 除外）。
+        if (!maintenanceService.isExempt(permissionService.permissionsOf(user.getId()))) {
+            maintenanceService.requireAvailable();
+        }
         long timeStep = twoFactorService.verifyLoginCode(user, request.getCode());
         if (timeStep < 0) {
             int next = failures + 1;
@@ -198,6 +208,8 @@ public class AuthServiceImpl implements AuthService {
     @Transactional
     public AuthVO register(RegisterDTO request) {
         captchaService.verify(request.getCaptchaId(), request.getCaptchaCode());
+        // 维护期间不开放注册：新账号必然是普通用户，无法登录。
+        maintenanceService.requireAvailable();
         if (!Boolean.TRUE.equals(request.getAgreementAccepted())) {
             throw BusinessException.badRequest(ErrorCodes.AGREEMENT_REQUIRED, "请先阅读并同意用户协议");
         }

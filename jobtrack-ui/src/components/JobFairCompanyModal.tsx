@@ -209,6 +209,7 @@ export function JobFairCompanyModal({
       title={editing ? t("jobFair.detail.editCompany") : t("jobFair.detail.addCompany")}
       footer={null}
       width={940}
+      className="job-fair-company-modal"
       destroyOnHidden
     >
       <Form form={form} layout="vertical" onFinish={submit}>

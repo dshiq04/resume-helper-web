@@ -8,7 +8,8 @@ import java.util.List;
 
 /**
  * 授权码校验结果。valid=false 时 reason 说明原因：
- * invalid（不存在）/ expired（已过期）/ disabled（账号已停用）/ banned（账号已封禁）。
+ * invalid（不存在）/ expired（已过期）/ disabled（账号已停用）/ banned（账号已封禁）/
+ * maintenance（系统维护中，管理员与测试员除外）。
  */
 @Data
 @Schema(description = "授权码校验结果：POST /api/tokens/validate 的返回体，供浏览器扩展判断能否继续同步；"
@@ -21,9 +22,10 @@ public class TokenValidationVO {
     private boolean valid;
 
     @Schema(description = "校验失败原因：invalid 授权码不存在或已被删除 / expired 已过有效期 "
-            + "/ disabled 授权码被停用或账号已停用、已注销 / banned 账号已被封禁；校验通过时为空",
-            allowableValues = {"invalid", "expired", "disabled", "banned"}, example = "expired",
-            accessMode = Schema.AccessMode.READ_ONLY)
+            + "/ disabled 授权码被停用或账号已停用、已注销 / banned 账号已被封禁 "
+            + "/ maintenance 系统维护中（管理员与测试员除外）；校验通过时为空",
+            allowableValues = {"invalid", "expired", "disabled", "banned", "maintenance"},
+            example = "expired", accessMode = Schema.AccessMode.READ_ONLY)
     private String reason;
 
     /** 供调用方直接展示的中文提示。 */

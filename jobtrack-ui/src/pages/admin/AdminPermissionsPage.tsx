@@ -130,7 +130,15 @@ export function AdminPermissionsPage() {
             >
               <Tag
                 bordered={false}
-                color={code === "ADMIN_CONSOLE" || code === "ADMIN" ? "gold" : "blue"}
+                color={
+                  code === "ADMIN_CONSOLE" || code === "ADMIN"
+                    ? "gold"
+                    : code === "TESTER"
+                      ? "green"
+                      : code === "ADMIN_MAINTENANCE"
+                        ? "volcano"
+                        : "blue"
+                }
                 className="admin-permission-tag"
               >
                 {permissionName.get(code) || code} · {code}
@@ -206,6 +214,7 @@ export function AdminPermissionsPage() {
             </Button>
           </Form.Item>
         </Form>
+        <p className="setting-hint" style={{ marginTop: 12 }}>{t("admin.testerHint")}</p>
       </section>
 
       <section className="setting-card admin-card">

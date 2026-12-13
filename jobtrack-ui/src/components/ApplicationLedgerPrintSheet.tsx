@@ -26,11 +26,11 @@ function LedgerHead() {
         <svg className="lp-logo" viewBox="0 0 64 64" role="img" aria-label={APP_NAME}>
           <defs>
             <linearGradient id="lpBrandGradient" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stopColor="#4f46e5" />
-              <stop offset="1" stopColor="#11604f" />
+              <stop offset="0" stopColor="#6366f1" />
+              <stop offset="1" stopColor="#8b5cf6" />
             </linearGradient>
           </defs>
-          <rect width="64" height="64" rx="16" fill="url(#lpBrandGradient)" />
+          <rect width="64" height="64" rx="18" fill="url(#lpBrandGradient)" />
           <path d="M20 13h17.6L48 23.4V51H20z" fill="none" stroke="#fff" strokeWidth="3.2"
             strokeLinejoin="round" />
           <path d="M37 13v10.8h10.8" fill="none" stroke="#fff" strokeWidth="3.2"

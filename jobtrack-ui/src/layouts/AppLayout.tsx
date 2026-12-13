@@ -19,7 +19,6 @@ import {
   MenuFoldOutlined,
   MenuOutlined,
   MenuUnfoldOutlined,
-  MonitorOutlined,
   MoonOutlined,
   ProfileOutlined,
   SearchOutlined,
@@ -31,6 +30,7 @@ import {
   StarOutlined,
   SunOutlined,
   TeamOutlined,
+  ToolOutlined,
   UserSwitchOutlined,
   AuditOutlined,
   HistoryOutlined,
@@ -56,6 +56,7 @@ import { setSidebarCollapsed, toggleTheme } from "../store/slices/uiSlice";
 import { APP_NAME } from "../utils/appInfo";
 import {
   canGrantPermissions,
+  canManageMaintenance,
   canManageUsers,
   canViewOnline,
   canViewOperations,
@@ -94,7 +95,7 @@ const PATH_KEYS: Record<string, string> = {
   "/admin/operations": "admin.operations",
   "/admin/online": "admin.online",
   "/admin/permissions": "admin.permissions",
-  "/admin/monitor": "admin.monitor",
+  "/admin/maintenance": "admin.maintenance",
 };
 
 /** 面包屑层级：group 为一级菜单，key 为当前页对应的二级菜单 / 顶级菜单。 */
@@ -121,7 +122,7 @@ const PATH_CRUMB: Record<string, { group?: string; key: string }> = {
   "/admin/operations": { group: "admin.group", key: "admin.operations" },
   "/admin/online": { group: "admin.group", key: "admin.online" },
   "/admin/permissions": { group: "admin.group", key: "admin.permissions" },
-  "/admin/monitor": { group: "admin.group", key: "admin.monitor" },
+  "/admin/maintenance": { group: "admin.group", key: "admin.maintenance" },
 };
 
 function tabForPath(path: string): PageTab | null {
@@ -276,7 +277,9 @@ export function AppLayout() {
               ...(canGrantPermissions(user)
                 ? [{ key: "/admin/permissions", icon: <AuditOutlined />, label: t("admin.permissions") }]
                 : []),
-              { key: "/admin/monitor", icon: <MonitorOutlined />, label: t("admin.monitor") },
+              ...(canManageMaintenance(user)
+                ? [{ key: "/admin/maintenance", icon: <ToolOutlined />, label: t("admin.maintenance") }]
+                : []),
             ],
           }]
         : []),
@@ -295,7 +298,7 @@ export function AppLayout() {
     const known = ["/dashboard", "/all", "/spring", "/autumn", "/internship", "/social",
       "/resumes", "/job-fairs", "/shares", "/statistics", "/trash", "/settings",
       "/admin/users", "/admin/operations", "/admin/online", "/admin/permissions",
-      "/admin/monitor"];
+      "/admin/maintenance"];
     return known.includes(path) ? [path] : [];
   }, [location.pathname]);
 

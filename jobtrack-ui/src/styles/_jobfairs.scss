@@ -243,6 +243,10 @@
 .job-fair-add-position {
   margin-top: 8px;
 }
+/* 新增 / 修改企业弹窗：备注字数提示紧贴底部，按钮上方留出更明显的间距。 */
+.job-fair-company-modal .modal-actions {
+  margin-top: 14px;
+}
 
 /* ---------- 意向企业只读详情 ---------- */
 .job-fair-company-link {

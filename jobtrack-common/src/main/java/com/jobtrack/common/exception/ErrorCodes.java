@@ -76,6 +76,12 @@ public interface ErrorCodes {
     public static final String CANNOT_CHANGE_SELF_STATUS = "cannot_change_self_status";
     public static final String CANNOT_KICK_SELF = "cannot_kick_self";
     public static final String PERMISSION_MISSING = "permission_missing";
+    /** 系统维护中：登录、授权码与令牌校验统一返回该错误码。 */
+    public static final String MAINTENANCE = "maintenance";
+    /** 已存在维护计划或维护进行中。 */
+    public static final String MAINTENANCE_EXISTS = "maintenance_exists";
+    /** 当前没有可修改的维护计划。 */
+    public static final String MAINTENANCE_NOT_FOUND = "maintenance_not_found";
 
     // ==================== 验证码 ====================
     public static final String CAPTCHA_REQUIRED = "captcha_required";
