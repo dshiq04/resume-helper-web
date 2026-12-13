@@ -19,6 +19,13 @@
 #   3. 在 GitLab → 项目 → Settings → CI/CD → Variables 中配置必需变量：
 #        JWT_SECRET、STORAGE_SECRET（必填，缺失后端启动即失败）
 #        以及可选的 DB_*、REDIS_*、ADMIN_* 等（见 deploy-backend 一节）
+#   4. 关于镜像拉取策略：Runner 的 [runners.docker] 默认只允许 always。
+#      若希望本地已有镜像时直接复用、避免每次流水线重复拉取，需在
+#      /srv/gitlab-runner/config/config.toml 中增加：
+#        allowed_pull_policies = ["always", "if-not-present"]
+#      重启 runner 后，再给各 job 的 image 配置 pull_policy: if-not-present。
+#      仅允许 always 时不要写 pull_policy，否则会报
+#      "invalid pull policy ... not one of the allowed_pull_policies ([always])"。
 # =====================================================================
 
 workflow:
@@ -51,10 +58,7 @@ variables:
 # =====================================================================
 cleanup-old:
   stage: cleanup
-  # pull_policy: if-not-present —— runner 本地已有该镜像时直接复用，避免每次流水线重复拉取
-  image:
-    name: docker:27-cli
-    pull_policy: if-not-present
+  image: docker:27-cli
   tags: [docker]
   script:
     - echo "== 删除旧后端容器 =="
@@ -78,9 +82,7 @@ cleanup-old:
 # =====================================================================
 build-backend:
   stage: build
-  image:
-    name: docker:27-cli
-    pull_policy: if-not-present
+  image: docker:27-cli
   tags: [docker]
   variables:
     # 启用 BuildKit，Dockerfile 里用 cache mount 复用 Maven 依赖
@@ -95,9 +97,7 @@ build-backend:
 # =====================================================================
 build-frontend:
   stage: build
-  image:
-    name: node:22-alpine
-    pull_policy: if-not-present
+  image: node:22-alpine
   tags: [docker]
   cache:
     key:
@@ -125,9 +125,7 @@ build-frontend:
 # =====================================================================
 deploy-backend:
   stage: deploy
-  image:
-    name: docker:27-cli
-    pull_policy: if-not-present
+  image: docker:27-cli
   tags: [docker]
   # 镜像已在 build-backend 阶段构建到宿主 docker daemon 上，无需 artifact
   script:
@@ -175,9 +173,7 @@ deploy-backend:
 # =====================================================================
 deploy-frontend:
   stage: deploy
-  image:
-    name: docker:27-cli
-    pull_policy: if-not-present
+  image: docker:27-cli
   tags: [docker]
   dependencies: [build-frontend]
   script:
@@ -222,9 +218,7 @@ deploy-frontend:
 # =====================================================================
 cleanup-node_modules:
   stage: .post
-  image:
-    name: node:22-alpine
-    pull_policy: if-not-present
+  image: node:22-alpine
   tags: [docker]
   when: always
   script:
