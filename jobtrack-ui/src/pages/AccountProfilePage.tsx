@@ -14,6 +14,7 @@ import { accountApi } from "../api/account";
 import { authApi } from "../api/auth";
 import { useAuth } from "../context/AuthContext";
 import { useI18n } from "../i18n";
+import { useProfileText } from "../features/profile/useProfileText";
 import { COUNTRY_CODES, joinPhone, splitPhone } from "../utils/countryCodes";
 import { errorMessage } from "../utils/errors";
 import {
@@ -42,6 +43,7 @@ interface PasswordValues {
 
 export function AccountProfilePage() {
   const { t } = useI18n();
+  const pt = useProfileText();
   const { message } = AntdApp.useApp();
   const { user, refreshUser, clearSession } = useAuth();
   const navigate = useNavigate();
@@ -201,7 +203,7 @@ export function AccountProfilePage() {
               }
             }}
           >
-            预览个人主页
+            {pt("预览个人主页")}
           </Button>
           <p className="setting-hint">{t("account.avatarHint")}</p>
         </section>

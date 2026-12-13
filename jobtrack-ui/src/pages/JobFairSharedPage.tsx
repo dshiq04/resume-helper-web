@@ -7,6 +7,7 @@ import { visitorId as getVisitorId } from "../api/share";
 import type { JobFairCompany, JobFairPublicView } from "../api/types";
 import { ApiError } from "../api/client";
 import { JobFairCommentSection } from "../components/JobFairCommentSection";
+import { JobFairCompanyViewModal } from "../components/JobFairCompanyViewModal";
 import { JobFairPositionTags } from "../components/JobFairPositionTags";
 import { JobFairPrintButton } from "../components/JobFairPrintButton";
 import { JobFairStatusTag } from "../components/JobFairStatusTag";
@@ -41,6 +42,7 @@ export function JobFairSharedPage() {
   const [password, setPassword] = useState(initialPassword);
   const [passwordInput, setPasswordInput] = useState("");
   const [verifying, setVerifying] = useState(false);
+  const [viewingCompany, setViewingCompany] = useState<JobFairCompany | null>(null);
   // 意向企业分页与地址栏同步，刷新或复制链接后仍停留在同一页。
   // password 一并纳入 URL 同步，翻页时不会丢失未公开链接的访问密码。
   const [query, setQuery] = useTableQuery({ page: 1, pageSize: 10, password: "" });
@@ -129,7 +131,16 @@ export function JobFairSharedPage() {
         title: t("jobFair.detail.companyName"),
         dataIndex: "companyName",
         width: 240,
-        render: (value: string) => <strong>{value}</strong>,
+        render: (value: string, record) => (
+          <button
+            type="button"
+            className="job-fair-company-link"
+            onClick={() => setViewingCompany(record)}
+            title={t("jobFair.detail.viewCompany")}
+          >
+            {value}
+          </button>
+        ),
       },
       { title: t("jobFair.detail.booth"), dataIndex: "booth", width: 110 },
       {
@@ -329,6 +340,11 @@ export function JobFairSharedPage() {
           />
         )}
       </div>
+      <JobFairCompanyViewModal
+        open={Boolean(viewingCompany)}
+        company={viewingCompany}
+        onClose={() => setViewingCompany(null)}
+      />
     </StandaloneShell>
   );
 }

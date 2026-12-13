@@ -25,4 +25,9 @@ public class JobFairPositionDTO {
     @Schema(description = "薪资，可选，最长 64 字符", example = "18-25K·14 薪")
     @Size(max = 64, message = "薪资不能超过 64 个字符")
     private String salary;
+
+    @Schema(description = "岗位要求，可选，最长 1000 字符",
+            example = "熟悉 Java、Spring Boot，有后端项目经验")
+    @Size(max = 1000, message = "岗位要求不能超过 1000 个字符")
+    private String requirement;
 }

@@ -836,6 +836,7 @@ const zh: Record<string, string> = {
   "monitor.generatedAt": "采集时间",
   "monitor.never": "暂无数据",
   "monitor.noPermission": "需要管理员账号才能访问系统监控。",
+  "profile.resumeTab": "个人简历",
 };
 
 const en: Record<string, string> = {
@@ -1632,6 +1633,7 @@ const en: Record<string, string> = {
   "monitor.generatedAt": "Collected at",
   "monitor.never": "No data",
   "monitor.noPermission": "Administrator access is required for system monitoring.",
+  "profile.resumeTab": "Resume",
 };
 
 const dictionaries: Record<Lang, Record<string, string>> = {

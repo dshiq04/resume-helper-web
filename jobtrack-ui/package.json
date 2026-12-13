@@ -8,6 +8,13 @@
     "dev:prod": "vite --mode production",
     "build": "vite build --mode production",
     "preview": "vite preview",
+    "lint": "eslint src --max-warnings 0",
+    "format": "prettier --write \"src/**/*.{ts,tsx,scss}\"",
+    "format:check": "prettier --check \"src/**/*.{ts,tsx,scss}\"",
+    "i18n:check": "node scripts/check-i18n.mjs",
+    "i18n:baseline": "node scripts/check-i18n.mjs --update",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run i18n:check && npm run lint && npm run typecheck"
   },
   "dependencies": {
     "@ant-design/compatible": "^5.1.5",

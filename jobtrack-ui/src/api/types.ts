@@ -848,6 +848,7 @@ export interface JobFairPosition {
   position: string;
   location?: string;
   salary?: string;
+  requirement?: string;
   sortOrder?: number;
 }
 
@@ -916,6 +917,7 @@ export interface JobFairPositionInput {
   position: string;
   location?: string;
   salary?: string;
+  requirement?: string;
 }
 
 /** 新增 / 修改意向企业请求体（requestId 通过 X-Request-Id 请求头发送）。 */

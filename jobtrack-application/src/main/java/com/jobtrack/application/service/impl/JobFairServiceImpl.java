@@ -557,6 +557,7 @@ public class JobFairServiceImpl implements JobFairService {
             position.setPosition(item.getPosition());
             position.setLocation(item.getLocation());
             position.setSalary(item.getSalary());
+            position.setRequirement(item.getRequirement());
             position.setSortOrder(sortOrder);
             int inserted = companyPositionMapper.insert(position);
             if (inserted != 1) {
@@ -588,7 +589,9 @@ public class JobFairServiceImpl implements JobFairService {
             String location = optionalText(item.getLocation(), 128,
                     "工作地点不能超过 128 个字符");
             String salary = optionalText(item.getSalary(), 64, "薪资不能超过 64 个字符");
-            if (position == null && location == null && salary == null) {
+            String requirement = optionalText(item.getRequirement(), 1000,
+                    "岗位要求不能超过 1000 个字符");
+            if (position == null && location == null && salary == null && requirement == null) {
                 continue;
             }
             if (position == null) {
@@ -599,6 +602,7 @@ public class JobFairServiceImpl implements JobFairService {
             normalizedItem.setPosition(position);
             normalizedItem.setLocation(location);
             normalizedItem.setSalary(salary);
+            normalizedItem.setRequirement(requirement);
             normalized.add(normalizedItem);
         }
         return normalized;

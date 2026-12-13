@@ -47,6 +47,7 @@ import type { PageTab } from "../store/slices/tabsSlice";
 import { useAuth } from "../context/AuthContext";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { UserSearchModal } from "../features/profile/UserSearchModal";
+import { useProfileText } from "../features/profile/useProfileText";
 import { useI18n } from "../i18n";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { loadOnline } from "../store/slices/metaSlice";
@@ -85,7 +86,7 @@ const PATH_KEYS: Record<string, string> = {
   "/settings": "nav.settings",
   "/account": "account.title",
   "/account/profile": "account.profileTab",
-  "/account/resume": "个人简历",
+  "/account/resume": "profile.resumeTab",
   "/account/two-factor": "account.twoFactorTab",
   "/account/tokens": "account.tokensTab",
   "/admin": "admin.title",
@@ -112,7 +113,7 @@ const PATH_CRUMB: Record<string, { group?: string; key: string }> = {
   "/settings": { key: "nav.settings" },
   "/account": { group: "nav.account", key: "account.title" },
   "/account/profile": { group: "nav.account", key: "account.profileTab" },
-  "/account/resume": { group: "nav.account", key: "个人简历" },
+  "/account/resume": { group: "nav.account", key: "profile.resumeTab" },
   "/account/two-factor": { group: "nav.account", key: "account.twoFactorTab" },
   "/account/tokens": { group: "nav.account", key: "account.tokensTab" },
   "/admin": { group: "admin.group", key: "admin.title" },
@@ -145,6 +146,7 @@ function tabForPath(path: string): PageTab | null {
 
 export function AppLayout() {
   const { t } = useI18n();
+  const pt = useProfileText();
   const { message } = AntdApp.useApp();
   const { user, logout } = useAuth();
   const dispatch = useAppDispatch();
@@ -385,7 +387,7 @@ export function AppLayout() {
               {
                 key: "/account/resume",
                 icon: <FileTextOutlined />,
-                label: "个人简历",
+                label: pt("个人简历"),
               },
               {
                 key: "/account/two-factor",
@@ -400,7 +402,7 @@ export function AppLayout() {
               {
                 key: "search-user",
                 icon: <SearchOutlined />,
-                label: "查询他人",
+                label: pt("查询他人"),
               },
               { type: "divider" },
               {

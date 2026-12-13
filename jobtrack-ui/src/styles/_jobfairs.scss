@@ -237,6 +237,82 @@
   margin-top: 8px;
 }
 
+/* ---------- 意向企业只读详情 ---------- */
+.job-fair-company-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #2563eb;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.job-fair-company-link:hover {
+  text-decoration: underline;
+}
+
+:root[data-theme="dark"] .job-fair-company-link {
+  color: #8ab4ff;
+}
+
+.job-fair-company-detail {
+  margin-bottom: 18px;
+}
+
+.job-fair-company-remark {
+  white-space: pre-wrap;
+  line-height: 1.7;
+}
+
+.job-fair-company-detail-positions h3 {
+  margin: 0 0 10px;
+  font-family: var(--serif);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.job-fair-company-position-detail {
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.job-fair-company-position-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.job-fair-company-position-detail-head strong {
+  font-size: 13px;
+}
+
+.job-fair-company-position-detail-head .ant-tag {
+  margin-inline-end: 4px;
+}
+
+.job-fair-company-position-detail p {
+  margin: 8px 0 0;
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+
+.job-fair-company-position-detail p > span {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
 /* ---------- 招聘会打印模板（A4 / A5 竖版可选） ---------- */
 /* PrintKit 会克隆打印源到预览 / 打印窗口，源本身保持在视口外渲染。 */
 .job-fair-print-source {

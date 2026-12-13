@@ -14,6 +14,7 @@ import {
   ArrowLeftOutlined,
   DeleteOutlined,
   EditOutlined,
+  EyeOutlined,
   InfoCircleOutlined,
   LinkOutlined,
   PlusOutlined,
@@ -23,6 +24,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { jobFairApiFor } from "../api/jobFairs";
 import type { JobFair, JobFairCompany } from "../api/types";
 import { JobFairCompanyModal } from "../components/JobFairCompanyModal";
+import { JobFairCompanyViewModal } from "../components/JobFairCompanyViewModal";
 import { JobFairPositionTags } from "../components/JobFairPositionTags";
 import { JobFairPrintButton } from "../components/JobFairPrintButton";
 import { JobFairShareModal } from "../components/JobFairShareModal";
@@ -62,6 +64,7 @@ export function JobFairDetailPage({ adminUserId }: { adminUserId?: string } = {}
   const [selectedCompanyKeys, setSelectedCompanyKeys] = useState<React.Key[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingCompany, setEditingCompany] = useState<JobFairCompany | null>(null);
+  const [viewingCompany, setViewingCompany] = useState<JobFairCompany | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
 
   // 切换招聘会或筛选条件后，清空上一批勾选，避免批量删除误伤隐藏记录。
@@ -227,11 +230,19 @@ export function JobFairDetailPage({ adminUserId }: { adminUserId?: string } = {}
       },
       {
         title: t("jobFair.column.operations"),
-        width: 110,
+        width: 150,
         align: "center",
         fixed: "right",
         render: (_, record) => (
           <div className="row-actions job-fair-row-actions">
+            <Tooltip title={t("common.view")}>
+              <Button
+                type="text"
+                size="small"
+                icon={<EyeOutlined />}
+                onClick={() => setViewingCompany(record)}
+              />
+            </Tooltip>
             <Tooltip
               title={
                 linkLocked
@@ -488,6 +499,11 @@ export function JobFairDetailPage({ adminUserId }: { adminUserId?: string } = {}
           setEditingCompany(null);
         }}
         onSaved={() => void refresh()}
+      />
+      <JobFairCompanyViewModal
+        open={Boolean(viewingCompany)}
+        company={viewingCompany}
+        onClose={() => setViewingCompany(null)}
       />
 
       <JobFairShareModal

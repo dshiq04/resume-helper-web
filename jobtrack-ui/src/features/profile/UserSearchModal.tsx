@@ -3,12 +3,14 @@ import { App as AntdApp, Empty, Input, Modal, Spin } from "antd";
 import { IdcardOutlined, RightOutlined, SearchOutlined, TeamOutlined } from "@ant-design/icons";
 import { profileApi, type DirectoryUser } from "../../api/profile";
 import { errorMessage } from "../../utils/errors";
+import { useProfileText } from "./useProfileText";
 
 /**
  * 「查询他人」弹窗：输入用户 ID（或用户名 / 昵称），列出匹配账号并进入对方公开个人主页。
  */
 export function UserSearchModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { message } = AntdApp.useApp();
+  const pt = useProfileText();
   const [keyword, setKeyword] = useState("");
   const [items, setItems] = useState<DirectoryUser[]>([]);
   const [loading, setLoading] = useState(false);
@@ -24,7 +26,7 @@ export function UserSearchModal({ open, onClose }: { open: boolean; onClose: () 
   const search = async (value: string) => {
     const text = value.trim();
     if (!text) {
-      message.warning("请输入用户 ID、用户名或昵称");
+      message.warning(pt("请输入用户 ID、用户名或昵称"));
       return;
     }
     setLoading(true);
@@ -50,7 +52,7 @@ export function UserSearchModal({ open, onClose }: { open: boolean; onClose: () 
       onCancel={close}
       title={
         <span className="user-search-title">
-          <TeamOutlined /> 查询他人
+          <TeamOutlined /> {pt("查询他人")}
         </span>
       }
       footer={null}
@@ -59,17 +61,17 @@ export function UserSearchModal({ open, onClose }: { open: boolean; onClose: () 
       className="user-search-modal"
     >
       <p className="user-search-hint">
-        输入对方的用户 ID 可精确查找，也支持用户名或昵称模糊搜索；点击结果进入对方的公开个人主页。
+        {pt("输入对方的用户 ID 可精确查找，也支持用户名或昵称模糊搜索；点击结果进入对方的公开个人主页。")}
       </p>
       <Input.Search
         autoFocus
         allowClear
         size="large"
         value={keyword}
-        placeholder="输入用户 ID / 用户名 / 昵称"
+        placeholder={pt("输入用户 ID / 用户名 / 昵称")}
         enterButton={
           <>
-            <SearchOutlined /> 搜索
+            <SearchOutlined /> {pt("搜索")}
           </>
         }
         onChange={(event) => setKeyword(event.target.value)}
@@ -104,7 +106,7 @@ export function UserSearchModal({ open, onClose }: { open: boolean; onClose: () 
                   <span>
                     <IdcardOutlined /> {user.userId}
                   </span>
-                  {user.jobStatus === "student" ? <span>学生</span> : user.company ? <span>职场人</span> : null}
+                  {user.jobStatus === "student" ? <span>{pt("学生")}</span> : user.company ? <span>{pt("职场人")}</span> : null}
                   {user.school && <span>{user.school}</span>}
                   {user.company && <span>{user.company}</span>}
                   {user.targetPosition && <span>{user.targetPosition}</span>}
@@ -114,11 +116,11 @@ export function UserSearchModal({ open, onClose }: { open: boolean; onClose: () 
             </button>
           ))
         ) : searched ? (
-          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="没有找到匹配的用户" />
+          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={pt("没有找到匹配的用户")} />
         ) : (
           <div className="user-search-placeholder">
             <SearchOutlined />
-            <span>搜索结果会显示在这里</span>
+            <span>{pt("搜索结果会显示在这里")}</span>
           </div>
         )}
       </div>

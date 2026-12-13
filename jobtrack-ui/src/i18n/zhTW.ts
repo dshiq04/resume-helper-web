@@ -671,4 +671,5 @@ export const zhTW: Record<string, string> = {
   "share.info.title": "分享 · {company}",
   "share.info.link": "分享連結",
   "share.info.privateHint": "該連結未公開，存取時需要輸入上方密碼。",
+  "profile.resumeTab": "個人簡歷",
 };

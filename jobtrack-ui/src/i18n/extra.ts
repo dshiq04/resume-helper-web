@@ -670,6 +670,7 @@ export const ja: Record<string, string> = {
   "share.info.title": "共有 · {company}",
   "share.info.link": "共有リンク",
   "share.info.privateHint": "このリンクは非公開です。表示するには上記のパスワードを入力してください。",
+  "profile.resumeTab": "履歴書",
 };
 
 export const ko: Record<string, string> = {
@@ -1344,6 +1345,7 @@ export const ko: Record<string, string> = {
   "share.info.title": "공유 · {company}",
   "share.info.link": "공유 링크",
   "share.info.privateHint": "이 링크는 비공개입니다. 보려면 위의 비밀번호를 입력하세요.",
+  "profile.resumeTab": "이력서",
 };
 
 export const ru: Record<string, string> = {
@@ -2018,4 +2020,5 @@ export const ru: Record<string, string> = {
   "share.info.title": "Поделиться · {company}",
   "share.info.link": "Ссылка",
   "share.info.privateHint": "Эта ссылка приватная; для просмотра введите пароль выше.",
+  "profile.resumeTab": "Резюме",
 };

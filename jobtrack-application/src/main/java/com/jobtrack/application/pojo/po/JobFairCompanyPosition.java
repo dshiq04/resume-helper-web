@@ -48,6 +48,9 @@ public class JobFairCompanyPosition {
     @Schema(description = "薪资，可选，最长 64 字符", example = "18-25K·14 薪")
     private String salary;
 
+    @Schema(description = "岗位要求，可选，最长 1000 字符", example = "熟悉 Java、Spring Boot，有后端项目经验")
+    private String requirement;
+
     @Schema(description = "展示顺序，从 0 开始", example = "0")
     @TableField("sort_order")
     private Integer sortOrder;

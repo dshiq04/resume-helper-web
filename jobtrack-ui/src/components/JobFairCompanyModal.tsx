@@ -68,6 +68,7 @@ export function JobFairCompanyModal({
             position: item.position,
             location: item.location,
             salary: item.salary,
+            requirement: item.requirement,
           }))
         : editing.position
           ? [{ position: editing.position }]
@@ -103,6 +104,7 @@ export function JobFairCompanyModal({
         position: item.position?.trim() ?? "",
         location: item.location?.trim() || undefined,
         salary: item.salary?.trim() || undefined,
+        requirement: item.requirement?.trim() || undefined,
       }))
       .filter((item) => item.position);
     const input: JobFairCompanyInput = {
@@ -171,6 +173,15 @@ export function JobFairCompanyModal({
       ),
     },
     {
+      title: t("jobFair.detail.positionRequirement"),
+      width: 230,
+      render: (_: unknown, field: PositionField) => (
+        <Form.Item name={[field.name, "requirement"]} className="job-fair-position-field">
+          <Input maxLength={1000} placeholder={t("jobFair.detail.positionRequirementPlaceholder")} />
+        </Form.Item>
+      ),
+    },
+    {
       title: t("jobFair.column.operations"),
       width: 80,
       align: "center" as const,
@@ -193,7 +204,7 @@ export function JobFairCompanyModal({
       onCancel={close}
       title={editing ? t("jobFair.detail.editCompany") : t("jobFair.detail.addCompany")}
       footer={null}
-      width={720}
+      width={940}
       destroyOnHidden
     >
       <Form form={form} layout="vertical" onFinish={submit}>

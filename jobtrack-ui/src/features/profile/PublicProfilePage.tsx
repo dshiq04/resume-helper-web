@@ -21,6 +21,7 @@ import { profileApi, type PublicProfile } from "../../api/profile";
 import { StandaloneShell } from "../../components/StandaloneHeader";
 import { errorMessage } from "../../utils/errors";
 import { formatDate } from "../../utils/format";
+import { useProfileText } from "./useProfileText";
 import {
   BASIC_FIELDS,
   INTENTION_FIELDS,
@@ -70,6 +71,7 @@ function useProfile() {
  * 路由：/u/:userId/{resume|collections|shares|job-fairs}
  */
 export function PublicProfileLayout() {
+  const pt = useProfileText();
   const params = useParams<{ userId: string }>();
   const userId = params.userId ?? "";
   const navigate = useNavigate();
@@ -97,7 +99,7 @@ export function PublicProfileLayout() {
 
   if (loading) {
     return (
-      <StandaloneShell title="个人主页">
+      <StandaloneShell title={pt("个人主页")}>
         <div className="public-profile-loading">
           <Spin size="large" />
         </div>
@@ -107,9 +109,9 @@ export function PublicProfileLayout() {
 
   if (!profile) {
     return (
-      <StandaloneShell title="个人主页">
+      <StandaloneShell title={pt("个人主页")}>
         <div className="public-profile-empty">
-          <Empty description={error || "用户不存在"} />
+          <Empty description={error || pt("用户不存在")} />
         </div>
       </StandaloneShell>
     );
@@ -128,7 +130,7 @@ export function PublicProfileLayout() {
     profile.jobStatus === "student"
     || workYears.includes("应届")
     || (!workYears && Boolean(profile.school || basic.school || firstEducation));
-  const identityLabel = isStudent ? "学生" : "职场人";
+  const identityLabel = isStudent ? pt("学生") : pt("职场人");
   const identityName = isStudent
     ? [
         profile.school || basic.school || firstEducation?.school,
@@ -143,34 +145,34 @@ export function PublicProfileLayout() {
     || String(basic.position ?? "")
     || (isStudent ? identityName : profile.title)
     || profile.bio
-    || "这个人很神秘，还没有填写简介";
+    || pt("这个人很神秘，还没有填写简介");
   const location = profile.location || basic.currentAddress || "";
   const displayName = profile.displayName || profile.username;
 
   const tabs = [
-    showResume && { to: `/u/${profile.userId}/resume`, label: "简历", icon: <FileTextOutlined /> },
+    showResume && { to: `/u/${profile.userId}/resume`, label: pt("简历"), icon: <FileTextOutlined /> },
     {
       to: `/u/${profile.userId}/collections`,
-      label: "公开的投递集",
+      label: pt("投递集"),
       icon: <BankOutlined />,
       count: profile.collections.length,
     },
     {
       to: `/u/${profile.userId}/shares`,
-      label: "公开的投递链接",
+      label: pt("投递链接"),
       icon: <LinkOutlined />,
       count: profile.shares.length,
     },
     {
       to: `/u/${profile.userId}/job-fairs`,
-      label: "公开的招聘会",
+      label: pt("招聘会"),
       icon: <ShopOutlined />,
       count: profile.jobFairs.length,
     },
   ].filter(Boolean) as Array<{ to: string; label: string; icon: ReactNode; count?: number }>;
 
   return (
-    <StandaloneShell title="个人主页" className="public-profile-shell">
+    <StandaloneShell title={pt("个人主页")} className="public-profile-shell">
       <main className="public-profile">
         <section className="public-hero">
           <div className="public-hero-cover" />
@@ -188,7 +190,7 @@ export function PublicProfileLayout() {
                 <span className="public-username">@{profile.username}</span>
               </div>
               <div className="public-badges">
-                {gender && <span className="public-badge">{gender}</span>}
+                {gender && <span className="public-badge">{pt(gender)}</span>}
                 <span className="public-badge is-strong">{identityLabel}</span>
                 {identityName && <span className="public-badge is-plain">{identityName}</span>}
                 {location && (
@@ -198,7 +200,7 @@ export function PublicProfileLayout() {
                 )}
                 {profile.jobStatus && (
                   <span className="public-badge is-plain">
-                    {JOB_STATUS_LABELS[profile.jobStatus] ?? profile.jobStatus}
+                    {pt(JOB_STATUS_LABELS[profile.jobStatus] ?? profile.jobStatus)}
                   </span>
                 )}
               </div>
@@ -208,24 +210,24 @@ export function PublicProfileLayout() {
             <div className="public-hero-side">
               {profile.owner && (
                 <div className="public-owner-hint">
-                  这是你的主页预览
+                  {pt("这是你的主页预览")}
                   <button type="button" onClick={() => navigate("/account/resume")}>
-                    编辑个人简历
+                    {pt("编辑个人简历")}
                   </button>
                 </div>
               )}
               <div className="public-stat-row">
                 <div>
                   <strong>{profile.collections.length}</strong>
-                  <span>投递集</span>
+                  <span>{pt("投递集")}</span>
                 </div>
                 <div>
                   <strong>{profile.shares.length}</strong>
-                  <span>投递链接</span>
+                  <span>{pt("投递链接")}</span>
                 </div>
                 <div>
                   <strong>{profile.jobFairs.length}</strong>
-                  <span>招聘会</span>
+                  <span>{pt("招聘会")}</span>
                 </div>
               </div>
             </div>
@@ -234,7 +236,7 @@ export function PublicProfileLayout() {
 
         {tabs.length > 0 ? (
           <>
-            <nav className="public-tabs" aria-label="个人主页栏目">
+            <nav className="public-tabs" aria-label={pt("个人主页栏目")}>
               {tabs.map((tab) => (
                 <NavLink
                   key={tab.to}
@@ -253,7 +255,7 @@ export function PublicProfileLayout() {
           </>
         ) : (
           <div className="public-empty-card">
-            <Empty description="该用户还没有公开分享的内容" />
+            <Empty description={pt("该用户还没有公开分享的内容")} />
           </div>
         )}
       </main>
@@ -270,6 +272,14 @@ export function PublicProfileIndex() {
   return <Navigate to="collections" replace />;
 }
 
+function translateFieldValue(field: ResumeFieldDef, value: string, pt: (text: string) => string) {
+  if (field.type === "select" && value) {
+    const option = field.options?.find((item) => item.value === value);
+    if (option) return pt(option.label);
+  }
+  return value;
+}
+
 function formatRange(start?: string | null, end?: string | null) {
   const from = start ? String(start).slice(0, 10) : "";
   const to = end ? String(end).slice(0, 10) : "";
@@ -283,6 +293,7 @@ function valueOf(item: ResumeItem, key: string) {
 }
 
 function PublicFieldGrid({ item, fields }: { item: ResumeItem; fields: ResumeFieldDef[] }) {
+  const pt = useProfileText();
   const visible = fields.filter((field) => valueOf(item, field.key));
   return (
     <div className="public-field-grid">
@@ -291,8 +302,8 @@ function PublicFieldGrid({ item, fields }: { item: ResumeItem; fields: ResumeFie
           key={field.key}
           className={`public-field${field.span === 2 ? " is-wide" : ""}`}
         >
-          <span>{field.label}</span>
-          <strong>{String(valueOf(item, field.key)).replace(/\n/g, " ")}</strong>
+          <span>{pt(field.label)}</span>
+          <strong>{translateFieldValue(field, valueOf(item, field.key), pt).replace(/\n/g, " ")}</strong>
         </div>
       ))}
     </div>
@@ -312,6 +323,7 @@ function PublicResumeSection({ id, title, children }: { id: string; title: strin
 }
 
 function ResumeTab() {
+  const pt = useProfileText();
   const profile = useProfile();
   const content = useMemo(() => normalizeResumeContent(profile.resume), [profile.resume]);
   const basic = content.basic;
@@ -319,7 +331,7 @@ function ResumeTab() {
   const summary = content.summary;
 
   const sections = [
-    { id: "pub-resume-basic", title: "基本信息", has: Object.values(basic).some((v) => String(v ?? "").trim()) },
+    { id: "pub-resume-basic", title: pt("基本信息"), has: Object.values(basic).some((v) => String(v ?? "").trim()) },
     ...LIST_SECTIONS.map((section) => ({
       id: `pub-resume-${String(section.key)}`,
       title: section.title,
@@ -327,14 +339,14 @@ function ResumeTab() {
         Object.values(item).some((value) => String(value ?? "").trim()),
       ),
     })),
-    { id: "pub-resume-summary", title: "自我评价", has: Object.values(summary).some((v) => String(v ?? "").trim()) },
+    { id: "pub-resume-summary", title: pt("自我评价"), has: Object.values(summary).some((v) => String(v ?? "").trim()) },
   ].filter((section) => section.has);
 
   return (
     <div className="public-resume-layout">
       <aside className="public-resume-anchor">
         <div className="resume-anchor-inner">
-          <div className="resume-anchor-title">简历目录</div>
+          <div className="resume-anchor-title">{pt("简历目录")}</div>
           {sections.map((section, index) => (
             <button
               key={section.id}
@@ -354,18 +366,18 @@ function ResumeTab() {
           <Alert
             type="warning"
             showIcon
-            message="这份简历尚未展示在个人主页上"
-            description="当前位置仅本人预览可见。打开「个人简历」页右上角的「展示在个人主页上」开关并保存后，访客才能看到。"
+            message={pt("这份简历尚未展示在个人主页上")}
+            description={pt("当前位置仅本人预览可见。打开「个人简历」页右上角的「展示在个人主页上」开关并保存后，访客才能看到。")}
             style={{ marginBottom: 16 }}
           />
         )}
 
-        <PublicResumeSection id="pub-resume-basic" title="基本信息">
+        <PublicResumeSection id="pub-resume-basic" title={pt("基本信息")}>
           <PublicFieldGrid item={basic} fields={BASIC_FIELDS} />
         </PublicResumeSection>
 
         {Object.values(intention).some((v) => String(v ?? "").trim()) && (
-          <PublicResumeSection id="pub-resume-intention" title="求职意向">
+          <PublicResumeSection id="pub-resume-intention" title={pt("求职意向")}>
             <PublicFieldGrid item={intention} fields={INTENTION_FIELDS} />
           </PublicResumeSection>
         )}
@@ -382,7 +394,7 @@ function ResumeTab() {
             <PublicResumeSection
               key={String(section.key)}
               id={`pub-resume-${String(section.key)}`}
-              title={section.title}
+              title={pt(section.title)}
             >
               {visibleItems.map((item, index) => {
                 const title = section.titleKeys
@@ -395,7 +407,7 @@ function ResumeTab() {
                     <div className="public-resume-entry-head">
                       <span className="resume-entry-index">{String(index + 1).padStart(2, "0")}</span>
                       <div>
-                        <h3>{title || `${section.title} ${index + 1}`}</h3>
+                        <h3>{title || `${pt(section.title)} ${index + 1}`}</h3>
                         {range && (
                           <p>
                             <CalendarOutlined /> {range}
@@ -412,13 +424,13 @@ function ResumeTab() {
         })}
 
         {Object.values(summary).some((v) => String(v ?? "").trim()) && (
-          <PublicResumeSection id="pub-resume-summary" title="自我评价与兴趣爱好">
+          <PublicResumeSection id="pub-resume-summary" title={pt("自我评价与兴趣爱好")}>
             {SUMMARY_FIELDS.map((field) => {
               const value = valueOf(summary, field.key);
               if (!value) return null;
               return (
                 <div key={field.key} className="public-summary-block">
-                  <h3>{field.label}</h3>
+                  <h3>{pt(field.label)}</h3>
                   <p>{value}</p>
                 </div>
               );
@@ -431,9 +443,10 @@ function ResumeTab() {
 }
 
 function CollectionsTab() {
+  const pt = useProfileText();
   const profile = useProfile();
   if (profile.collections.length === 0) {
-    return <div className="public-empty-card"><Empty description="还没有公开的投递集" /></div>;
+    return <div className="public-empty-card"><Empty description={pt("还没有公开的投递集")} /></div>;
   }
   return (
     <div className="public-card-grid">
@@ -441,11 +454,11 @@ function CollectionsTab() {
         <Link key={item.id} to={`/resume-detail/${item.shareUuid}`} className="public-share-card">
           <div className="public-share-card-head">
             <BankOutlined />
-            <span>{item.itemCount} 条投递</span>
+            <span>{pt("{count} 条投递", { count: item.itemCount })}</span>
           </div>
           <h3>{item.name}</h3>
-          <p>更新于 {formatDate(item.updatedAt ?? undefined)}</p>
-          <span className="public-share-card-link">查看投递集 →</span>
+          <p>{pt("更新于 {date}", { date: formatDate(item.updatedAt ?? undefined) })}</p>
+          <span className="public-share-card-link">{pt("查看投递集 →")}</span>
         </Link>
       ))}
     </div>
@@ -453,9 +466,10 @@ function CollectionsTab() {
 }
 
 function SharesTab() {
+  const pt = useProfileText();
   const profile = useProfile();
   if (profile.shares.length === 0) {
-    return <div className="public-empty-card"><Empty description="还没有公开的投递链接" /></div>;
+    return <div className="public-empty-card"><Empty description={pt("还没有公开的投递链接")} /></div>;
   }
   return (
     <div className="public-card-grid">
@@ -463,18 +477,17 @@ function SharesTab() {
         <Link key={item.shareUuid} to={`/resume-detail/${item.shareUuid}`} className="public-share-card">
           <div className="public-share-card-head">
             <FileTextOutlined />
-            <span>{CATEGORY_LABELS[item.category ?? ""] ?? item.category ?? "投递"}</span>
+            <span>{pt(CATEGORY_LABELS[item.category ?? ""] ?? item.category ?? "投递")}</span>
             <em className={`public-status status-${item.status ?? "pending"}`}>
-              {STATUS_LABELS[item.status ?? ""] ?? item.status ?? "—"}
+              {pt(STATUS_LABELS[item.status ?? ""] ?? item.status ?? "—")}
             </em>
           </div>
           <h3>{item.companyName}</h3>
-          <p>{item.position || "未填写岗位"}</p>
+          <p>{item.position || pt("未填写岗位")}</p>
           <p>
-            {item.year ? `${item.year} 届 · ` : ""}
-            投递于 {formatDate(item.appliedAt ?? undefined)}
+            {item.year ? pt("{year} 届 · 投递于 {date}", { year: item.year, date: formatDate(item.appliedAt ?? undefined) }) : pt("投递于 {date}", { date: formatDate(item.appliedAt ?? undefined) })}
           </p>
-          <span className="public-share-card-link">查看投递详情 →</span>
+          <span className="public-share-card-link">{pt("查看投递详情 →")}</span>
         </Link>
       ))}
     </div>
@@ -482,9 +495,10 @@ function SharesTab() {
 }
 
 function JobFairsTab() {
+  const pt = useProfileText();
   const profile = useProfile();
   if (profile.jobFairs.length === 0) {
-    return <div className="public-empty-card"><Empty description="还没有公开的招聘会" /></div>;
+    return <div className="public-empty-card"><Empty description={pt("还没有公开的招聘会")} /></div>;
   }
   return (
     <div className="public-card-grid">
@@ -492,14 +506,14 @@ function JobFairsTab() {
         <Link key={item.id} to={`/job-fair-share/${item.shareUuid}`} className="public-share-card">
           <div className="public-share-card-head">
             <ShopOutlined />
-            <span>{item.companyCount ?? 0} 家意向企业</span>
+            <span>{pt("{count} 家意向企业", { count: item.companyCount ?? 0 })}</span>
           </div>
           <h3>{item.name}</h3>
-          <p>{item.location || "地点待定"}</p>
+          <p>{item.location || pt("地点待定")}</p>
           <p>
-            {formatRange(item.startAt, item.endAt) || "时间待定"}
+            {formatRange(item.startAt, item.endAt) || pt("时间待定")}
           </p>
-          <span className="public-share-card-link">查看招聘会 →</span>
+          <span className="public-share-card-link">{pt("查看招聘会 →")}</span>
         </Link>
       ))}
     </div>
