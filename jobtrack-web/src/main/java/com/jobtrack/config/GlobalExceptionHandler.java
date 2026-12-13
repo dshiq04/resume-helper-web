@@ -2,6 +2,7 @@ package com.jobtrack.config;
 
 import com.jobtrack.common.api.Result;
 import com.jobtrack.common.exception.BusinessException;
+import com.jobtrack.common.exception.ErrorCodes;
 import com.jobtrack.system.i18n.ErrorMessage;
 import com.jobtrack.system.i18n.MessageUtils;
 import jakarta.servlet.http.HttpServletRequest;
@@ -36,12 +37,15 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BusinessException.class)
     public Result<Void> handleBusiness(BusinessException exception, HttpServletRequest request,
                                        HttpServletResponse response) {
-        if (exception.getStatus() >= 500) {
+        if (exception.getStatus() >= 500
+                && !ErrorCodes.MAINTENANCE.equalsIgnoreCase(exception.getCode())) {
+            // 显式打印堆栈，确保异常在控制台/各级别日志中都能被直接看到。
+            exception.printStackTrace();
             log.error("业务异常 {} {}: status={}, code={}, message={}",
                     request.getMethod(), request.getRequestURI(), exception.getStatus(),
                     exception.getCode(), exception.getMessage(), exception);
         } else {
-            // 参数、登录等正常业务错误按 WARN 记录，便于排查但不刷错误堆栈。
+            // 参数、登录、维护等正常业务错误按 WARN 记录，便于排查但不刷错误堆栈。
             log.warn("请求失败 {} {}: status={}, code={}, message={}",
                     request.getMethod(), request.getRequestURI(), exception.getStatus(),
                     exception.getCode(), exception.getMessage());
@@ -178,6 +182,8 @@ public class GlobalExceptionHandler {
             return null;
         }
         log.error("未处理的异常 {} {}", request.getMethod(), request.getRequestURI(), exception);
+        // 需求要求异常同时输出完整堆栈，便于在控制台直接定位。
+        exception.printStackTrace();
         response.setStatus(HttpStatus.INTERNAL_SERVER_ERROR.value());
         return Result.error(HttpStatus.INTERNAL_SERVER_ERROR.value(),
                 MessageUtils.get(ErrorMessage.SERVER_ERROR, "服务器开小差了，请稍后再试"));

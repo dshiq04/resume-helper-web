@@ -6,7 +6,7 @@
 
     <groupId>com.jobtrack</groupId>
     <artifactId>jobtrack-parent</artifactId>
-    <version>v1.3.0</version>
+    <version>v1.3</version>
     <packaging>pom</packaging>
 
     <name>jobtrack</name>
@@ -30,10 +30,17 @@
         <hutool.version>5.8.48</hutool.version>
         <minio.version>8.5.17</minio.version>
         <poi.version>5.5.1</poi.version>
+        <!-- 与 POI 5.5.1 传递依赖的版本保持一致，显式声明用于读取 xlsx 中央目录。 -->
+        <commons-compress.version>1.28.0</commons-compress.version>
         <fesod.version>2.0.2-incubating</fesod.version>
         <springdoc.version>3.2.1</springdoc.version>
         <!-- springdoc 3.2.1 依赖的 swagger-annotations 版本，仅需注解时单独引用 -->
         <swagger-annotations.version>3.0.0</swagger-annotations.version>
+        <!-- 二维码在前端使用 Ant Design QRCode 组件渲染，后端只返回 otpauth 链接。 -->
+        <googleauth.version>1.5.0</googleauth.version>
+        <spring-boot-admin.version>4.1.6</spring-boot-admin.version>
+        <!-- CycloneDX：构建期生成 SBOM，供 SBA 的依赖视图和 /actuator/sbom 使用。 -->
+        <cyclonedx-maven-plugin.version>2.9.3</cyclonedx-maven-plugin.version>
         <maven-compiler-plugin.version>3.14.1</maven-compiler-plugin.version>
         <maven-surefire-plugin.version>3.5.4</maven-surefire-plugin.version>
     </properties>
@@ -150,6 +157,32 @@
                 <groupId>io.swagger.core.v3</groupId>
                 <artifactId>swagger-annotations</artifactId>
                 <version>${swagger-annotations.version}</version>
+            </dependency>
+
+            <!-- 二次验证（2FA）：GoogleAuth 实现 RFC 6238 TOTP，可被 Google Authenticator 等扫码识别 -->
+            <dependency>
+                <groupId>com.warrenstrange</groupId>
+                <artifactId>googleauth</artifactId>
+                <version>${googleauth.version}</version>
+                <exclusions>
+                    <!-- 只使用 TOTP 计算与密钥生成，不需要 HTTP 客户端，避免引入旧版 httpclient。 -->
+                    <exclusion>
+                        <groupId>org.apache.httpcomponents</groupId>
+                        <artifactId>httpclient</artifactId>
+                    </exclusion>
+                </exclusions>
+            </dependency>
+
+            <!-- Spring Boot Admin：独立监控看板服务 + 主应用注册客户端 -->
+            <dependency>
+                <groupId>de.codecentric</groupId>
+                <artifactId>spring-boot-admin-starter-server</artifactId>
+                <version>${spring-boot-admin.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>de.codecentric</groupId>
+                <artifactId>spring-boot-admin-starter-client</artifactId>
+                <version>${spring-boot-admin.version}</version>
             </dependency>
 
             <!-- 内部模块 -->

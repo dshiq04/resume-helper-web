@@ -14,6 +14,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.jobtrack.common.constant.DomainConstants;
 import com.jobtrack.common.exception.BusinessException;
 import com.jobtrack.common.exception.ErrorCodes;
+import com.jobtrack.common.util.JsonUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fesod.sheet.FesodSheet;
@@ -22,6 +23,9 @@ import org.apache.fesod.sheet.read.listener.ReadListener;
 import org.apache.fesod.sheet.write.handler.SheetWriteHandler;
 import org.apache.fesod.sheet.write.metadata.holder.WriteSheetHolder;
 import org.apache.fesod.sheet.write.metadata.holder.WriteWorkbookHolder;
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
+import org.apache.commons.compress.archivers.zip.ZipFile;
+import org.apache.commons.compress.utils.SeekableInMemoryByteChannel;
 import org.apache.poi.ss.usermodel.DataValidation;
 import org.apache.poi.ss.usermodel.DataValidationConstraint;
 import org.apache.poi.ss.usermodel.DataValidationHelper;
@@ -34,14 +38,14 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Enumeration;
 import java.util.List;
 import java.util.Locale;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 
 /**
  * 投递台账 Excel 导入与导出：模板列为 年度 / 投递类型 / 公司 / 投递地址 / 时间。
@@ -88,6 +92,70 @@ public class ApplicationImportServiceImpl implements ApplicationImportService {
      */
     @Override
     public byte[] exportApplications(List<String> categories, LocalDate from, LocalDate to) {
+        List<ApplicationRecord> records = exportRecords(categories, from, to);
+        List<ApplicationExportDTO> rows = new ArrayList<>();
+        for (ApplicationRecord record : records) {
+            rows.add(toExportRow(record));
+        }
+        try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            FesodSheet.write(output, ApplicationExportDTO.class)
+                    .sheet("投递台账")
+                    .doWrite(rows);
+            return output.toByteArray();
+        } catch (Exception exception) {
+            exception.printStackTrace();
+            throw BusinessException.internal(ErrorCodes.EXPORT_FAILED, "导出投递台账失败");
+        }
+    }
+
+    @Override
+    public byte[] exportCsv(List<String> categories, LocalDate from, LocalDate to) {
+        List<ApplicationRecord> records = exportRecords(categories, from, to);
+        String[] headers = {
+                "年度", "投递类型", "公司", "投递地址", "时间", "状态", "岗位名称",
+                "投递渠道", "工作城市", "薪资范围", "联系人", "联系方式", "工作方式",
+                "优先级", "面试轮次", "下次跟进", "备注", "置顶", "创建时间", "更新时间"
+        };
+        StringBuilder builder = new StringBuilder();
+        // UTF-8 BOM：Excel 直接双击打开 CSV 时不会乱码。
+        builder.append('\uFEFF');
+        builder.append(String.join(",", headers)).append("\r\n");
+        for (ApplicationRecord record : records) {
+            ApplicationExportDTO row = toExportRow(record);
+            Object[] values = {
+                    row.getYear(), row.getCategory(), row.getCompany(), row.getLink(),
+                    row.getTime(), row.getStatus(), row.getPosition(), row.getChannel(),
+                    row.getCity(), row.getSalary(), row.getContact(), row.getContactInfo(),
+                    row.getWorkMode(), row.getPriority(), row.getInterviewRound(),
+                    row.getNextActionAt(), row.getNotes(), row.getPinned(),
+                    row.getCreatedAt(), row.getUpdatedAt()
+            };
+            for (int index = 0; index < values.length; index++) {
+                if (index > 0) {
+                    builder.append(',');
+                }
+                builder.append(csvValue(values[index]));
+            }
+            builder.append("\r\n");
+        }
+        return builder.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    @Override
+    public byte[] exportJson(List<String> categories, LocalDate from, LocalDate to) {
+        try {
+            String json = JsonUtils.mapper().writerWithDefaultPrettyPrinter()
+                    .writeValueAsString(exportRecords(categories, from, to));
+            return json.getBytes(StandardCharsets.UTF_8);
+        } catch (Exception exception) {
+            exception.printStackTrace();
+            throw BusinessException.internal(ErrorCodes.EXPORT_FAILED, "导出 JSON 失败");
+        }
+    }
+
+    @Override
+    public List<ApplicationRecord> exportRecords(List<String> categories, LocalDate from,
+                                                 LocalDate to) {
         LambdaQueryWrapper<ApplicationRecord> query = Wrappers.<ApplicationRecord>lambdaQuery()
                 .orderByDesc(ApplicationRecord::getAppliedAt);
         List<String> normalizedCategories = normalizeCategories(categories);
@@ -101,28 +169,48 @@ public class ApplicationImportServiceImpl implements ApplicationImportService {
             // 结束日期按整天包含，导出 to 当天 23:59:59 之前的记录。
             query.lt(ApplicationRecord::getAppliedAt, to.plusDays(1).atStartOfDay());
         }
-        List<ApplicationRecord> records = applicationRecordMapper.selectList(query);
+        return applicationRecordMapper.selectList(query);
+    }
 
-        List<ApplicationExportDTO> rows = new ArrayList<>();
+    private ApplicationExportDTO toExportRow(ApplicationRecord record) {
         DateTimeFormatter timeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
-        for (ApplicationRecord record : records) {
-            ApplicationExportDTO row = new ApplicationExportDTO();
-            row.setYear(record.getApplyYear());
-            row.setCategory(categoryLabel(record.getCategory()));
-            row.setCompany(record.getCompanyName());
-            row.setLink(record.getLink());
-            row.setTime(record.getAppliedAt() == null
-                    ? "" : record.getAppliedAt().format(timeFormatter));
-            rows.add(row);
+        ApplicationExportDTO row = new ApplicationExportDTO();
+        row.setYear(record.getApplyYear());
+        row.setCategory(categoryLabel(record.getCategory()));
+        row.setCompany(record.getCompanyName());
+        row.setLink(record.getLink());
+        row.setTime(record.getAppliedAt() == null
+                ? "" : record.getAppliedAt().format(timeFormatter));
+        row.setStatus(statusLabel(record.getStatus()));
+        row.setPosition(record.getPosition());
+        row.setChannel(record.getChannel());
+        row.setCity(record.getCity());
+        row.setSalary(record.getSalary());
+        row.setContact(record.getContact());
+        row.setContactInfo(record.getContactInfo());
+        row.setWorkMode(record.getWorkMode());
+        row.setPriority(record.getPriority());
+        row.setInterviewRound(record.getInterviewRound());
+        row.setNextActionAt(record.getNextActionAt() == null
+                ? "" : record.getNextActionAt().format(timeFormatter));
+        row.setNotes(record.getNotes());
+        row.setPinned(Boolean.TRUE.equals(record.getPinned()) ? "是" : "否");
+        row.setCreatedAt(record.getCreatedAt() == null
+                ? "" : record.getCreatedAt().format(timeFormatter));
+        row.setUpdatedAt(record.getUpdatedAt() == null
+                ? "" : record.getUpdatedAt().format(timeFormatter));
+        return row;
+    }
+
+    private String csvValue(Object value) {
+        if (value == null) {
+            return "";
         }
-        try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-            FesodSheet.write(output, ApplicationExportDTO.class)
-                    .sheet("投递台账")
-                    .doWrite(rows);
-            return output.toByteArray();
-        } catch (Exception exception) {
-            throw BusinessException.internal(ErrorCodes.EXPORT_FAILED, "导出投递台账失败");
+        String text = String.valueOf(value);
+        if (text.contains(",") || text.contains("\"") || text.contains("\n") || text.contains("\r")) {
+            return '"' + text.replace("\"", "\"\"") + '"';
         }
+        return text;
     }
 
     /**
@@ -252,16 +340,24 @@ public class ApplicationImportServiceImpl implements ApplicationImportService {
     /**
      * 校验 xlsx 的 OOXML 结构并限制解压规模，避免仅凭 PK 头就放行任意 ZIP
      * （压缩炸弹 / 非 Excel 内容）。
+     *
+     * <p>Fesod 写出的 xlsx 在本地文件头中把未压缩大小记为 0，但中央目录中的
+     * 大小是正确的。{@link java.util.zip.ZipInputStream} 顺序读取时会据此认为
+     * 条目已经结束，遇到真实数据就抛 “invalid entry size”；因此这里改用基于
+     * 中央目录的 {@link ZipFile}，既能读取系统自己生成的模板与导出文件，也能
+     * 继续限制条目数与解压总大小。</p>
      */
     private boolean isValidXlsx(byte[] content) {
         boolean hasContentTypes = false;
         boolean hasWorkbook = false;
         int entries = 0;
         long totalUncompressed = 0;
-        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(content))) {
-            ZipEntry entry;
-            byte[] buffer = new byte[8192];
-            while ((entry = zip.getNextEntry()) != null) {
+        try (ZipFile zip = ZipFile.builder()
+                .setSeekableByteChannel(new SeekableInMemoryByteChannel(content))
+                .get()) {
+            Enumeration<ZipArchiveEntry> items = zip.getEntries();
+            while (items.hasMoreElements()) {
+                ZipArchiveEntry entry = items.nextElement();
                 entries++;
                 if (entries > MAX_ZIP_ENTRIES) {
                     return false;
@@ -273,14 +369,17 @@ public class ApplicationImportServiceImpl implements ApplicationImportService {
                 if ("xl/workbook.xml".equals(name)) {
                     hasWorkbook = true;
                 }
-                int read;
-                while ((read = zip.read(buffer)) != -1) {
-                    totalUncompressed += read;
-                    if (totalUncompressed > MAX_UNCOMPRESSED_BYTES) {
-                        return false;
+                // 逐个读取条目并统计真实解压大小，避免伪造中央目录大小绕过压缩炸弹限制。
+                try (InputStream entryInput = zip.getInputStream(entry)) {
+                    byte[] buffer = new byte[8192];
+                    int read;
+                    while ((read = entryInput.read(buffer)) != -1) {
+                        totalUncompressed += read;
+                        if (totalUncompressed > MAX_UNCOMPRESSED_BYTES) {
+                            return false;
+                        }
                     }
                 }
-                zip.closeEntry();
             }
         } catch (Exception exception) {
             return false;
@@ -303,10 +402,83 @@ public class ApplicationImportServiceImpl implements ApplicationImportService {
         request.setCompanyName(company);
         request.setLink(link);
         request.setCategory(mapCategory(row.getCategory()));
-        request.setStatus(DomainConstants.STATUS_SCREENING);
+        request.setStatus(mapStatus(row.getStatus()));
         request.setYear(parseYear(row.getYear(), appliedAt));
         request.setAppliedAt(appliedAt == null ? null : appliedAt.toString());
+        request.setPosition(trimOrNull(row.getPosition()));
+        request.setChannel(trimOrNull(row.getChannel()));
+        request.setCity(trimOrNull(row.getCity()));
+        request.setSalary(trimOrNull(row.getSalary()));
+        request.setContact(trimOrNull(row.getContact()));
+        request.setContactInfo(trimOrNull(row.getContactInfo()));
+        request.setWorkMode(trimOrNull(row.getWorkMode()));
+        request.setPriority(trimOrNull(row.getPriority()));
+        request.setInterviewRound(parseInteger(row.getInterviewRound(), "面试轮次"));
+        LocalDateTime nextAction = parseTime(row.getNextActionAt());
+        request.setNextActionAt(nextAction == null ? null : nextAction.toString());
+        request.setNotes(trimOrNull(row.getNotes()));
+        request.setPinned(parseBoolean(row.getPinned()));
         return request;
+    }
+
+    private String statusLabel(String status) {
+        if (status == null) {
+            return "初筛";
+        }
+        return switch (status.toLowerCase(Locale.ROOT)) {
+            case "pending" -> "待定";
+            case "written" -> "笔试";
+            case "interview" -> "面试";
+            case "offer" -> "Offer";
+            case "rejected" -> "淘汰";
+            default -> "初筛";
+        };
+    }
+
+    private String mapStatus(String raw) {
+        String value = trim(raw).toLowerCase(Locale.ROOT);
+        if (value.isEmpty()) {
+            return DomainConstants.STATUS_SCREENING;
+        }
+        return switch (value) {
+            case "pending", "待定", "待投递" -> DomainConstants.STATUS_PENDING;
+            case "screening", "初筛" -> DomainConstants.STATUS_SCREENING;
+            case "written", "笔试" -> DomainConstants.STATUS_WRITTEN;
+            case "interview", "面试" -> DomainConstants.STATUS_INTERVIEW;
+            case "offer", "录用", "已录用" -> DomainConstants.STATUS_OFFER;
+            case "rejected", "淘汰", "已淘汰" -> DomainConstants.STATUS_REJECTED;
+            default -> throw BusinessException.badRequest(ErrorCodes.INVALID_STATUS,
+                    "状态不存在，请填写：待定、初筛、笔试、面试、Offer、淘汰");
+        };
+    }
+
+    private Integer parseInteger(String raw, String field) {
+        String value = trim(raw);
+        if (value.isEmpty()) {
+            return null;
+        }
+        try {
+            String normalized = value.endsWith(".0")
+                    ? value.substring(0, value.length() - 2) : value;
+            return Integer.parseInt(normalized);
+        } catch (NumberFormatException exception) {
+            throw BusinessException.badRequest(ErrorCodes.INVALID_PARAMS,
+                    field + "必须为数字");
+        }
+    }
+
+    private Boolean parseBoolean(String raw) {
+        String value = trim(raw).toLowerCase(Locale.ROOT);
+        if (value.isEmpty()) {
+            return Boolean.FALSE;
+        }
+        return value.equals("是") || value.equals("true") || value.equals("1")
+                || value.equals("yes") || value.equals("y");
+    }
+
+    private String trimOrNull(String value) {
+        String text = trim(value);
+        return text.isEmpty() ? null : text;
     }
 
     /**

@@ -18,7 +18,13 @@ import "./styles/index.scss";
 function AntdProviders({ children }: { children: React.ReactNode }) {
   const { antdLocale } = useI18n();
   const themeMode = useAppSelector((state) => state.ui.themeMode);
-  const theme = React.useMemo(() => createTheme(themeMode), [themeMode]);
+  const uiStyle = useAppSelector((state) => state.ui.uiStyle);
+  const theme = React.useMemo(() => createTheme(themeMode, uiStyle), [themeMode, uiStyle]);
+
+  React.useEffect(() => {
+    document.documentElement.dataset.ui = uiStyle;
+    document.documentElement.dataset.theme = themeMode;
+  }, [themeMode, uiStyle]);
 
   return (
     <ConfigProvider theme={theme} locale={antdLocale}>
@@ -42,3 +48,10 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     </Provider>
   </React.StrictMode>,
 );
+
+// PWA：生产构建注册 Service Worker，开发环境保持热更新行为不变。
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+  });
+}

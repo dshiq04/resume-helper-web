@@ -30,6 +30,14 @@ export const authApi = {
       handleUnauthorized: false,
     });
   },
+  /** 登录第二步：mfaTicket + 认证器 6 位动态验证码，通过后才签发正式令牌。 */
+  loginTotp(input: { ticket: string; code: string }) {
+    return request<AuthResponse>("/auth/login/totp", {
+      method: "POST",
+      data: input,
+      handleUnauthorized: false,
+    });
+  },
   async register(input: {
     username: string;
     password: string;

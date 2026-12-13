@@ -14,6 +14,6 @@ interface ImportMeta {
 }
 
 declare module "dayjs/locale/*" {
-  const locale: any;
+  const locale: import("dayjs").ILocale;
   export default locale;
 }

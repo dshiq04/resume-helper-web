@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   App as AntdApp,
   Avatar,
@@ -37,7 +37,9 @@ import { PageHeader } from "../components/PageHeader";
 import { ShareInfoModal } from "../components/ShareInfoModal";
 import { StatusChip } from "../components/StatusChip";
 import { useI18n } from "../i18n";
+import { copyText } from "../utils/clientInfo";
 import { errorMessage } from "../utils/errors";
+import { uuidv4 } from "../utils/uuid";
 
 /**
  * 投递分享管理页（主菜单）：集中查看与本人创建、管理的所有分享链接。
@@ -117,7 +119,7 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
   const toggleEnabled = async (link: ShareLinkManage, enabled: boolean) => {
     try {
       await shareClient.update(link.shareUuid, {
-        requestId: crypto.randomUUID(),
+        requestId: uuidv4(),
         enabled,
       });
       message.success(enabled ? t("share.manage.reopened") : t("share.manage.closed"));
@@ -173,7 +175,7 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
   };
 
   const copyLink = (link: ShareLinkManage) => {
-    void navigator.clipboard.writeText(sharePageUrl(link.shareUuid));
+    void copyText(sharePageUrl(link.shareUuid));
     message.success(t("common.copied"));
   };
 
@@ -253,86 +255,94 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
     {
       title: t("common.actions"),
       key: "actions",
-      width: 300,
+      width: 210,
+      align: "center",
+      fixed: "right",
       render: (_, link) => (
-        <Space size={4} wrap>
-          <Button
-            size="small"
-            type="text"
-            icon={<MessageOutlined />}
-            loading={detailLoading && detail?.shareUuid === link.shareUuid}
-            onClick={() => void openComments(link)}
+        <Space size={2} wrap>
+          <Tooltip title={t("share.manage.viewComments")}>
+            <Button
+              size="small"
+              type="text"
+              icon={<MessageOutlined />}
+              loading={detailLoading && detail?.shareUuid === link.shareUuid}
+              onClick={() => void openComments(link)}
+            />
+          </Tooltip>
+          <Tooltip title={t("share.manage.share")}>
+            <Button
+              size="small"
+              type="text"
+              icon={<QrcodeOutlined />}
+              loading={sharingId === link.id}
+              onClick={() => void openShare(link)}
+            />
+          </Tooltip>
+          <Tooltip title={t("common.edit")}>
+            <Button
+              size="small"
+              type="text"
+              icon={<EditOutlined />}
+              onClick={() => startEdit(link)}
+            />
+          </Tooltip>
+          <Tooltip
+            title={
+              link.shareType === "collection"
+                ? t("collection.preview")
+                : t("share.manage.preview")
+            }
           >
-            {t("share.manage.viewComments")}
-          </Button>
-          <Button
-            size="small"
-            type="text"
-            icon={<QrcodeOutlined />}
-            loading={sharingId === link.id}
-            onClick={() => void openShare(link)}
-          >
-            {t("share.manage.share")}
-          </Button>
-          <Button
-            size="small"
-            type="text"
-            icon={<EditOutlined />}
-            onClick={() => startEdit(link)}
-          >
-            {t("common.edit")}
-          </Button>
-          <Button
-            size="small"
-            type="text"
-            icon={<EyeOutlined />}
-            onClick={() => window.open(sharePageUrl(link.shareUuid), "_blank")}
-          >
-            {link.shareType === "collection"
-              ? t("collection.preview")
-              : t("share.manage.preview")}
-          </Button>
+            <Button
+              size="small"
+              type="text"
+              icon={<EyeOutlined />}
+              onClick={() => window.open(sharePageUrl(link.shareUuid), "_blank")}
+            />
+          </Tooltip>
           <Tooltip title={t("common.copy")}>
             <Button
               size="small"
               type="text"
               icon={<CopyOutlined />}
               onClick={() => copyLink(link)}
-            >
-              {t("common.copy")}
-            </Button>
+            />
           </Tooltip>
           {link.enabled ? (
-            <Popconfirm
-              title={t("share.manage.closeConfirm")}
-              onConfirm={() => void toggleEnabled(link, false)}
-              okText={t("common.confirm")}
-              cancelText={t("common.cancel")}
-            >
-              <Button size="small" type="text" danger icon={<StopOutlined />}>
-                {t("share.manage.close")}
-              </Button>
-            </Popconfirm>
+            <Tooltip title={t("share.manage.close")}>
+              <span className="table-action-wrap">
+                <Popconfirm
+                  title={t("share.manage.closeConfirm")}
+                  onConfirm={() => void toggleEnabled(link, false)}
+                  okText={t("common.confirm")}
+                  cancelText={t("common.cancel")}
+                >
+                  <Button size="small" type="text" danger icon={<StopOutlined />} />
+                </Popconfirm>
+              </span>
+            </Tooltip>
           ) : (
-            <Button
-              size="small"
-              type="text"
-              icon={<CheckCircleOutlined />}
-              onClick={() => void toggleEnabled(link, true)}
-            >
-              {t("share.manage.reopen")}
-            </Button>
+            <Tooltip title={t("share.manage.reopen")}>
+              <Button
+                size="small"
+                type="text"
+                icon={<CheckCircleOutlined />}
+                onClick={() => void toggleEnabled(link, true)}
+              />
+            </Tooltip>
           )}
           {/* 已开启的链接禁止删除，点击时由 confirmDelete 提示先关闭。 */}
-          <Button
-            size="small"
-            type="text"
-            danger
-            icon={<DeleteOutlined />}
-            onClick={() => confirmDelete(link)}
-          >
-            {t("common.delete")}
-          </Button>
+          <Tooltip title={t("common.delete")}>
+            <span className="table-action-wrap">
+              <Button
+                size="small"
+                type="text"
+                danger
+                icon={<DeleteOutlined />}
+                onClick={() => confirmDelete(link)}
+              />
+            </span>
+          </Tooltip>
         </Space>
       ),
     },
@@ -358,6 +368,7 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
           dataSource={links}
           loading={loading}
           pagination={false}
+          scroll={{ x: "max-content" }}
           locale={{
             emptyText: <Empty description={t("share.manage.empty")} />,
           }}
@@ -426,7 +437,7 @@ function ShareEditModal({
   const [allowComment, setAllowComment] = useState(true);
   const [allowAnonymous, setAllowAnonymous] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
+  const [requestId, setRequestId] = useState(() => uuidv4());
 
   useEffect(() => {
     if (!open || !link) return;
@@ -435,7 +446,7 @@ function ShareEditModal({
     setPassword(link.password ?? "");
     setAllowComment(link.allowComment);
     setAllowAnonymous(link.allowAnonymousComment);
-    setRequestId(crypto.randomUUID());
+    setRequestId(uuidv4());
   }, [link, open]);
 
   // 关闭动画结束后再清空编辑数据，保证窗口仍有完整的退场过渡。
@@ -447,7 +458,7 @@ function ShareEditModal({
       setPassword("");
       setAllowComment(true);
       setAllowAnonymous(false);
-      setRequestId(crypto.randomUUID());
+      setRequestId(uuidv4());
     }, 250);
     return () => window.clearTimeout(timer);
   }, [open]);
@@ -466,8 +477,9 @@ function ShareEditModal({
     try {
       const input = {
         requestId,
-        startAt: range ? range[0].startOf("day").toISOString() : null,
-        endAt: range ? range[1].endOf("day").toISOString() : null,
+        // 本地墙上时间，避免后端 LocalDateTime 丢弃 Z 后有效期偏移 8 小时。
+        startAt: range ? range[0].startOf("day").format("YYYY-MM-DDTHH:mm:ss") : null,
+        endAt: range ? range[1].endOf("day").format("YYYY-MM-DDTHH:mm:ss") : null,
         isPublic,
         // 公开链接可清除密码；未公开链接必须保留非空密码。
         password: isPublic ? "" : password,
@@ -479,7 +491,7 @@ function ShareEditModal({
       } else {
         await shareApi.update(link.shareUuid, input);
       }
-      setRequestId(crypto.randomUUID());
+      setRequestId(uuidv4());
       message.success(t("share.manage.saved"));
       onSaved();
     } catch (error) {

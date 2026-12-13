@@ -29,17 +29,18 @@ public class UserOperationVO {
     @Schema(description = "操作大类，服务端按请求路径归类：LOGIN 登录 / REGISTER 注册 / LOGOUT 退出登录 "
             + "/ AGREEMENT 签署协议 / SECURITY 修改密码 / PROFILE 个人资料、联系方式与偏好 "
             + "/ TOKEN 授权码 / ACCOUNT 账号设置与注销 / ADMIN 管理员操作 / APPLICATION 投递记录与回收站 "
-            + "/ RESUME 简历 / OTHER 其他写操作",
+            + "/ RESUME 简历 / SYSTEM 系统设置、数据库备份与恢复 / OTHER 其他写操作",
             allowableValues = {"LOGIN", "REGISTER", "LOGOUT", "AGREEMENT", "SECURITY", "PROFILE",
-                    "TOKEN", "ACCOUNT", "ADMIN", "APPLICATION", "RESUME", "OTHER"},
+                    "TOKEN", "ACCOUNT", "ADMIN", "APPLICATION", "RESUME", "SYSTEM", "OTHER"},
             example = "APPLICATION", accessMode = Schema.AccessMode.READ_ONLY)
     private String operationType;
 
     @Schema(description = "具体动作，服务端由 HTTP 方法或路径推导：CREATE 创建 / UPDATE 修改 "
             + "/ DELETE 删除 / LOGIN 登录 / LOGOUT 退出 / REGISTER 注册 / SIGN 签署协议 "
-            + "/ OTHER 其他（表注释预留值）",
+            + "/ EXPORT 导出 / BACKUP 备份 / RESTORE 恢复 / OTHER 其他",
             allowableValues = {"CREATE", "UPDATE", "DELETE", "LOGIN", "LOGOUT", "REGISTER", "SIGN",
-                    "OTHER"}, example = "CREATE", accessMode = Schema.AccessMode.READ_ONLY)
+                    "EXPORT", "BACKUP", "RESTORE", "OTHER"}, example = "CREATE",
+            accessMode = Schema.AccessMode.READ_ONLY)
     private String action;
 
     @Schema(description = "中文描述文案，服务端按路径模板生成，可直接展示在操作日志列表",

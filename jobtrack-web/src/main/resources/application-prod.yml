@@ -92,8 +92,23 @@ springdoc:
   swagger-ui:
     enabled: false   # 关闭 /swagger-ui.html 页面
 
+# 监控系统开关：生产环境默认关闭，按需通过 MONITOR_ENABLED=true 开启。
+monitor:
+  enabled: ${MONITOR_ENABLED:false}
+  username: ${MONITOR_USERNAME:admin}
+  password: ${MONITOR_PASSWORD:123456}
+  token-ttl: 2h
+  admin-url: ${MONITOR_ADMIN_URL:http://localhost:18080/sba}
+  sba-path: ${MONITOR_SBA_PATH:/sba}
+  service-url: ${MONITOR_SERVICE_URL:}
+
 logging:
   level:
     root: INFO
   file:
-    name: ./log/jobtrack.log
+    path: ./log
+  logback:
+    rollingpolicy:
+      max-file-size: 50MB
+      max-history: 30
+      total-size-cap: 1GB

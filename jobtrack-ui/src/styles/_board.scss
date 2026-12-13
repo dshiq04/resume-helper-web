@@ -1,0 +1,109 @@
+// 投递看板：六列状态，原生拖拽。
+.app-board {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(190px, 1fr));
+  gap: 12px;
+  padding: 14px;
+  overflow-x: auto;
+}
+.board-column {
+  display: flex;
+  flex-direction: column;
+  min-height: 420px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg-sunken);
+  transition: border-color 140ms ease, background 140ms ease;
+}
+.board-column.is-over {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.board-column-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.board-count {
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: var(--bg-elev);
+  color: var(--muted);
+  font-size: 10px;
+  text-align: center;
+}
+.board-cards {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  overflow-y: auto;
+}
+.board-cards .ant-empty {
+  margin: 24px 0;
+}
+.board-cards .ant-empty-description {
+  font-size: 10.5px;
+}
+.board-card {
+  padding: 10px 11px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-elev);
+  cursor: grab;
+  transition: box-shadow 140ms ease, transform 140ms ease, border-color 140ms ease;
+}
+.board-card:hover {
+  border-color: var(--line-strong);
+  box-shadow: 0 3px 10px rgba(16, 24, 40, 0.08);
+}
+.board-card.is-dragging {
+  opacity: 0.55;
+  transform: scale(0.985);
+}
+.board-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.board-card-head strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  word-break: break-word;
+}
+.board-grip {
+  color: var(--line-strong);
+  font-size: 12px;
+}
+.board-card p {
+  margin: 4px 0 8px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.board-card-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 10px;
+}
+.board-card-meta em {
+  margin-left: auto;
+  color: var(--clay);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 900px) {
+  .app-board {
+    grid-template-columns: repeat(6, 220px);
+  }
+}

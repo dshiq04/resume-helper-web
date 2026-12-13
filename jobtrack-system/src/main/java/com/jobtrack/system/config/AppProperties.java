@@ -20,6 +20,8 @@ public class AppProperties {
 
     private String dataDir = "./data";
     private String logDir = "./logs";
+    /** 前端公开地址，用于启动日志中打印监控看板完整链接；留空时回退到 CORS 首个来源。 */
+    private String frontendUrl = "";
     private boolean seedDemo = false;
     private Cors cors = new Cors();
     private Jwt jwt = new Jwt();

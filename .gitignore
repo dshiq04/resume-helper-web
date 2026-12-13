@@ -18,10 +18,23 @@ data/*
 !data/postgresql/**
 logs/
 log/
+log/api_test/
+log/**/token.json
+log/**/captcha-id.txt
+log/**/captcha.png
 *.log
+*.log.gz
+*.dump
+*.bak
 *.db
 *.mv.db
 *.trace.db
+
+# Runtime secrets produced by smoke / API tests
+**/token.json
+**/captcha-id.txt
+**/public-key.json
+**/results*.json
 
 # IDE
 .idea/

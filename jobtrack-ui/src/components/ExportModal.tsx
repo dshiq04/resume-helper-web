@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { App as AntdApp, Button, Checkbox, DatePicker, Modal } from "antd";
+import { App as AntdApp, Button, Checkbox, DatePicker, Modal, Segmented } from "antd";
 import type { Dayjs } from "dayjs";
-import { importApi } from "../api/import";
-import type { Category } from "../api/types";
+import { importApi, type ExportFormat } from "../api/import";
+import type { Application, Category } from "../api/types";
+import { ApplicationPdfButton } from "./ApplicationPdfButton";
 import { useI18n } from "../i18n";
 import { errorMessage } from "../utils/errors";
 
@@ -20,14 +21,42 @@ export function ExportModal({ open, onClose }: Props) {
   const { message } = AntdApp.useApp();
   const [categories, setCategories] = useState<Category[]>([...EXPORT_CATEGORIES]);
   const [range, setRange] = useState<[Dayjs, Dayjs] | null>(null);
+  const [format, setFormat] = useState<ExportFormat>("xlsx");
+  const [records, setRecords] = useState<Application[]>([]);
+  const [recordsLoading, setRecordsLoading] = useState(false);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (open) {
       setCategories([...EXPORT_CATEGORIES]);
       setRange(null);
+      setFormat("xlsx");
     }
   }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    setRecordsLoading(true);
+    void importApi
+      .exportRecords({
+        categories,
+        from: range ? range[0].startOf("day").format("YYYY-MM-DD") : undefined,
+        to: range ? range[1].endOf("day").format("YYYY-MM-DD") : undefined,
+      })
+      .then((items) => {
+        if (!cancelled) setRecords(items);
+      })
+      .catch(() => {
+        if (!cancelled) setRecords([]);
+      })
+      .finally(() => {
+        if (!cancelled) setRecordsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [categories, open, range]);
 
   const allChecked = categories.length === EXPORT_CATEGORIES.length;
   const partiallyChecked = categories.length > 0 && !allChecked;
@@ -55,6 +84,7 @@ export function ExportModal({ open, onClose }: Props) {
         categories,
         from: range ? range[0].startOf("day").format("YYYY-MM-DD") : undefined,
         to: range ? range[1].endOf("day").format("YYYY-MM-DD") : undefined,
+        format,
       });
       message.success(t("export.success"));
       onClose();
@@ -73,6 +103,7 @@ export function ExportModal({ open, onClose }: Props) {
       width={520}
       footer={
         <div className="modal-actions">
+          <ApplicationPdfButton records={records} disabled={recordsLoading} />
           <Button onClick={onClose}>{t("common.cancel")}</Button>
           <Button type="primary" loading={loading} onClick={() => void submit()}>
             {t("common.confirm")}
@@ -117,6 +148,20 @@ export function ExportModal({ open, onClose }: Props) {
             </Checkbox>
           ))}
         </div>
+      </div>
+      <div className="export-field">
+        <div className="export-label">{t("export.format")}</div>
+        <Segmented
+          block
+          value={format}
+          onChange={(value) => setFormat(value as ExportFormat)}
+          options={[
+            { label: t("export.formatXlsx"), value: "xlsx" },
+            { label: t("export.formatCsv"), value: "csv" },
+            { label: t("export.formatJson"), value: "json" },
+          ]}
+        />
+        <p className="export-hint">{t("export.pdfHint")}</p>
       </div>
     </Modal>
   );

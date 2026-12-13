@@ -426,3 +426,37 @@
     margin-bottom: 10px;
   }
 }
+
+/* 维护模式：点击开始/结束时间与原因弹出编辑弹窗 */
+.maintenance-edit-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.maintenance-edit-value > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.maintenance-edit-value .anticon {
+  color: var(--muted);
+  font-size: 12px;
+  opacity: 0.35;
+  transition: opacity 0.15s ease, color 0.15s ease;
+}
+.maintenance-edit-value:hover {
+  color: var(--primary);
+}
+.maintenance-edit-value:hover .anticon {
+  color: var(--primary);
+  opacity: 1;
+}

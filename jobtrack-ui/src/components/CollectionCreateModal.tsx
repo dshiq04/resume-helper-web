@@ -14,6 +14,7 @@ import { collectionApi } from "../api/collections";
 import type { ApplicationCollection } from "../api/types";
 import { useI18n } from "../i18n";
 import { errorMessage } from "../utils/errors";
+import { uuidv4 } from "../utils/uuid";
 
 interface FormValues {
   name: string;
@@ -48,7 +49,7 @@ export function CollectionCreateModal({
   useEffect(() => {
     if (!open) return;
     // 每次打开生成新的请求 ID；同一次提交被重试时沿用同一个，后端据此拒绝重复。
-    setRequestId(crypto.randomUUID());
+    setRequestId(uuidv4());
     form.setFieldsValue({
       name: "",
       range: undefined,
@@ -84,8 +85,9 @@ export function CollectionCreateModal({
       const values = await form.validateFields();
       const collection = await collectionApi.create({
         name: values.name.trim(),
-        startAt: values.range[0].toISOString(),
-        endAt: values.range[1].toISOString(),
+        // 本地墙上时间，避免后端 LocalDateTime 丢弃 Z 后有效期整体偏移。
+        startAt: values.range[0].format("YYYY-MM-DDTHH:mm:ss"),
+        endAt: values.range[1].format("YYYY-MM-DDTHH:mm:ss"),
         isPublic: values.isPublic,
         password: values.isPublic ? undefined : values.password,
         allowComment: values.allowComment,

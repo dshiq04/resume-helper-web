@@ -47,6 +47,10 @@ public class JwtService {
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
+        // mfaTicket 只是登录第二步的短期票据，不能当作访问令牌使用。
+        if (Boolean.TRUE.equals(claims.get("mfa"))) {
+            throw new IllegalArgumentException("MFA ticket cannot be used as an access token");
+        }
         String userId = claims.getSubject();
         String tenantId = String.valueOf(claims.get("tenantId"));
         String role = String.valueOf(claims.getOrDefault("role", "USER"));
@@ -57,10 +61,65 @@ public class JwtService {
                 displayName, role, sessionId);
     }
 
+    /**
+     * 密码校验通过后、TOTP 验证完成前签发的短期票据。
+     * 票据只证明“第一因子已通过”，不代表登录成功，也不会写入会话。
+     */
+    public MfaTicket issueMfaTicket(SysUser user) {
+        LocalDateTime expiresAt = LocalDateTime.now().plusMinutes(MFA_TICKET_MINUTES);
+        String ticketId = java.util.UUID.randomUUID().toString().replace("-", "");
+        String token = Jwts.builder()
+                .subject(String.valueOf(user.getId()))
+                .claim("mfa", true)
+                .claim("jti", ticketId)
+                .issuedAt(new Date())
+                .expiration(Date.from(expiresAt.atZone(ZoneId.systemDefault()).toInstant()))
+                .signWith(key)
+                .compact();
+        return new MfaTicket(token, ticketId, user.getId(), expiresAt);
+    }
+
+    public ParsedMfaTicket parseMfaTicket(String token) {
+        try {
+            Claims claims = Jwts.parser()
+                    .verifyWith(key)
+                    .build()
+                    .parseSignedClaims(token)
+                    .getPayload();
+            if (!Boolean.TRUE.equals(claims.get("mfa"))) {
+                throw new IllegalArgumentException("not an MFA ticket");
+            }
+            if (claims.getId() == null || claims.getSubject() == null) {
+                throw new IllegalArgumentException("incomplete MFA ticket");
+            }
+            return new ParsedMfaTicket(claims.getSubject(), claims.getId());
+        } catch (io.jsonwebtoken.ExpiredJwtException exception) {
+            throw new MfaTicketExpiredException();
+        } catch (io.jsonwebtoken.JwtException | IllegalArgumentException exception) {
+            throw new IllegalArgumentException("invalid MFA ticket", exception);
+        }
+    }
+
+    public int mfaTicketMinutes() {
+        return MFA_TICKET_MINUTES;
+    }
+
     public int ttlHours() {
         return ttlHours;
     }
 
+    private static final int MFA_TICKET_MINUTES = 5;
+
     public record IssuedToken(String token, LocalDateTime expiresAt) {
+    }
+
+    public record MfaTicket(String token, String ticketId, String userId, LocalDateTime expiresAt) {
+    }
+
+    public record ParsedMfaTicket(String userId, String ticketId) {
+    }
+
+    /** 票据过期与签名错误分开处理，便于前端提示“重新登录”。 */
+    public static class MfaTicketExpiredException extends IllegalArgumentException {
     }
 }

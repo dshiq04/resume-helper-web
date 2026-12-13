@@ -120,7 +120,8 @@ public class ApplicationController {
     @GetMapping("/applications/template")
     public void template(HttpServletResponse response) throws IOException {
         writeFile(response, applicationImportService.template(),
-                "resume-trail-import-template.xlsx");
+                "resume-trail-import-template.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     }
 
     @Operation(summary = "Excel 批量导入投递", operationId = "importApplications", description = """
@@ -141,11 +142,11 @@ public class ApplicationController {
      * 不传参数时导出当前工作区的全部投递记录（注销账号前可用）。
      */
     @Operation(summary = "导出投递记录", operationId = "exportApplications", description = """
-            导出投递记录：可按投递类型与投递时间范围筛选。
+            导出投递记录：可按投递类型与投递时间范围筛选，支持 xlsx / csv / json 三种格式。
             不传参数时导出当前工作区的全部投递记录（注销账号前可用）。
 
-            返回 .xlsx 二进制流，文件名 resume-trail-applications.xlsx，
-            通过 Content-Disposition 传递，前端直接落盘。""")
+            xlsx 为全字段格式，可直接回灌导入（表头与导入行一致）；csv 带 UTF-8 BOM；
+            json 为 ApplicationRecord 数组。通过 Content-Disposition 传递文件名，前端直接落盘。""")
     @GetMapping("/applications/export")
     public void exportApplications(
             @Parameter(description = "投递类型，可重复传参多选；留空表示全部类型",
@@ -158,16 +159,40 @@ public class ApplicationController {
             @Parameter(description = "投递时间止（含）", example = "2026-12-31")
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @Parameter(description = "导出格式：xlsx / csv / json", example = "xlsx")
+            @RequestParam(defaultValue = "xlsx") String format,
             HttpServletResponse response) throws IOException {
-        writeFile(response,
-                applicationImportService.exportApplications(categories, from, to),
-                "resume-trail-applications.xlsx");
+        String normalized = format == null ? "xlsx" : format.trim().toLowerCase();
+        switch (normalized) {
+            case "csv" -> writeFile(response,
+                    applicationImportService.exportCsv(categories, from, to),
+                    "resume-trail-applications.csv", "text/csv;charset=UTF-8");
+            case "json" -> writeFile(response,
+                    applicationImportService.exportJson(categories, from, to),
+                    "resume-trail-applications.json", "application/json;charset=UTF-8");
+            default -> writeFile(response,
+                    applicationImportService.exportApplications(categories, from, to),
+                    "resume-trail-applications.xlsx",
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        }
     }
 
-    private void writeFile(HttpServletResponse response, byte[] content, String fileName)
-            throws IOException {
-        response.setContentType(
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    @Operation(summary = "查询导出数据", operationId = "exportApplicationRecords", description = """
+            返回与导出接口相同筛选条件的原始投递记录数组，供前端 PDF 模板直接渲染。
+            不分页，通常只用于当前工作区规模内的导出。""")
+    @GetMapping("/applications/export-data")
+    public Result<List<ApplicationRecord>> exportData(
+            @RequestParam(required = false) List<String> categories,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return Result.success(applicationImportService.exportRecords(categories, from, to));
+    }
+
+    private void writeFile(HttpServletResponse response, byte[] content, String fileName,
+                           String contentType) throws IOException {
+        response.setContentType(contentType);
         response.setHeader("Content-Disposition", "attachment; filename=\"" + fileName + "\"");
         response.setContentLength(content.length);
         response.getOutputStream().write(content);

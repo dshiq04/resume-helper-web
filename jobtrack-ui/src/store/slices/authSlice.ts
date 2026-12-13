@@ -29,6 +29,11 @@ interface AuthError {
   code?: string;
 }
 
+/** 登录第一步结果：普通账号直接拿到用户；2FA 账号拿到第二步票据。 */
+export type LoginResult =
+  | { user: User }
+  | { mfaRequired: true; ticket: string; expiresAt?: string };
+
 /** 转成可序列化的普通对象，避免 thunk 里携带 Error 实例触发 Redux 警告。 */
 function toAuthError(error: unknown): AuthError {
   if (error instanceof ApiError) {
@@ -67,15 +72,58 @@ export const initializeAuth = createAsyncThunk("auth/initialize", async () => {
   }
 });
 
-export const loginUser = createAsyncThunk<User, LoginInput, { rejectValue: AuthError }>(
+export const loginUser = createAsyncThunk<LoginResult, LoginInput, { rejectValue: AuthError }>(
   "auth/login",
   async (input, { rejectWithValue }) => {
     try {
       const session: AuthResponse = await authApi.login(input);
+      // 开启 2FA 的账号：第一步只拿短期 mfaTicket，不保存任何登录态。
+      if (session.mfaRequired) {
+        if (!session.mfaTicket) {
+          return rejectWithValue({
+            message: "二次验证票据缺失，请重新登录",
+            status: 400,
+            code: "mfa_ticket_invalid",
+          });
+        }
+        return {
+          mfaRequired: true,
+          ticket: session.mfaTicket,
+          expiresAt: session.mfaExpiresAt,
+        };
+      }
+      if (!session.token || !session.user) {
+        return rejectWithValue({
+          message: "登录响应不完整，请重新登录",
+          status: 400,
+          code: "invalid_response",
+        });
+      }
+      setToken(session.token);
+      return { user: session.user };
+    } catch (error) {
+      // 保留原始 message/code，避免 unwrap() 后只剩通用错误。
+      return rejectWithValue(toAuthError(error));
+    }
+  },
+);
+
+/** 登录第二步：TOTP 验证码通过后才保存令牌与用户。 */
+export const loginTotpUser = createAsyncThunk<User, { ticket: string; code: string }, { rejectValue: AuthError }>(
+  "auth/loginTotp",
+  async (input, { rejectWithValue }) => {
+    try {
+      const session: AuthResponse = await authApi.loginTotp(input);
+      if (!session.token || !session.user) {
+        return rejectWithValue({
+          message: "登录响应不完整，请重新登录",
+          status: 400,
+          code: "invalid_response",
+        });
+      }
       setToken(session.token);
       return session.user;
     } catch (error) {
-      // 保留原始 message/code，避免 unwrap() 后只剩通用错误。
       return rejectWithValue(toAuthError(error));
     }
   },
@@ -86,6 +134,13 @@ export const registerUser = createAsyncThunk<User, RegisterInput, { rejectValue:
   async (input, { rejectWithValue }) => {
     try {
       const session: AuthResponse = await authApi.register(input);
+      if (!session.token || !session.user) {
+        return rejectWithValue({
+          message: "注册响应不完整，请重试",
+          status: 400,
+          code: "invalid_response",
+        });
+      }
       setToken(session.token);
       return session.user;
     } catch (error) {
@@ -137,6 +192,12 @@ const authSlice = createSlice({
         state.loading = false;
       })
       .addCase(loginUser.fulfilled, (state, action) => {
+        if ("user" in action.payload) {
+          state.user = action.payload.user;
+        }
+        state.loading = false;
+      })
+      .addCase(loginTotpUser.fulfilled, (state, action) => {
         state.user = action.payload;
         state.loading = false;
       })

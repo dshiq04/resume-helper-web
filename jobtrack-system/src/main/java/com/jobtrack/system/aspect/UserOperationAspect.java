@@ -56,8 +56,7 @@ public class UserOperationAspect {
         }
         String method = request.getMethod() == null
                 ? "" : request.getMethod().toUpperCase(Locale.ROOT);
-        if (!"POST".equals(method) && !"PUT".equals(method)
-                && !"PATCH".equals(method) && !"DELETE".equals(method)) {
+        if (!isWrite(method) && !isAuditedGet(method, request.getRequestURI())) {
             return;
         }
         String path = request.getRequestURI();
@@ -106,7 +105,42 @@ public class UserOperationAspect {
                 || path.startsWith("/api/config");
     }
 
+    /** 写操作常态化记录。 */
+    private boolean isWrite(String method) {
+        return "POST".equals(method) || "PUT".equals(method)
+                || "PATCH".equals(method) || "DELETE".equals(method);
+    }
+
+    /**
+     * 只对数据出口类 GET 做审计：导出与数据库备份属于敏感数据操作，
+     * 其余查询接口仍然不记录，避免刷日志。
+     */
+    private boolean isAuditedGet(String method, String path) {
+        if (!"GET".equals(method) || path == null) {
+            return false;
+        }
+        return path.equals("/api/applications/export")
+                || path.equals("/api/applications/export-data")
+                || path.equals("/api/system/database/backup");
+    }
+
     private Descriptor descriptor(String method, String path) {
+        if (path.equals("/api/system/database/backup")) {
+            return new Descriptor("SYSTEM", "BACKUP", "数据库备份");
+        }
+        if (path.equals("/api/system/database/restore")) {
+            return new Descriptor("SYSTEM", "RESTORE", "数据库恢复");
+        }
+        if (path.startsWith("/api/system/")) {
+            return new Descriptor("SYSTEM", action(method), "系统操作" + actionLabel(method));
+        }
+        if (path.equals("/api/applications/export")
+                || path.equals("/api/applications/export-data")) {
+            return new Descriptor("APPLICATION", "EXPORT", "导出投递记录");
+        }
+        if (path.equals("/api/applications/template")) {
+            return new Descriptor("APPLICATION", "EXPORT", "下载导入模板");
+        }
         if (path.equals("/api/auth/login")) {
             return new Descriptor("LOGIN", "LOGIN", "登录账号");
         }

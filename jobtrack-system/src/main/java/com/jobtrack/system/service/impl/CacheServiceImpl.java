@@ -7,6 +7,9 @@ import com.jobtrack.system.config.RedisSettings;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.redisson.api.RedissonClient;
+import org.redisson.client.codec.StringCodec;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
@@ -14,6 +17,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
@@ -33,16 +37,28 @@ public class CacheServiceImpl implements CacheService {
 
     private final RedisSettings redisSettings;
     private final StringRedisTemplate redisTemplate;
+    private final ObjectProvider<RedissonClient> redissonProvider;
 
     private final Map<String, MemoryEntry> memory = new ConcurrentHashMap<>();
     private final AtomicLong epoch = new AtomicLong();
     private final AtomicLong redisFailures = new AtomicLong();
+    private volatile RedissonClient redisson;
     private volatile boolean redisEnabled;
     private volatile long redisRetryAt;
 
     @PostConstruct
     void init() {
         redisEnabled = redisSettings.isEnabled() && redisTemplate != null;
+        if (redisEnabled) {
+            try {
+                // 一次性凭证的原子写入使用 Redisson 的 SET NX，与业务缓存共用同一个客户端。
+                redisson = redissonProvider.getIfAvailable();
+            } catch (Exception exception) {
+                log.warn("Redisson 初始化失败，一次性凭证将退回进程内缓存: {}",
+                        exception.getMessage());
+                redisson = null;
+            }
+        }
         log.info("共享配置缓存: {}", redisEnabled ? "Redis" : "进程内");
     }
 
@@ -83,6 +99,37 @@ public class CacheServiceImpl implements CacheService {
             }
         }
         memory.put(key, new MemoryEntry(value, Instant.now().plus(ttl)));
+    }
+
+    public boolean putIfAbsent(String key, String value, Duration ttl) {
+        if (value == null) {
+            return false;
+        }
+        if (useRedis() && redisson != null) {
+            try {
+                // Redisson 的 trySet 对应 Redis SET key value NX PX ttl，
+                // 原子性由 Redis 保证，多实例并发下只有一个请求能成功。
+                boolean written = redisson.getBucket(redisKey(key), StringCodec.INSTANCE)
+                        .trySet(value, ttl.toMillis(), TimeUnit.MILLISECONDS);
+                if (written) {
+                    // 同时保留进程内副本，Redis 短暂故障时仍能识别已消费的凭证。
+                    memory.put(key, new MemoryEntry(value, Instant.now().plus(ttl)));
+                    recordRedisSuccess();
+                    return true;
+                }
+                recordRedisSuccess();
+                return false;
+            } catch (Exception exception) {
+                recordRedisFailure(exception);
+            }
+        }
+        Instant now = Instant.now();
+        MemoryEntry existing = memory.get(key);
+        if (existing != null && existing.expiresAt.isAfter(now)) {
+            return false;
+        }
+        MemoryEntry previous = memory.put(key, new MemoryEntry(value, now.plus(ttl)));
+        return previous == null || !previous.expiresAt.isAfter(now);
     }
 
     public void evict(String key) {

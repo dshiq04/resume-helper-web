@@ -8,11 +8,14 @@ import com.jobtrack.system.pojo.vo.AccessTokenVO;
 import com.jobtrack.system.pojo.dto.ContactUpdateDTO;
 import com.jobtrack.system.pojo.dto.TokenStatusDTO;
 import com.jobtrack.system.pojo.dto.UserProfileDTO;
+import com.jobtrack.system.pojo.dto.UserResumeDTO;
 import com.jobtrack.system.pojo.vo.UserProfileVO;
+import com.jobtrack.system.pojo.vo.UserResumeVO;
 import com.jobtrack.system.security.AuthPrincipal;
 import com.jobtrack.system.security.SecurityUtils;
 import com.jobtrack.system.service.AccessTokenService;
 import com.jobtrack.system.service.AccountService;
+import com.jobtrack.system.service.UserResumeService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -49,6 +52,7 @@ import java.util.Map;
 public class AccountController {
 
     private final AccountService accountService;
+    private final UserResumeService userResumeService;
     private final AccessTokenService accessTokenService;
 
     @Operation(summary = "查询个人资料", operationId = "getAccountProfile", description = """
@@ -84,6 +88,22 @@ public class AccountController {
                     required = true)
             @RequestParam("file") MultipartFile file) {
         return Result.success(accountService.uploadAvatar(SecurityUtils.current(), file));
+    }
+
+    @Operation(summary = "查询结构化个人简历", operationId = "getAccountResume", description = """
+            读取当前账号的结构化个人简历（基础信息、求职意向、教育/工作/项目等多条目列表），
+            以及是否展示在公开个人主页上的开关；从未保存过时返回空内容。""")
+    @GetMapping("/resume")
+    public Result<UserResumeVO> resume() {
+        return Result.success(userResumeService.get(SecurityUtils.current()));
+    }
+
+    @Operation(summary = "保存结构化个人简历", operationId = "saveAccountResume", description = """
+            整体保存结构化个人简历：content 为完整表单 JSON，visible 控制是否展示在公开个人主页。
+            内容上限 20 万字符，服务端不解析内部字段。""")
+    @PutMapping("/resume")
+    public Result<UserResumeVO> saveResume(@Valid @RequestBody UserResumeDTO request) {
+        return Result.success(userResumeService.save(SecurityUtils.current(), request));
     }
 
     @Operation(summary = "查询授权码列表", operationId = "listAccessTokens", description = """

@@ -68,7 +68,7 @@ export function ResumePreviewModal({
         ? await adminApi.resumeFile(userId, resume.id)
         : await resumeApi.fetchFile(resume.id);
       downloadBlob(blob, resume.fileName);
-    } catch (exception) {
+    } catch {
       message.error(t("resume.downloadFailed"));
     }
   };

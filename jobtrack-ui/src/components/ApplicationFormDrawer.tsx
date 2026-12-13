@@ -160,12 +160,14 @@ export function ApplicationFormDrawer({
       } else {
         await applicationApi.create(input);
       }
+      // 先关闭抽屉再刷新列表：刷新可能触发父页面 loading 并重建内容，
+      // 反过来会让抽屉关闭状态被覆盖，出现保存成功但抽屉未关闭的偶发现象。
+      onClose();
       message.success(t("settings.saved"));
       if (!userId) {
         notifyDataChanged();
       }
       onSaved();
-      onClose();
     } catch (error) {
       message.error(errorMessage(error));
     }

@@ -13,6 +13,7 @@ import type { ColumnsType } from "antd/es/table";
 import { ReloadOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
 import { adminApi } from "../../api/admin";
 import type { AdminUser, PermissionItem } from "../../api/types";
+import { useTableQuery } from "../../hooks/useTableQuery";
 import { useI18n } from "../../i18n";
 import { errorMessage } from "../../utils/errors";
 
@@ -29,6 +30,8 @@ export function AdminPermissionsPage() {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [granting, setGranting] = useState(false);
+  // 表格是前端分页，页码写入地址栏，刷新后仍停留在同一页。
+  const [query, setQuery] = useTableQuery({ permissionPage: 1 });
 
   const load = useCallback(() => {
     setLoading(true);
@@ -127,7 +130,15 @@ export function AdminPermissionsPage() {
             >
               <Tag
                 bordered={false}
-                color={code === "ADMIN_CONSOLE" || code === "ADMIN" ? "gold" : "blue"}
+                color={
+                  code === "ADMIN_CONSOLE" || code === "ADMIN"
+                    ? "gold"
+                    : code === "TESTER"
+                      ? "green"
+                      : code === "ADMIN_MAINTENANCE"
+                        ? "volcano"
+                        : "blue"
+                }
                 className="admin-permission-tag"
               >
                 {permissionName.get(code) || code} · {code}
@@ -203,6 +214,7 @@ export function AdminPermissionsPage() {
             </Button>
           </Form.Item>
         </Form>
+        <p className="setting-hint" style={{ marginTop: 12 }}>{t("admin.testerHint")}</p>
       </section>
 
       <section className="setting-card admin-card">
@@ -215,7 +227,12 @@ export function AdminPermissionsPage() {
           loading={loading}
           columns={columns}
           dataSource={users}
-          pagination={{ pageSize: 20, showSizeChanger: false }}
+          pagination={{
+            current: query.permissionPage,
+            pageSize: 20,
+            showSizeChanger: false,
+            onChange: (page) => setQuery({ permissionPage: page }),
+          }}
           scroll={{ x: 760 }}
           locale={{ emptyText: t("common.none") }}
         />
