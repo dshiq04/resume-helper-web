@@ -215,7 +215,7 @@ Vite 默认监听 `0.0.0.0:5173`，同一局域网内的手机/平板可通过�
 | 变量 | 说明 | 默认值 |
 | --- | --- | --- |
 | `VITE_APP_TITLE` | 应用名称（浏览器标题、登录页/侧边栏品牌） | `履途 ResumeTrail` |
-| `VITE_APP_VERSION` | 应用版本号（登录页与设置页展示，可填 `1.2.1` 或 `V1.2.1`） | `V1.2.1` |
+| `VITE_APP_VERSION` | 应用版本号（登录页与设置页展示，可填 `1.3` 或 `V1.3`） | `V1.3` |
 | `VITE_APP_DEFAULT_LANGUAGE` | 默认界面语言 | `zh-CN` |
 | `VITE_SHOW_DEVELOPMENT_WATERMARK` | 是否显示「开发中品质，请谅解」水印 | `true` |
 | `VITE_API_BASE_URL` | 后端接口地址 | `/api` |
