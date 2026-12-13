@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 
 /**
- * 消费维护结束消息（延迟交换机到期后路由到结束队列）。
+ * 消费维护结束消息（延迟队列到期后由死信交换机转入）。
  *
  * <p>手动确认：只有维护状态清理成功后才 ack，Redis 异常时 nack 重新入队，
  * 确保维护结束后授权码缓存能够恢复。消息中的 token 用于识别一次维护，

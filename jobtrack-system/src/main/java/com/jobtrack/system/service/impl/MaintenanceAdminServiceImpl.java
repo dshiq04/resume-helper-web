@@ -24,6 +24,7 @@ import com.jobtrack.system.service.MaintenanceService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.MessageDeliveryMode;
+import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.BeanUtils;
 import org.springframework.http.MediaType;
@@ -41,14 +42,14 @@ import java.util.UUID;
  * <ol>
  *   <li>创建维护计划时把开始时间、结束时间、原因与操作人写入 Redis Hash，
  *       Hash TTL 设为结束时间；</li>
- *   <li>预约维护时分别向延迟交换机投递开始/结束消息，消息通过 x-delay 到期后
- *       路由到对应消费队列；</li>
+ *   <li>预约维护时分别向开始/结束延迟队列投递消息，消息 TTL 到期后经死信交换机
+ *       进入对应消费队列；</li>
  *   <li>到达开始时间时强制删除 Redis 中全部登录会话与授权码缓存，使现有 token 立即失效；</li>
  *   <li>到达结束时间时清理维护状态并重新预热授权码缓存。</li>
  * </ol>
  *
  * <p>管理员与 TESTER 测试员在维护期间仍可登录，重新登录后可以正常使用系统。
- * 维护状态本身以 Redis TTL 与开始/结束时间判定；延迟交换机负责触发会话清理、
+ * 维护状态本身以 Redis TTL 与开始/结束时间判定；延迟队列 + 死信交换机负责触发会话清理、
  * 授权码缓存预热与维护记录状态更新。</p>
  */
 @Slf4j
@@ -71,6 +72,7 @@ public class MaintenanceAdminServiceImpl implements MaintenanceAdminService {
     private final AccessTokenService accessTokenService;
     private final CacheService cacheService;
     private final RabbitTemplate rabbitTemplate;
+    private final RabbitAdmin rabbitAdmin;
     private final AppProperties appProperties;
 
     public MaintenanceStatusVO status() {
@@ -109,6 +111,8 @@ public class MaintenanceAdminServiceImpl implements MaintenanceAdminService {
             throw BusinessException.conflict(ErrorCodes.MAINTENANCE_EXISTS,
                     "已有维护计划或维护进行中，请先结束当前维护");
         }
+        // 清理上一次维护残留的延迟消息，避免旧 token 影响新计划。
+        clearDelayQueues();
 
         String reason = request.getReason() == null ? "" : request.getReason().trim();
         String token = UUID.randomUUID().toString().replace("-", "");
@@ -207,6 +211,7 @@ public class MaintenanceAdminServiceImpl implements MaintenanceAdminService {
             view = maintenanceService.update(reason, startAt, endAt);
         }
 
+        clearDelayQueues();
         if (becomesActive) {
             if (!recordActive) {
                 invalidateAllTokens(record.getToken());
@@ -227,6 +232,7 @@ public class MaintenanceAdminServiceImpl implements MaintenanceAdminService {
     public MaintenanceStatusVO stop(AuthPrincipal operator) {
         MaintenanceRecord open = latestOpenRecord();
         MaintenanceStatusVO view = maintenanceService.stop();
+        clearDelayQueues();
         if (open != null) {
             LocalDateTime now = LocalDateTime.now();
             boolean scheduled = STATUS_SCHEDULED.equals(open.getStatus())
@@ -379,10 +385,19 @@ public class MaintenanceAdminServiceImpl implements MaintenanceAdminService {
             return;
         }
         try {
+            rabbitAdmin.purgeQueue(MessagingQueues.MAINTENANCE_START_SCHEDULE, false);
             long delay = Math.max(1000L, Duration.between(LocalDateTime.now(), startAt).toMillis());
             String payload = JsonUtils.toJson(new MaintenanceStartMessage(token, startAt, endAt));
-            publishDelayed(MessagingQueues.MAINTENANCE_START_ROUTING_KEY, payload, delay);
-            log.info("维护开始消息已投递到延迟交换机，{} ms 后路由到开始队列", delay);
+            rabbitTemplate.convertAndSend("", MessagingQueues.MAINTENANCE_START_SCHEDULE, payload,
+                    message -> {
+                        message.getMessageProperties().setExpiration(String.valueOf(delay));
+                        message.getMessageProperties().setContentType(
+                                MediaType.APPLICATION_JSON_VALUE);
+                        message.getMessageProperties().setDeliveryMode(
+                                MessageDeliveryMode.PERSISTENT);
+                        return message;
+                    });
+            log.info("维护开始消息已投递到延迟队列，{} ms 后进入死信队列", delay);
         } catch (Exception exception) {
             log.warn("维护开始消息投递失败: {}", exception.getMessage());
         }
@@ -394,33 +409,38 @@ public class MaintenanceAdminServiceImpl implements MaintenanceAdminService {
             return;
         }
         try {
+            rabbitAdmin.purgeQueue(MessagingQueues.MAINTENANCE_SCHEDULE, false);
             long delay = Math.max(1000L, Duration.between(LocalDateTime.now(), endAt).toMillis());
             String payload = JsonUtils.toJson(new MaintenanceEndMessage(token, endAt));
-            publishDelayed(MessagingQueues.MAINTENANCE_END_ROUTING_KEY, payload, delay);
-            log.info("维护结束消息已投递到延迟交换机，{} ms 后路由到结束队列", delay);
+            rabbitTemplate.convertAndSend("", MessagingQueues.MAINTENANCE_SCHEDULE, payload,
+                    message -> {
+                        message.getMessageProperties().setExpiration(String.valueOf(delay));
+                        message.getMessageProperties().setContentType(
+                                MediaType.APPLICATION_JSON_VALUE);
+                        message.getMessageProperties().setDeliveryMode(
+                                MessageDeliveryMode.PERSISTENT);
+                        return message;
+                    });
+            log.info("维护结束消息已投递到延迟队列，{} ms 后进入死信队列", delay);
         } catch (Exception exception) {
             log.warn("维护结束消息投递失败，将依赖 Redis TTL: {}", exception.getMessage());
         }
     }
 
-    /**
-     * 通过 rabbitmq_delayed_message_exchange 插件延迟路由：
-     * 消息先保存在延迟交换机中，到达 x-delay 指定的毫秒数后再路由到目标队列。
-     */
-    private void publishDelayed(String routingKey, String payload, long delay) {
-        int headerDelay = (int) Math.min(Integer.MAX_VALUE, delay);
-        if (delay > Integer.MAX_VALUE) {
-            log.warn("延迟时间 {} ms 超过 x-delay 最大值，按 {} ms 投递", delay, headerDelay);
+    private void clearDelayQueues() {
+        if (!appProperties.getRabbit().isEnabled()) {
+            return;
         }
-        rabbitTemplate.convertAndSend(MessagingQueues.MAINTENANCE_DELAY_EXCHANGE,
-                routingKey, payload, message -> {
-                    message.getMessageProperties().setHeader("x-delay", headerDelay);
-                    message.getMessageProperties().setContentType(
-                            MediaType.APPLICATION_JSON_VALUE);
-                    message.getMessageProperties().setDeliveryMode(
-                            MessageDeliveryMode.PERSISTENT);
-                    return message;
-                });
+        try {
+            rabbitAdmin.purgeQueue(MessagingQueues.MAINTENANCE_START_SCHEDULE, false);
+        } catch (Exception exception) {
+            log.warn("清理维护开始延迟队列失败: {}", exception.getMessage());
+        }
+        try {
+            rabbitAdmin.purgeQueue(MessagingQueues.MAINTENANCE_SCHEDULE, false);
+        } catch (Exception exception) {
+            log.warn("清理维护结束延迟队列失败: {}", exception.getMessage());
+        }
     }
 
     private void warmAfterMaintenance() {

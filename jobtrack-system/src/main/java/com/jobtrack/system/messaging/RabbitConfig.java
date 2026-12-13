@@ -3,8 +3,9 @@ package com.jobtrack.system.messaging;
 import org.springframework.amqp.core.AcknowledgeMode;
 import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.BindingBuilder;
-import org.springframework.amqp.core.CustomExchange;
+import org.springframework.amqp.core.DirectExchange;
 import org.springframework.amqp.core.Queue;
+import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.amqp.rabbit.annotation.EnableRabbit;
 import org.springframework.amqp.rabbit.config.SimpleRabbitListenerContainerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -17,8 +18,6 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-
-import java.util.Map;
 
 /**
  * Spring Boot 4.2 的 spring-boot-starter-amqp 只包含 AMQP 1.0 支持，
@@ -60,9 +59,11 @@ public class RabbitConfig {
                 rabbitAdmin.declareQueue(new Queue(MessagingQueues.USER_BAN, true));
                 rabbitAdmin.declareQueue(new Queue(MessagingQueues.USER_OPERATION, true));
                 rabbitAdmin.declareQueue(new Queue(MessagingQueues.APPLICATION_RECORD, true));
-                rabbitAdmin.declareExchange(maintenanceDelayedExchange());
+                rabbitAdmin.declareExchange(maintenanceDeadLetterExchange());
+                rabbitAdmin.declareQueue(maintenanceStartScheduleQueue());
                 rabbitAdmin.declareQueue(maintenanceStartQueue());
                 rabbitAdmin.declareBinding(maintenanceStartBinding());
+                rabbitAdmin.declareQueue(maintenanceScheduleQueue());
                 rabbitAdmin.declareQueue(maintenanceEndQueue());
                 rabbitAdmin.declareBinding(maintenanceEndBinding());
                 log.info("RabbitMQ 队列已声明");
@@ -102,38 +103,58 @@ public class RabbitConfig {
         return new Queue(MessagingQueues.APPLICATION_RECORD, true);
     }
 
-    /** 维护延迟交换机：需要 RabbitMQ 启用 rabbitmq_delayed_message_exchange 插件。 */
+    /** 维护结束使用的死信交换机。 */
     @Bean
-    public CustomExchange maintenanceDelayedExchange() {
-        return new CustomExchange(MessagingQueues.MAINTENANCE_DELAY_EXCHANGE,
-                "x-delayed-message", true, false,
-                Map.of("x-delayed-type", "direct"));
+    public DirectExchange maintenanceDeadLetterExchange() {
+        return new DirectExchange(MessagingQueues.MAINTENANCE_DLX, true, false);
+    }
+
+    /**
+     * 维护开始延迟队列：没有消费者，消息 TTL 到期后由 Broker 通过
+     * x-dead-letter-exchange 转发到维护开始队列。
+     */
+    @Bean
+    public Queue maintenanceStartScheduleQueue() {
+        return QueueBuilder.durable(MessagingQueues.MAINTENANCE_START_SCHEDULE)
+                .deadLetterExchange(MessagingQueues.MAINTENANCE_DLX)
+                .deadLetterRoutingKey(MessagingQueues.MAINTENANCE_START_ROUTING_KEY)
+                .build();
     }
 
     @Bean
     public Queue maintenanceStartQueue() {
-        return new Queue(MessagingQueues.MAINTENANCE_START, true);
+        return QueueBuilder.durable(MessagingQueues.MAINTENANCE_START).build();
     }
 
     @Bean
     public Binding maintenanceStartBinding() {
         return BindingBuilder.bind(maintenanceStartQueue())
-                .to(maintenanceDelayedExchange())
-                .with(MessagingQueues.MAINTENANCE_START_ROUTING_KEY)
-                .noargs();
+                .to(maintenanceDeadLetterExchange())
+                .with(MessagingQueues.MAINTENANCE_START_ROUTING_KEY);
+    }
+
+    /**
+     * 维护结束延迟队列：没有消费者，消息 TTL 到期后由 Broker 通过
+     * x-dead-letter-exchange 转发到维护结束队列。
+     */
+    @Bean
+    public Queue maintenanceScheduleQueue() {
+        return QueueBuilder.durable(MessagingQueues.MAINTENANCE_SCHEDULE)
+                .deadLetterExchange(MessagingQueues.MAINTENANCE_DLX)
+                .deadLetterRoutingKey(MessagingQueues.MAINTENANCE_END_ROUTING_KEY)
+                .build();
     }
 
     @Bean
     public Queue maintenanceEndQueue() {
-        return new Queue(MessagingQueues.MAINTENANCE_END, true);
+        return QueueBuilder.durable(MessagingQueues.MAINTENANCE_END).build();
     }
 
     @Bean
     public Binding maintenanceEndBinding() {
         return BindingBuilder.bind(maintenanceEndQueue())
-                .to(maintenanceDelayedExchange())
-                .with(MessagingQueues.MAINTENANCE_END_ROUTING_KEY)
-                .noargs();
+                .to(maintenanceDeadLetterExchange())
+                .with(MessagingQueues.MAINTENANCE_END_ROUTING_KEY);
     }
 
     @Bean

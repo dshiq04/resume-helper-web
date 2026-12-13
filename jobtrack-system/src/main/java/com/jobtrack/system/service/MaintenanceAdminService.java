@@ -20,9 +20,9 @@ public interface MaintenanceAdminService {
 
     MaintenanceRecordPageVO records(int page, int pageSize);
 
-    /** RabbitMQ 延迟交换机到达维护开始时间后调用。 */
+    /** RabbitMQ 延迟队列 + 死信交换机到达维护开始时间后调用。 */
     void activateScheduled(String token);
 
-    /** RabbitMQ 延迟交换机到达维护结束时间后调用。 */
+    /** RabbitMQ 延迟队列 + 死信交换机到达维护结束时间后调用。 */
     void finishScheduled(String token);
 }

@@ -24,16 +24,16 @@ import org.springframework.web.bind.annotation.RestController;
  * 管理员 · 维护模式。
  *
  * <p>只有 ADMIN / ADMIN_CONSOLE / ADMIN_MAINTENANCE 可以访问。创建维护计划后可预约开始时间，
- * 到达开始时间时通过 RabbitMQ 延迟交换机自动清除全部 Redis 会话与授权码缓存；
+ * 到达开始时间时通过 RabbitMQ 延迟队列 + 死信交换机自动清除全部 Redis 会话与授权码缓存；
  * 普通账号随后无法登录，管理员与 TESTER 测试员仍可重新登录并使用系统。维护状态写入
  * Redis Hash 并在结束时间自动失效，管理端可查看历史维护记录。</p>
  */
 @Tag(name = "管理后台-维护模式", description = """
         维护模式开关与维护记录：查看当前维护状态、创建维护计划、立即结束维护、查看历史记录。
         维护支持预约开始时间；到达开始时间后自动禁止普通账号登录、使用授权码与校验令牌，
-        并通过 RabbitMQ 延迟交换机强制清除全部 Redis 会话与授权码缓存。管理员权限
-        （ADMIN / ADMIN_*）与 TESTER 测试员可以重新登录并正常使用。维护状态以 Redis Hash
-        保存，到期自动失效；管理端可查看每次维护的计划与实际起止时间、原因、操作人与状态。""")
+        并通过 RabbitMQ 延迟队列 + 死信交换机强制清除全部 Redis 会话与授权码缓存。
+        管理员权限（ADMIN / ADMIN_*）与 TESTER 测试员可以重新登录并正常使用。维护状态以
+        Redis Hash 保存，到期自动失效；管理端可查看每次维护的计划与实际起止时间、原因、操作人与状态。""")
 @RestController
 @RequestMapping("/api/admin/maintenance")
 @RequiredArgsConstructor
@@ -65,9 +65,9 @@ public class MaintenanceController {
     @Operation(summary = "创建维护计划", operationId = "startMaintenance", description = """
             创建维护计划并写入 Redis Hash（开始时间 / 结束时间 / 原因 / 操作人），
             Key TTL 等于结束时间，到点自动失效。开始时间在当前或之前时立即生效；
-            开始时间在未来时先进入已排期状态，到达开始时间后由 RabbitMQ 延迟交换机
-            自动触发，强制删除全部 Redis 会话与授权码缓存，使现有 token 立即失效。
-            管理员与测试员可以重新登录并正常使用。结束消息同样通过延迟交换机触发。""")
+            开始时间在未来时先进入已排期状态，到达开始时间后由 RabbitMQ 延迟队列 +
+            死信交换机自动触发，强制删除全部 Redis 会话与授权码缓存，使现有 token 立即失效。
+            管理员与测试员可以重新登录并正常使用。结束消息同样通过延迟队列 + 死信交换机触发。""")
     @PostMapping("/start")
     public Result<MaintenanceStatusVO> start(@Valid @RequestBody MaintenanceStartDTO request) {
         return Result.success(maintenanceAdminService.start(SecurityUtils.current(), request));

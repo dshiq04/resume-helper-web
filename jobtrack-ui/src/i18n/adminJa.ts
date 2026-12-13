@@ -27,7 +27,7 @@ export const adminJa: Record<string, string> = {
   "admin.maintenanceUntilStartMinutes": "開始まで約 {count} 分",
   "admin.maintenanceStartTitle": "メンテナンス計画",
   "admin.maintenanceStart": "メンテナンス計画を保存",
-  "admin.maintenanceStartHint": "将来の開始日時を予約できます。開始日時になると RabbitMQ の遅延メッセージ交換機により、Redis の全セッションとアクセスコードキャッシュを自動削除し、既存トークンを即時無効化します。終了日時になると自動で終了します。",
+  "admin.maintenanceStartHint": "将来の開始日時を予約できます。開始日時になると RabbitMQ の遅延キューとデッドレターキューにより、Redis の全セッションとアクセスコードキャッシュを自動削除し、既存トークンを即時無効化します。終了日時になると自動で終了します。",
   "admin.maintenanceReasonPlaceholder": "例：データベース更新、約 30 分",
   "admin.maintenanceStartRequired": "メンテナンス開始日時を選択してください",
   "admin.maintenanceStartPast": "開始日時は現在より前にできません",

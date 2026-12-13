@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 
 /**
- * 消费维护开始消息（延迟交换机到期后路由到开始队列）。
+ * 消费维护开始消息（延迟队列到期后由死信交换机转入）。
  *
  * <p>达到维护开始时间后执行：写入实际开始时间、强制删除 Redis 会话与授权码缓存，
  * 使普通账号的现有 token 立即失效。手动确认保证 Redis 异常时消息会重新入队。</p>

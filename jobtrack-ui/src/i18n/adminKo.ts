@@ -27,7 +27,7 @@ export const adminKo: Record<string, string> = {
   "admin.maintenanceUntilStartMinutes": "시작까지 약 {count}분",
   "admin.maintenanceStartTitle": "유지보수 계획",
   "admin.maintenanceStart": "유지보수 계획 저장",
-  "admin.maintenanceStartHint": "미래의 시작 시간을 예약할 수 있습니다. 시작 시간이 되면 RabbitMQ 지연 메시지 교환기를 통해 Redis의 모든 세션과 액세스 코드 캐시를 자동 삭제하여 기존 토큰을 즉시 무효화합니다. 종료 시간이 되면 자동으로 종료됩니다.",
+  "admin.maintenanceStartHint": "미래의 시작 시간을 예약할 수 있습니다. 시작 시간이 되면 RabbitMQ 지연 큐와 데드레터 큐를 통해 Redis의 모든 세션과 액세스 코드 캐시를 자동 삭제하여 기존 토큰을 즉시 무효화합니다. 종료 시간이 되면 자동으로 종료됩니다.",
   "admin.maintenanceReasonPlaceholder": "예: 데이터베이스 업그레이드, 약 30분",
   "admin.maintenanceStartRequired": "유지보수 시작 시간을 선택하세요",
   "admin.maintenanceStartPast": "시작 시간은 현재보다 이전일 수 없습니다",

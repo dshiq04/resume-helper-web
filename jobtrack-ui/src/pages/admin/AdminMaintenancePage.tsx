@@ -39,7 +39,7 @@ const RECORD_PAGE_SIZE = 10;
 /**
  * 管理员 · 维护模式。
  *
- * <p>可预约维护开始时间。到达开始时间后，RabbitMQ 延迟交换机会触发
+ * <p>可预约维护开始时间。到达开始时间后，RabbitMQ 延迟队列 + 死信交换机会触发
  * 强制清除全部 Redis 会话与授权码缓存；到达结束时间后维护自动结束。</p>
  */
 export function AdminMaintenancePage() {
