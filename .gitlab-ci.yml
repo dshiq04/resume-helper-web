@@ -202,8 +202,11 @@ deploy-frontend:
 
     - echo "== 4. 重载宿主机 nginx（nsenter 进入宿主机命名空间执行 reload）=="
     - |
-      docker run --rm --privileged --pid=host alpine:3.20 sh -c \
-        "apk add --no-cache util-linux >/dev/null 2>&1; nsenter -t 1 -m -n -- nginx -t && nsenter -t 1 -m -n -- systemctl reload nginx"
+      # Alpine 自带的 busybox 已包含 nsenter，无需再 apk add util-linux：
+      # 原来的 apk add 每次都要联网下载安装包，是这一步耗时过长的原因。
+      # 同时把 nginx -t 与 reload 放进同一次 nsenter，减少容器/命名空间切换。
+      docker run --rm --privileged --pid=host alpine:3.20 \
+        nsenter -t 1 -m -n -- sh -c "nginx -t && systemctl reload nginx"
 
     - echo "== 5. 验证前端页面与后端代理（--net=host 访问宿主机端口）=="
     - |
