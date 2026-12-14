@@ -52,7 +52,7 @@ public class GlobalExceptionHandler {
         }
         response.setStatus(exception.getStatus());
         // 错误码转大写常量键查翻译，未命中时回退异常携带的中文原文。
-        return Result.error(exception.getStatus(),
+        return Result.error(exception.getStatus(), exception.getCode(),
                 MessageUtils.get(ErrorMessage.of(exception.getCode()), exception.getMessage()));
     }
 

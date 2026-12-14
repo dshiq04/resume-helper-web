@@ -177,6 +177,15 @@ public class UserOperationAspect {
         if (path.startsWith("/api/preferences")) {
             return new Descriptor("PROFILE", "UPDATE", "更新偏好设置");
         }
+        if (path.equals("/api/admin/maintenance/start")) {
+            return new Descriptor("MAINTENANCE", "UPDATE", "启动维护");
+        }
+        if (path.equals("/api/admin/maintenance/stop")) {
+            return new Descriptor("MAINTENANCE", "UPDATE", "结束维护");
+        }
+        if (path.startsWith("/api/admin/maintenance")) {
+            return new Descriptor("MAINTENANCE", "UPDATE", "修改维护计划");
+        }
         if (path.startsWith("/api/admin/users/")
                 && path.endsWith("/status")) {
             return new Descriptor("ADMIN", action(method), "修改用户状态");
@@ -196,6 +205,24 @@ public class UserOperationAspect {
         if (path.startsWith("/api/admin/")) {
             return new Descriptor("ADMIN", action(method), "管理员操作");
         }
+        if (path.contains("/share-links") || path.endsWith("/share")) {
+            return new Descriptor("SHARE", action(method), "分享链接" + actionLabel(method));
+        }
+        if (path.startsWith("/api/share/")) {
+            return new Descriptor("SHARE", "CREATE", "分享页互动");
+        }
+        if (path.startsWith("/api/job-fair-share")) {
+            return new Descriptor("JOB_FAIR", "CREATE", "招聘会互动");
+        }
+        if (path.startsWith("/api/job-fairs")) {
+            return new Descriptor("JOB_FAIR", action(method), "招聘会" + actionLabel(method));
+        }
+        if (path.startsWith("/api/application-collections")) {
+            return new Descriptor("COLLECTION", action(method), "投递集" + actionLabel(method));
+        }
+        if (path.startsWith("/api/applications/pending-events")) {
+            return new Descriptor("PENDING_EVENT", action(method), "待办事项" + actionLabel(method));
+        }
         if (path.startsWith("/api/trash")) {
             return new Descriptor("APPLICATION", action(method), "回收站" + actionLabel(method));
         }
@@ -204,6 +231,9 @@ public class UserOperationAspect {
         }
         if (path.startsWith("/api/resumes")) {
             return new Descriptor("RESUME", action(method), "简历" + actionLabel(method));
+        }
+        if (path.startsWith("/api/stats")) {
+            return new Descriptor("STATS", action(method), "统计设置" + actionLabel(method));
         }
         return new Descriptor("OTHER", action(method), method + " " + path);
     }

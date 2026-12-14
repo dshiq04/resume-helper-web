@@ -98,9 +98,15 @@ export type OperationType =
   | "PROFILE"
   | "SECURITY"
   | "APPLICATION"
+  | "PENDING_EVENT"
+  | "JOB_FAIR"
+  | "SHARE"
+  | "COLLECTION"
   | "RESUME"
   | "TOKEN"
+  | "STATS"
   | "ACCOUNT"
+  | "MAINTENANCE"
   | "ADMIN"
   | "SYSTEM"
   | "OTHER";
@@ -200,6 +206,20 @@ export interface MaintenancePublicStatus {
   reason?: string | null;
   remainingSeconds?: number;
   secondsUntilStart?: number;
+}
+
+/** 服务状态页可读的维护记录：不包含操作人信息。 */
+export interface MaintenancePublicRecord {
+  id: string;
+  reason?: string | null;
+  startAt: string;
+  endAt: string;
+  actualStartAt?: string | null;
+  actualEndAt?: string | null;
+  status: MaintenanceRecordStatus | string;
+  endMode?: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
 }
 
 export interface OnlineUser {

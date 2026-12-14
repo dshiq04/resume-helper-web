@@ -73,6 +73,7 @@ export function AccountTokensPage() {
     tokenLogName: "",
     tokenLogResult: "",
     tokenLogPage: 1,
+    tokenLogPageSize: 10,
   });
   const [logTotal, setLogTotal] = useState(0);
   const [logNameInput, setLogNameInput] = useState(logQuery.tokenLogName);
@@ -86,7 +87,7 @@ export function AccountTokensPage() {
     void accountApi
       .tokenLogs({
         page: logQuery.tokenLogPage,
-        pageSize: 10,
+        pageSize: logQuery.tokenLogPageSize,
         name: logQuery.tokenLogName || undefined,
         result: logQuery.tokenLogResult || undefined,
       })
@@ -96,7 +97,7 @@ export function AccountTokensPage() {
       })
       .catch((error) => message.error(errorMessage(error)))
       .finally(() => setLogsLoading(false));
-  }, [logQuery.tokenLogName, logQuery.tokenLogPage, logQuery.tokenLogResult, message]);
+  }, [logQuery.tokenLogName, logQuery.tokenLogPage, logQuery.tokenLogPageSize, logQuery.tokenLogResult, message]);
 
   useEffect(() => {
     void accountApi
@@ -456,11 +457,19 @@ export function AccountTokensPage() {
           dataSource={logs}
           pagination={{
             current: logQuery.tokenLogPage,
-            pageSize: 10,
+            pageSize: logQuery.tokenLogPageSize,
             total: logTotal,
-            showSizeChanger: false,
+            showSizeChanger: true,
+            showQuickJumper: true,
+            pageSizeOptions: [10, 20, 50, 100],
             showTotal: (total) => t("tokens.logTotal", { total }),
-            onChange: (page) => setLogQuery({ tokenLogPage: page }),
+            onChange: (page, size) => {
+              if (size !== logQuery.tokenLogPageSize) {
+                setLogQuery({ tokenLogPage: 1, tokenLogPageSize: size });
+              } else {
+                setLogQuery({ tokenLogPage: page });
+              }
+            },
           }}
           scroll={{ x: 860 }}
           locale={{

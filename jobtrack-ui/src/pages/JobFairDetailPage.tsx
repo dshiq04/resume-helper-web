@@ -475,6 +475,7 @@ export function JobFairDetailPage({ adminUserId }: { adminUserId?: string } = {}
               pageSize: query.pageSize > 0 ? query.pageSize : 10,
               total: companies.length,
               showSizeChanger: true,
+              showQuickJumper: true,
               pageSizeOptions: [10, 20, 50, 100],
               showTotal: (total) => `${total} ${t("common.items")}`,
               onChange: (page, size) => {

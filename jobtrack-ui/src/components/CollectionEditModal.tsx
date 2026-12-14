@@ -504,6 +504,7 @@ export function CollectionEditModal({
             pageSize: itemPageSize,
             total: itemTotal,
             showSizeChanger: true,
+            showQuickJumper: true,
             pageSizeOptions: [10, 20, 50],
             onChange: (page, size) => {
               if (size !== itemPageSize) {
@@ -584,6 +585,7 @@ export function CollectionEditModal({
             pageSize: candidatePageSize,
             total: candidateTotal,
             showSizeChanger: true,
+            showQuickJumper: true,
             pageSizeOptions: [10, 20, 50],
             onChange: (page, size) => {
               if (size !== candidatePageSize) {

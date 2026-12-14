@@ -457,6 +457,80 @@
   justify-content: center;
   padding: 18px 0 4px;
 }
+.share-view-mode {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+.share-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg-elev);
+}
+.share-collection-table .ant-table {
+  background: transparent;
+}
+.share-table-company,
+.share-table-ellipsis {
+  display: block;
+  white-space: nowrap;
+}
+.share-table-company {
+  font-weight: 600;
+}
+.share-table-link {
+  display: inline-block;
+  vertical-align: bottom;
+  text-align: left;
+  white-space: nowrap;
+}
+.share-timeline-link {
+  color: var(--accent);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.share-timeline-drawer-body {
+  display: grid;
+  gap: 16px;
+}
+.share-timeline-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.share-timeline-drawer-head strong {
+  display: block;
+  font-size: 14px;
+}
+.share-timeline-drawer-head .muted {
+  display: block;
+  margin-top: 3px;
+  font-size: 11.5px;
+}
+.share-timeline-drawer .timeline-panel {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+@media (max-width: 720px) {
+  .share-view-mode {
+    justify-content: flex-start;
+  }
+}
+@media (max-width: 767px) {
+  .share-collection-table .ant-table-thead > tr > th,
+  .share-collection-table .ant-table-tbody > tr > td {
+    padding: 10px 8px;
+    font-size: 12px;
+  }
+  .share-collection-table .ant-table-thead > tr > th {
+    font-size: 11px;
+  }
+}
 .collection-basic-form {
   margin-bottom: 4px;
 }

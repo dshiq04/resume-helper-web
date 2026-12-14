@@ -216,6 +216,7 @@ export function AdminUserPendingEventsPanel({ userId }: { userId: string }) {
           pageSize: query.eventPageSize,
           total,
           showSizeChanger: true,
+          showQuickJumper: true,
           pageSizeOptions: [10, 20, 50],
           showTotal: (value) => `${value} ${t("common.items")}`,
           onChange: (nextPage, nextSize) => {

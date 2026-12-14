@@ -9,7 +9,6 @@ export function AdminOperationsPage() {
       <section className="setting-card admin-card">
         <div>
           <h2 className="admin-section-title">{t("admin.operationsTitle")}</h2>
-          <p className="setting-hint">{t("admin.operationsSubtitle")}</p>
         </div>
       </section>
       <OperationLogTable />

@@ -233,6 +233,7 @@ export function ApplicationTable(props: Props) {
         pageSize: props.pageSize,
         total: props.total,
         showSizeChanger: true,
+        showQuickJumper: true,
         pageSizeOptions: [10, 20, 50, 100],
         onChange: (page, size) => {
           if (size !== props.pageSize) {

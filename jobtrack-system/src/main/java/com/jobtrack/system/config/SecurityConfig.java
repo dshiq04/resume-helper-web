@@ -109,6 +109,7 @@ public class SecurityConfig {
                                 "/api/health",
                                 "/api/config",
                                 "/api/maintenance",
+                                "/api/maintenance/records",
                                 // 公开个人主页：访客无需登录即可查看公开简历与公开分享内容。
                                 "/api/public-profiles/**")
                         .permitAll()

@@ -1,0 +1,208 @@
+// 公开服务状态页
+.service-status-page {
+  display: grid;
+  gap: 18px;
+  width: 100%;
+  min-width: 0;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 28px 20px 60px;
+}
+.service-status-head .share-eyebrow {
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.service-status-head h1 {
+  margin: 4px 0 2px;
+  font-family: var(--serif);
+  font-size: 28px;
+}
+.service-status-head p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.service-status-card {
+  min-width: 0;
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg-elev);
+}
+.service-status-current {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.service-status-dot {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--muted);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--muted) 14%, transparent);
+}
+.service-status-current.is-running .service-status-dot {
+  background: #2e9e6b;
+  box-shadow: 0 0 0 4px rgba(46, 158, 107, 0.14);
+}
+.service-status-current.is-active .service-status-dot {
+  background: var(--danger);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--danger) 14%, transparent);
+}
+.service-status-current.is-scheduled .service-status-dot {
+  background: #3b82f6;
+  box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.14);
+}
+.service-status-current-text {
+  display: grid;
+  gap: 2px;
+}
+.service-status-label {
+  color: var(--muted);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.service-status-current-text strong {
+  font-family: var(--serif);
+  font-size: 20px;
+  font-weight: 650;
+}
+.service-status-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 18px 0 0;
+  padding-top: 16px;
+  border-top: 1px dashed var(--line);
+}
+.service-status-facts dt {
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 10.5px;
+}
+.service-status-facts dd {
+  margin: 0;
+  font-size: 13px;
+  word-break: break-word;
+}
+.service-status-running-hint {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.service-status-section-head {
+  margin-bottom: 14px;
+}
+.service-status-section-head h2 {
+  margin: 0 0 4px;
+  font-family: var(--serif);
+  font-size: 17px;
+  font-weight: 600;
+}
+.service-status-section-head p {
+  margin: 0;
+  font-size: 11.5px;
+}
+.service-status-table {
+  width: 100%;
+  max-width: 100%;
+}
+/* 表格容器必须允许收缩，否则 grid 子项会被表格最小宽度撑开，横向滚动失效。 */
+.service-status-records-table {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+/* 桌面 / 平板使用表格；手机端切换为卡片列表，避免横向滚动。 */
+.service-status-records-mobile {
+  display: none;
+}
+.service-status-record-card {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--line) 14%, var(--bg-elev));
+}
+.service-status-record-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.service-status-record-head .muted {
+  flex: none;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.service-status-record-reason {
+  margin: 10px 0;
+  font-size: 13px;
+  line-height: 1.65;
+  word-break: break-word;
+}
+.service-status-record-times {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+.service-status-record-times dt {
+  margin-bottom: 2px;
+  color: var(--muted);
+  font-size: 10.5px;
+}
+.service-status-record-times dd {
+  margin: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+@media (max-width: 1024px) {
+  .service-status-page {
+    padding: 24px 18px 48px;
+  }
+  .service-status-card {
+    padding: 18px;
+  }
+}
+@media (max-width: 767px) {
+  .service-status-page {
+    gap: 14px;
+    padding: 18px 12px 36px;
+  }
+  .service-status-head h1 {
+    font-size: 24px;
+  }
+  .service-status-head p {
+    font-size: 11.5px;
+    line-height: 1.6;
+  }
+  .service-status-card {
+    padding: 16px 14px;
+  }
+  .service-status-current-text strong {
+    font-size: 18px;
+  }
+  .service-status-facts {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .service-status-records-table {
+    display: none;
+  }
+  .service-status-records-mobile {
+    display: grid;
+    gap: 12px;
+  }
+}
+@media (max-width: 420px) {
+  .service-status-record-times {
+    grid-template-columns: 1fr;
+  }
+}

@@ -128,6 +128,7 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
   );
   const [boardItems, setBoardItems] = useState<Application[]>([]);
   const [boardLoading, setBoardLoading] = useState(false);
+  const [boardTotal, setBoardTotal] = useState(0);
 
   const statusOptions = useMemo(
     () =>
@@ -183,7 +184,7 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
     filters.to,
   ]);
 
-  const loadBoard = async () => {
+  const loadBoard = async (page = filters.page, pageSize = filters.pageSize) => {
     setBoardLoading(true);
     try {
       const data = await applicationApi.list({
@@ -193,10 +194,11 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
         channel: filters.channel,
         from: filters.from,
         to: filters.to,
-        page: 1,
-        pageSize: 100,
+        page,
+        pageSize,
       });
       setBoardItems(data.items);
+      setBoardTotal(data.total);
     } catch (error) {
       message.error(errorMessage(error));
     } finally {
@@ -208,10 +210,32 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
     if (viewMode !== "board") {
       return;
     }
-    void loadBoard();
-    // 看板与列表共用同一组筛选条件，筛选变化时重新拉取。
+    void loadBoard(filters.page, filters.pageSize);
+    // 看板与列表共用同一组分页与筛选参数，URL 变化时重新拉取。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [viewMode, category, filters.search, filters.status, filters.channel, filters.from, filters.to]);
+  }, [
+    viewMode,
+    category,
+    filters.search,
+    filters.status,
+    filters.channel,
+    filters.from,
+    filters.to,
+    filters.page,
+    filters.pageSize,
+  ]);
+
+  // 删除或筛选后总页数可能减少，自动回到最后一个有效页。
+  useEffect(() => {
+    if (viewMode !== "board" || boardTotal <= 0) {
+      return;
+    }
+    const pageCount = Math.max(1, Math.ceil(boardTotal / filters.pageSize));
+    if (filters.page > pageCount) {
+      dispatch(clearSelection());
+      setFilters({ page: pageCount });
+    }
+  }, [boardTotal, dispatch, filters.page, filters.pageSize, setFilters, viewMode]);
 
   const refresh = () => {
     dispatch(
@@ -227,7 +251,7 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
       }),
     );
     if (viewMode === "board") {
-      void loadBoard();
+      void loadBoard(filters.page, filters.pageSize);
     }
     notifyDataChanged();
   };
@@ -483,12 +507,34 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
         )}
 
         {viewMode === "board" ? (
-          <ApplicationBoard
-            items={boardItems}
-            loading={boardLoading}
-            onStatusChange={(record, status) => void handleStatus(record, status)}
-            onView={(record) => navigate(`/applications/${record.id}`)}
-          />
+          <>
+            <ApplicationBoard
+              items={boardItems}
+              loading={boardLoading}
+              onStatusChange={(record, status) => void handleStatus(record, status)}
+              onView={(record) => navigate(`/applications/${record.id}`)}
+            />
+            {boardTotal > 0 && (
+              <div className="board-pagination">
+                <Pagination
+                  current={filters.page}
+                  pageSize={filters.pageSize}
+                  total={boardTotal}
+                  showSizeChanger
+                  showQuickJumper
+                  pageSizeOptions={[10, 20, 50, 100]}
+                  showTotal={(count) => `${count} ${t("common.items")}`}
+                  onChange={(nextPage, nextSize) => {
+                    if (nextSize !== filters.pageSize) {
+                      changePageSize(nextSize);
+                    } else {
+                      changePage(nextPage);
+                    }
+                  }}
+                />
+              </div>
+            )}
+          </>
         ) : isCompact ? (
           <>
             <ApplicationCards
@@ -520,6 +566,7 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
                   total={total}
                   size="small"
                   showSizeChanger
+                  showQuickJumper
                   pageSizeOptions={[10, 20, 50, 100]}
                   onChange={(nextPage, nextSize) => {
                     if (nextSize !== filters.pageSize) {

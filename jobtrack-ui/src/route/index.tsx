@@ -26,6 +26,7 @@ import { OverviewPage } from "../pages/OverviewPage";
 import { ResumesPage } from "../pages/ResumesPage";
 import { ShareManagePage } from "../pages/ShareManagePage";
 import { SharedApplicationPage } from "../pages/SharedApplicationPage";
+import { ServiceStatusPage } from "../pages/ServiceStatusPage";
 import { SettingsPage } from "../pages/SettingsPage";
 import { TrashPage } from "../pages/TrashPage";
 import { AdminOnlinePage } from "../pages/admin/AdminOnlinePage";
@@ -153,6 +154,8 @@ export const appRoutes: RouteObject[] = [
   { path: "resume-detail/:uuid", element: <SharedApplicationPage /> },
   // 招聘会公开页同样无需登录，只读查看招聘会、意向企业与评论。
   { path: "job-fair-share/:uuid", element: <JobFairSharedPage /> },
+  // 服务状态页公开可读：展示当前维护状态与最近维护记录。
+  { path: "service-status", element: <ServiceStatusPage /> },
   // 公开个人主页：题头 + 横向路由菜单（简历 / 投递集 / 投递链接 / 招聘会）。
   {
     path: "u/:userId",

@@ -380,6 +380,7 @@ export function AdminUsersPage() {
           pageSize: query.pageSize,
           total,
           showSizeChanger: true,
+          showQuickJumper: true,
           pageSizeOptions: [10, 20, 50, 100],
           showTotal: (value) => `${value} ${t("common.people")}`,
           onChange: (nextPage, nextSize) => {

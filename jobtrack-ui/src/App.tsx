@@ -80,7 +80,8 @@ function AppShell() {
   // /job-fair-share/{uuid}）。
   const isPublicShare = location.pathname.startsWith("/resume-detail/")
     || location.pathname.startsWith("/job-fair-share/")
-    || location.pathname.startsWith("/u/");
+    || location.pathname.startsWith("/u/")
+    || location.pathname.startsWith("/service-status");
   const body = isPublicShare ? (
     routeElement
   ) : loading ? (

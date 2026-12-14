@@ -40,6 +40,8 @@ http.interceptors.request.use((config) => {
 interface ApiResult<T> {
   code: number;
   message: string;
+  /** 稳定的业务错误码；成功或不涉及分支处理时不返回。 */
+  errorCode?: string;
   data?: T;
 }
 
@@ -130,7 +132,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     if (status === 0) {
       throw new ApiError("网络连接失败", 0, "network_error");
     }
-    throw new ApiError(message, code, String(code));
+    throw new ApiError(message, code, body?.errorCode ?? String(code));
   }
 }
 

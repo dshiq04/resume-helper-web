@@ -76,6 +76,7 @@ export function AdminUserTokensPanel({ userId }: { userId: string }) {
     tokenLogName: "",
     tokenLogResult: "",
     tokenLogPage: 1,
+    tokenLogPageSize: 10,
   });
   const [logTotal, setLogTotal] = useState(0);
   const [logNameInput, setLogNameInput] = useState(logQuery.tokenLogName);
@@ -98,7 +99,7 @@ export function AdminUserTokensPanel({ userId }: { userId: string }) {
     void adminApi
       .tokenLogs(userId, {
         page: logQuery.tokenLogPage,
-        pageSize: 10,
+        pageSize: logQuery.tokenLogPageSize,
         name: logQuery.tokenLogName || undefined,
         result: logQuery.tokenLogResult || undefined,
       })
@@ -108,7 +109,7 @@ export function AdminUserTokensPanel({ userId }: { userId: string }) {
       })
       .catch((error) => message.error(errorMessage(error)))
       .finally(() => setLogsLoading(false));
-  }, [logQuery.tokenLogName, logQuery.tokenLogPage, logQuery.tokenLogResult, message, userId]);
+  }, [logQuery.tokenLogName, logQuery.tokenLogPage, logQuery.tokenLogPageSize, logQuery.tokenLogResult, message, userId]);
 
   useEffect(() => {
     loadTokens();
@@ -443,10 +444,18 @@ export function AdminUserTokensPanel({ userId }: { userId: string }) {
           dataSource={logs}
           pagination={{
             current: logQuery.tokenLogPage,
-            pageSize: 10,
+            pageSize: logQuery.tokenLogPageSize,
             total: logTotal,
-            showSizeChanger: false,
-            onChange: (page) => setLogQuery({ tokenLogPage: page }),
+            showSizeChanger: true,
+            showQuickJumper: true,
+            pageSizeOptions: [10, 20, 50, 100],
+            onChange: (page, size) => {
+              if (size !== logQuery.tokenLogPageSize) {
+                setLogQuery({ tokenLogPage: 1, tokenLogPageSize: size });
+              } else {
+                setLogQuery({ tokenLogPage: page });
+              }
+            },
           }}
           scroll={{ x: 840 }}
           locale={{ emptyText: t("admin.noLogs") }}

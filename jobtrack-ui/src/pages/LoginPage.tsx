@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { App as AntdApp, Button, Checkbox, Form, Input, Segmented, Select } from "antd";
 import {
   ArrowRightOutlined,
@@ -30,6 +30,19 @@ function isMaintenanceUnavailable(error: unknown) {
     return false;
   }
   return (error as { status?: unknown }).status === 503;
+}
+
+/** 验证码过期：后端返回稳定错误码，旧版本或代理丢失 errorCode 时回退到文案匹配。 */
+function isCaptchaExpiredError(error: unknown) {
+  if (!error || typeof error !== "object") {
+    return false;
+  }
+  const value = error as { code?: unknown; message?: unknown };
+  if (value.code === "captcha_expired") {
+    return true;
+  }
+  return typeof value.message === "string"
+    && /验证码已过期|captcha\s*(code\s*)?(is\s*)?expired/i.test(value.message);
 }
 
 interface AuthValues {
@@ -65,6 +78,8 @@ export function LoginPage() {
   const [mode, setMode] = useState<Mode>("login");
   const [config, setConfig] = useState<PublicConfig | null>(null);
   const [captcha, setCaptcha] = useState<CaptchaResponse | null>(null);
+  const [captchaIssuedAt, setCaptchaIssuedAt] = useState(0);
+  const [captchaExpired, setCaptchaExpired] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [agreementOpen, setAgreementOpen] = useState(false);
   const [agreementAccepted, setAgreementAccepted] = useState(false);
@@ -76,6 +91,8 @@ export function LoginPage() {
   const [mfaTicket, setMfaTicket] = useState("");
   const [mfaCode, setMfaCode] = useState("");
   const [mfaSubmitting, setMfaSubmitting] = useState(false);
+  const mfaAutoSubmitRef = useRef("");
+  const mfaSubmitRef = useRef<(code?: string) => Promise<void>>(async () => {});
   const [maintenanceNoticeOpen, setMaintenanceNoticeOpen] = useState(false);
   const [maintenanceInfo, setMaintenanceInfo] = useState<MaintenancePublicStatus | null>(null);
   const [forgotForm] = Form.useForm<ForgotValues>();
@@ -86,9 +103,13 @@ export function LoginPage() {
 
   const loadCaptcha = useCallback(async () => {
     try {
-      setCaptcha(await authApi.captcha());
+      const next = await authApi.captcha();
+      setCaptcha(next);
+      setCaptchaIssuedAt(Date.now());
+      setCaptchaExpired(false);
     } catch {
       setCaptcha(null);
+      setCaptchaIssuedAt(0);
     }
   }, []);
 
@@ -132,8 +153,22 @@ export function LoginPage() {
       void loadCaptcha();
     } else {
       setCaptcha(null);
+      setCaptchaIssuedAt(0);
+      setCaptchaExpired(false);
     }
   }, [config?.captchaEnabled, loadCaptcha]);
+
+  // 按服务端返回的有效期倒计时，过期后在验证码下方提示点击刷新。
+  useEffect(() => {
+    if (!captcha || !captchaIssuedAt) {
+      setCaptchaExpired(false);
+      return;
+    }
+    const ttl = Math.max(1, captcha.expiresIn) * 1000;
+    const remaining = Math.max(0, captchaIssuedAt + ttl - Date.now());
+    const timer = window.setTimeout(() => setCaptchaExpired(true), remaining);
+    return () => window.clearTimeout(timer);
+  }, [captcha, captchaIssuedAt]);
 
   useEffect(() => {
     form.resetFields();
@@ -219,6 +254,12 @@ export function LoginPage() {
       void loadCaptcha();
       return;
     }
+    if (currentConfig.captchaEnabled
+        && (captchaExpired || Date.now() >= captchaIssuedAt + (captcha?.expiresIn ?? 0) * 1000)) {
+      setCaptchaExpired(true);
+      message.warning(t("auth.captchaExpired"));
+      return;
+    }
     if (currentConfig.captchaEnabled && !values.captchaCode) {
       message.warning(t("auth.captchaPlaceholder"));
       return;
@@ -296,6 +337,13 @@ export function LoginPage() {
         }
         return;
       }
+      // 验证码已过期：保留当前图片并提示点击刷新，由用户主动换一张。
+      if (currentConfig.captchaEnabled && isCaptchaExpiredError(error)) {
+        setCaptchaExpired(true);
+        form.setFieldValue("captchaCode", "");
+        message.warning(t("auth.captchaExpired"));
+        return;
+      }
       // 登录失败统一提示，避免显示通用错误或暴露账号是否存在。
       message.error(errorMessage(error));
       form.setFieldValue("captchaCode", "");
@@ -308,8 +356,11 @@ export function LoginPage() {
   };
 
   /** 登录第二步：提交 6 位 TOTP 验证码，成功后才真正建立会话。 */
-  const handleMfaSubmit = async () => {
-    const code = mfaCode.replace(/\D/g, "");
+  const handleMfaSubmit = async (rawCode?: string) => {
+    if (mfaSubmitting) {
+      return;
+    }
+    const code = (rawCode ?? mfaCode).replace(/\D/g, "");
     if (code.length !== 6) {
       message.warning(t("auth.mfaCodeRequired"));
       return;
@@ -343,9 +394,29 @@ export function LoginPage() {
     }
   };
 
+  // 6 位动态验证码输入完成后自动提交后端校验，无需再点按钮。
+  mfaSubmitRef.current = handleMfaSubmit;
+  useEffect(() => {
+    if (!mfaTicket) {
+      mfaAutoSubmitRef.current = "";
+      return;
+    }
+    const code = mfaCode.replace(/\D/g, "");
+    if (code.length !== 6) {
+      mfaAutoSubmitRef.current = "";
+      return;
+    }
+    if (mfaSubmitting || mfaAutoSubmitRef.current === code) {
+      return;
+    }
+    mfaAutoSubmitRef.current = code;
+    void mfaSubmitRef.current(code);
+  }, [mfaCode, mfaSubmitting, mfaTicket]);
+
   const backToPassword = () => {
     setMfaTicket("");
     setMfaCode("");
+    mfaAutoSubmitRef.current = "";
     form.resetFields();
     if (config?.captchaEnabled) {
       void loadCaptcha();
@@ -753,6 +824,14 @@ export function LoginPage() {
                     )}
                   </button>
                 </div>
+                {captchaExpired && (
+                  <div className="captcha-expired-hint">
+                    <span>{t("auth.captchaExpired")}</span>
+                    <button type="button" onClick={() => void loadCaptcha()}>
+                      {t("common.refresh")}
+                    </button>
+                  </div>
+                )}
               </Form.Item>
             )}
 
@@ -804,6 +883,11 @@ export function LoginPage() {
               {t("auth.forgotLink")}
             </button>
           )}
+        </div>
+        <div className="login-panel-foot">
+          <a href="/service-status" target="_blank" rel="noopener noreferrer">
+            {t("serviceStatus.link")}
+          </a>
         </div>
       </section>
 

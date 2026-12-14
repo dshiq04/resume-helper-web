@@ -382,6 +382,7 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
               pageSize,
               total,
               showSizeChanger: true,
+              showQuickJumper: true,
               pageSizeOptions: [10, 20, 50],
               showTotal: (count) => `${count} ${t("common.items")}`,
               onChange: (nextPage, nextPageSize) => {

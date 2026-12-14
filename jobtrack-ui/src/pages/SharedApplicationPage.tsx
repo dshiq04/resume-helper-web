@@ -1,5 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { App as AntdApp, Button, Empty, Input, Pagination, Spin, Tag } from "antd";
+import {
+  App as AntdApp,
+  Button,
+  Drawer,
+  Empty,
+  Input,
+  Pagination,
+  Segmented,
+  Spin,
+  Table,
+  Tag,
+  Typography,
+} from "antd";
+import type { ColumnsType } from "antd/es/table";
 import {
   DislikeFilled,
   DislikeOutlined,
@@ -12,7 +25,7 @@ import { authApi } from "../api/auth";
 import { ApiError } from "../api/client";
 import { configApi } from "../api/config";
 import { sharePublicApi, visitorId } from "../api/share";
-import type { CaptchaResponse, SharedApplicationView, SharedComment } from "../api/types";
+import type { CaptchaResponse, SharedApplicationView, SharedCollectionItem, SharedComment } from "../api/types";
 import { ShareCommentSection } from "../components/ShareCommentSection";
 import { PriorityChip, StatusChip } from "../components/StatusChip";
 import { StatusTimeline } from "../components/StatusTimeline";
@@ -22,6 +35,16 @@ import { errorMessage } from "../utils/errors";
 import { formatDate, openExternalLink } from "../utils/format";
 
 type SharePhase = "loading" | "password" | "content" | "denied";
+type CollectionViewMode = "table" | "detail";
+
+/** 投递集表格每页条数与时间线抽屉每页条数。 */
+const TABLE_PAGE_SIZE = 10;
+const TIMELINE_PAGE_SIZE = 6;
+
+/** 与 openExternalLink 保持相同规则：没有协议时补 https://。 */
+function externalHref(link: string) {
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(link) ? link : `https://${link}`;
+}
 
 /**
  * 分享页（只读）：/resume-detail/{uuid}。
@@ -53,6 +76,12 @@ export function SharedApplicationPage() {
   const [verifying, setVerifying] = useState(false);
   const [reacting, setReacting] = useState(false);
   const [collectionPage, setCollectionPage] = useState(1);
+  const [collectionView, setCollectionView] = useState<CollectionViewMode>("table");
+  const [tablePage, setTablePage] = useState(1);
+  const [tablePageSize, setTablePageSize] = useState(TABLE_PAGE_SIZE);
+  const [timelineItem, setTimelineItem] = useState<SharedCollectionItem | null>(null);
+  const [timelinePage, setTimelinePage] = useState(1);
+  const [timelinePageSize, setTimelinePageSize] = useState(TIMELINE_PAGE_SIZE);
 
   const loadCaptcha = useCallback(async () => {
     try {
@@ -136,6 +165,12 @@ export function SharedApplicationPage() {
   // 切换分享链接时回到第一页；同一链接的赞/踩刷新不打断当前翻页。
   useEffect(() => {
     setCollectionPage(1);
+    setCollectionView("table");
+    setTablePage(1);
+    setTablePageSize(TABLE_PAGE_SIZE);
+    setTimelineItem(null);
+    setTimelinePage(1);
+    setTimelinePageSize(TIMELINE_PAGE_SIZE);
   }, [uuid]);
 
   const canSubmit = Boolean(passwordInput.trim())
@@ -346,6 +381,100 @@ export function SharedApplicationPage() {
   const activeItem = collectionMode ? collectionItems[safePage - 1] : null;
   const record = collectionMode ? collectionItems[safePage - 1].application : view.application;
   const history = collectionMode ? collectionItems[safePage - 1].history : view.history;
+  const tableTotal = collectionMode ? collectionItems.length : 0;
+  const tableTotalPages = Math.max(1, Math.ceil(tableTotal / tablePageSize));
+  const safeTablePage = Math.min(Math.max(tablePage, 1), tableTotalPages);
+  const tableItems = collectionMode
+    ? collectionItems.slice(
+      (safeTablePage - 1) * tablePageSize,
+      safeTablePage * tablePageSize,
+    )
+    : [];
+  const timelineItems = timelineItem?.history.items ?? [];
+  const timelineTotalPages = Math.max(1, Math.ceil(timelineItems.length / timelinePageSize));
+  const safeTimelinePage = Math.min(Math.max(timelinePage, 1), timelineTotalPages);
+  const pagedTimelineItems = timelineItems.slice(
+    (safeTimelinePage - 1) * timelinePageSize,
+    safeTimelinePage * timelinePageSize,
+  );
+  const collectionColumns: ColumnsType<SharedCollectionItem> = [
+    {
+      title: t("field.company"),
+      key: "company",
+      render: (_value, item) => (
+        <span className="share-table-company">{item.application.companyName}</span>
+      ),
+    },
+    {
+      title: t("field.category"),
+      key: "category",
+      render: (_value, item) => t(`category.${item.application.category}`),
+    },
+    {
+      title: t("field.year"),
+      key: "year",
+      render: (_value, item) => item.application.year,
+    },
+    {
+      title: t("field.position"),
+      key: "position",
+      render: (_value, item) => (
+        <span className="share-table-ellipsis">{item.application.position || "—"}</span>
+      ),
+    },
+    {
+      title: t("field.link"),
+      key: "link",
+      render: (_value, item) => (
+        item.application.link ? (
+          <Typography.Link
+            href={externalHref(item.application.link)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="share-table-link"
+            title={item.application.link}
+          >
+            {item.application.link}
+          </Typography.Link>
+        ) : "—"
+      ),
+    },
+    {
+      title: t("field.status"),
+      key: "status",
+      render: (_value, item) => <StatusChip status={item.application.status} />,
+    },
+    {
+      title: t("field.channel"),
+      key: "channel",
+      render: (_value, item) => item.application.channel || "—",
+    },
+    {
+      title: t("field.city"),
+      key: "city",
+      render: (_value, item) => item.application.city || "—",
+    },
+    {
+      title: t("field.appliedAt"),
+      key: "appliedAt",
+      render: (_value, item) => formatDate(item.application.appliedAt, true),
+    },
+    {
+      title: t("collection.timeline"),
+      key: "timeline",
+      render: (_value, item) => (
+        <Typography.Link
+          className="share-timeline-link"
+          onClick={() => {
+            setTimelinePage(1);
+            setTimelineItem(item);
+          }}
+        >
+          {t("collection.timeline")}
+        </Typography.Link>
+      ),
+    },
+  ];
   const facts = [
     { label: t("field.company"), value: record.companyName },
     { label: t("field.position"), value: record.position || "—" },
@@ -370,9 +499,15 @@ export function SharedApplicationPage() {
           </span>
           <h1>{collectionMode ? view.collectionName || t("collection.tag") : record.companyName}</h1>
           <p className="muted">
-            {record.position || "—"} · {record.year}
-            {collectionMode && (
-              <> · {t("collection.pageOf", { page: safePage, total: totalPages })}</>
+            {collectionMode && collectionView === "table" ? (
+              t("collection.itemCount", { count: collectionItems.length })
+            ) : (
+              <>
+                {record.position || "—"} · {record.year}
+                {collectionMode && (
+                  <> · {t("collection.pageOf", { page: safePage, total: totalPages })}</>
+                )}
+              </>
             )}
           </p>
           <div className="share-reaction">
@@ -397,60 +532,162 @@ export function SharedApplicationPage() {
               {view.disliked ? <DislikeFilled /> : <DislikeOutlined />}
               <span>{view.totalDislikes}</span> {t("share.dislike")}
             </button>
-            <StatusChip status={record.status} />
+            {(!collectionMode || collectionView === "detail") && (
+              <StatusChip status={record.status} />
+            )}
           </div>
+          {collectionMode && (
+            <div className="share-view-mode">
+              <Segmented
+                size="small"
+                value={collectionView}
+                onChange={(value) => setCollectionView(value as CollectionViewMode)}
+                options={[
+                  { value: "table", label: t("collection.mode.table") },
+                  { value: "detail", label: t("collection.mode.detail") },
+                ]}
+              />
+            </div>
+          )}
         </header>
 
-        <div
-          // 切换投递时通过重新挂载触发 CSS 过渡动画。
-          key={collectionMode ? activeItem?.itemId : "application"}
-          className={collectionMode ? "share-collection-slide" : undefined}
-        >
-          <div className="detail-grid">
-            <section className="fact-panel">
-              <div className="panel-title-row">
-                <h2>{t("form.basic")}</h2>
+        {collectionMode && collectionView === "table" ? (
+          <div className="share-table-wrap">
+            <Table<SharedCollectionItem>
+              rowKey="itemId"
+              size="middle"
+              className="share-collection-table"
+              columns={collectionColumns}
+              dataSource={tableItems}
+              pagination={false}
+              scroll={{ x: 1280 }}
+              locale={{ emptyText: t("collection.emptyItems") }}
+            />
+            {tableTotal > TABLE_PAGE_SIZE && (
+              <div className="share-collection-pagination">
+                <Pagination
+                  current={safeTablePage}
+                  pageSize={tablePageSize}
+                  total={tableTotal}
+                  showSizeChanger
+                  showQuickJumper
+                  pageSizeOptions={[10, 20, 50, 100]}
+                  showTotal={() => t("collection.itemCount", { count: tableTotal })}
+                  onChange={(page, size) => {
+                    if (size !== tablePageSize) {
+                      setTablePageSize(size);
+                      setTablePage(1);
+                    } else {
+                      setTablePage(page);
+                    }
+                  }}
+                />
               </div>
-              <dl className="fact-list">
-                {facts.map((fact) => (
-                  <div key={fact.label} className="fact-row">
-                    <dt>{fact.label}</dt>
-                    <dd>{fact.value}</dd>
+            )}
+          </div>
+        ) : (
+          <>
+            <div
+              // 切换投递时通过重新挂载触发 CSS 过渡动画。
+              key={collectionMode ? activeItem?.itemId : "application"}
+              className={collectionMode ? "share-collection-slide" : undefined}
+            >
+              <div className="detail-grid">
+                <section className="fact-panel">
+                  <div className="panel-title-row">
+                    <h2>{t("form.basic")}</h2>
                   </div>
-                ))}
-              </dl>
-              <div className="fact-link">
-                <span>{t("field.link")}</span>
-                <button type="button" className="inline-text" onClick={() => openExternalLink(record.link)}>
-                  {record.link}
-                </button>
+                  <dl className="fact-list">
+                    {facts.map((fact) => (
+                      <div key={fact.label} className="fact-row">
+                        <dt>{fact.label}</dt>
+                        <dd>{fact.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <div className="fact-link">
+                    <span>{t("field.link")}</span>
+                    <button type="button" className="inline-text" onClick={() => openExternalLink(record.link)}>
+                      {record.link}
+                    </button>
+                  </div>
+                  {record.notes && (
+                    <div className="fact-notes">
+                      <span>{t("field.notes")}</span>
+                      <p>{record.notes}</p>
+                    </div>
+                  )}
+                </section>
+
+                <StatusTimeline items={history?.items ?? []} current={record.status} />
               </div>
-              {record.notes && (
-                <div className="fact-notes">
-                  <span>{t("field.notes")}</span>
-                  <p>{record.notes}</p>
+            </div>
+
+            {collectionMode && totalPages > 1 && (
+              <div className="share-collection-pagination">
+                <Pagination
+                  current={safePage}
+                  pageSize={1}
+                  total={totalPages}
+                  showSizeChanger
+                  showQuickJumper
+                  pageSizeOptions={[1]}
+                  showTotal={() =>
+                    t("collection.pageOf", { page: safePage, total: totalPages })
+                  }
+                  onChange={(page) => setCollectionPage(page)}
+                />
+              </div>
+            )}
+          </>
+        )}
+
+        <Drawer
+          open={timelineItem !== null}
+          onClose={() => setTimelineItem(null)}
+          width="min(520px, 100vw)"
+          title={t("collection.timelineTitle")}
+          className="share-timeline-drawer"
+        >
+          {timelineItem && (
+            <div className="share-timeline-drawer-body">
+              <div className="share-timeline-drawer-head">
+                <div>
+                  <strong>{timelineItem.application.companyName}</strong>
+                  <span className="muted">
+                    {timelineItem.application.position || "—"} · {timelineItem.application.year}
+                  </span>
+                </div>
+                <StatusChip status={timelineItem.application.status} />
+              </div>
+              <StatusTimeline
+                items={pagedTimelineItems}
+                current={timelineItem.application.status}
+                showTitle={false}
+              />
+              {timelineTotalPages > 1 && (
+                <div className="share-collection-pagination">
+                  <Pagination
+                    current={safeTimelinePage}
+                    pageSize={timelinePageSize}
+                    total={timelineItems.length}
+                    showSizeChanger
+                    showQuickJumper
+                    pageSizeOptions={[6, 10, 20, 50]}
+                    onChange={(page, size) => {
+                      if (size !== timelinePageSize) {
+                        setTimelinePageSize(size);
+                        setTimelinePage(1);
+                      } else {
+                        setTimelinePage(page);
+                      }
+                    }}
+                  />
                 </div>
               )}
-            </section>
-
-            <StatusTimeline items={history?.items ?? []} current={record.status} />
-          </div>
-        </div>
-
-        {collectionMode && totalPages > 1 && (
-          <div className="share-collection-pagination">
-            <Pagination
-              current={safePage}
-              pageSize={1}
-              total={totalPages}
-              showSizeChanger={false}
-              showTotal={() =>
-                t("collection.pageOf", { page: safePage, total: totalPages })
-              }
-              onChange={(page) => setCollectionPage(page)}
-            />
-          </div>
-        )}
+            </div>
+          )}
+        </Drawer>
 
         {/* 未开放评论时整块评论区不渲染（标题、列表、编辑框全部不出现）。 */}
         {view.allowComment && (

@@ -31,7 +31,7 @@ export function AdminPermissionsPage() {
   const [loading, setLoading] = useState(true);
   const [granting, setGranting] = useState(false);
   // 表格是前端分页，页码写入地址栏，刷新后仍停留在同一页。
-  const [query, setQuery] = useTableQuery({ permissionPage: 1 });
+  const [query, setQuery] = useTableQuery({ permissionPage: 1, permissionPageSize: 20 });
 
   const load = useCallback(() => {
     setLoading(true);
@@ -229,9 +229,17 @@ export function AdminPermissionsPage() {
           dataSource={users}
           pagination={{
             current: query.permissionPage,
-            pageSize: 20,
-            showSizeChanger: false,
-            onChange: (page) => setQuery({ permissionPage: page }),
+            pageSize: query.permissionPageSize,
+            showSizeChanger: true,
+            showQuickJumper: true,
+            pageSizeOptions: [10, 20, 50, 100],
+            onChange: (page, size) => {
+              if (size !== query.permissionPageSize) {
+                setQuery({ permissionPage: 1, permissionPageSize: size });
+              } else {
+                setQuery({ permissionPage: page });
+              }
+            },
           }}
           scroll={{ x: 760 }}
           locale={{ emptyText: t("common.none") }}

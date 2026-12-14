@@ -59,8 +59,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
         try {
-            // 登录页维护公告必须始终可读，不能受维护状态或旧 token 影响。
-            if ("/api/maintenance".equals(request.getRequestURI())) {
+            // 登录页维护公告与服务状态页必须始终可读，不能受维护状态或旧 token 影响。
+            if (request.getRequestURI().startsWith("/api/maintenance")) {
                 filterChain.doFilter(request, response);
                 return;
             }

@@ -20,6 +20,7 @@ import type { Dayjs } from "dayjs";
 import { adminApi } from "../../api/admin";
 import type { MaintenanceRecord, MaintenanceStatus } from "../../api/types";
 import { useAuth } from "../../context/AuthContext";
+import { useTableQuery } from "../../hooks/useTableQuery";
 import { useI18n } from "../../i18n";
 import { errorMessage } from "../../utils/errors";
 
@@ -53,7 +54,10 @@ export function AdminMaintenancePage() {
   const [status, setStatus] = useState<MaintenanceStatus | null>(null);
   const [records, setRecords] = useState<MaintenanceRecord[]>([]);
   const [recordTotal, setRecordTotal] = useState(0);
-  const [recordPage, setRecordPage] = useState(1);
+  const [query, setQuery] = useTableQuery({
+    recordPage: 1,
+    recordPageSize: RECORD_PAGE_SIZE,
+  });
   const [loading, setLoading] = useState(true);
   const [loadingRecords, setLoadingRecords] = useState(true);
   const [starting, setStarting] = useState(false);
@@ -68,14 +72,13 @@ export function AdminMaintenancePage() {
       .finally(() => setLoading(false));
   }, [message]);
 
-  const loadRecords = useCallback((page: number) => {
+  const loadRecords = useCallback((page: number, pageSize: number) => {
     setLoadingRecords(true);
     void adminApi
-      .maintenanceRecords({ page, pageSize: RECORD_PAGE_SIZE })
+      .maintenanceRecords({ page, pageSize })
       .then((result) => {
         setRecords(result.items);
         setRecordTotal(result.total);
-        setRecordPage(result.page);
       })
       .catch((error) => message.error(errorMessage(error)))
       .finally(() => setLoadingRecords(false));
@@ -83,22 +86,35 @@ export function AdminMaintenancePage() {
 
   const refresh = useCallback(() => {
     loadStatus();
-    loadRecords(recordPage);
-  }, [loadStatus, loadRecords, recordPage]);
+    loadRecords(query.recordPage, query.recordPageSize);
+  }, [loadStatus, loadRecords, query.recordPage, query.recordPageSize]);
+
+  // 新记录创建后回到第一页；已经在第一页时直接重新查询。
+  const reloadFirstPage = useCallback(() => {
+    if (query.recordPage === 1) {
+      loadRecords(1, query.recordPageSize);
+    } else {
+      setQuery({ recordPage: 1 });
+    }
+  }, [loadRecords, query.recordPage, query.recordPageSize, setQuery]);
+
+  // 分页与每页条数写入地址栏，刷新或直接访问带参数的地址时按参数查询。
+  useEffect(() => {
+    loadRecords(query.recordPage, query.recordPageSize);
+  }, [loadRecords, query.recordPage, query.recordPageSize]);
 
   useEffect(() => {
     loadStatus();
-    loadRecords(1);
-  }, [loadStatus, loadRecords]);
+  }, [loadStatus]);
 
   useEffect(() => {
     // 维护开始/结束由后端定时推进，页面每 30 秒同步一次状态与记录。
     const timer = window.setInterval(() => {
       loadStatus();
-      loadRecords(recordPage);
+      loadRecords(query.recordPage, query.recordPageSize);
     }, 30_000);
     return () => window.clearInterval(timer);
-  }, [loadStatus, loadRecords, recordPage]);
+  }, [loadStatus, loadRecords, query.recordPage, query.recordPageSize]);
 
   const start = async (values: MaintenanceValues) => {
     setStarting(true);
@@ -116,7 +132,7 @@ export function AdminMaintenancePage() {
       });
       if (next.scheduled) {
         message.success(t("admin.maintenanceScheduledCreated"));
-        loadRecords(1);
+        reloadFirstPage();
       } else {
         message.success(t("admin.maintenanceStarted"));
         // 立即维护会清除全部 Redis 会话（包括当前管理员），同步退出到登录页；
@@ -137,7 +153,7 @@ export function AdminMaintenancePage() {
       const next = await adminApi.stopMaintenance();
       setStatus(next);
       message.success(wasScheduled ? t("admin.maintenanceCancelled") : t("admin.maintenanceStopped"));
-      loadRecords(recordPage);
+      refresh();
     } catch (error) {
       message.error(errorMessage(error));
     } finally {
@@ -175,7 +191,7 @@ export function AdminMaintenancePage() {
         clearSession();
       } else {
         message.success(t("admin.maintenanceUpdated"));
-        loadRecords(recordPage);
+        refresh();
       }
     } catch (error) {
       message.error(errorMessage(error));
@@ -282,7 +298,6 @@ export function AdminMaintenancePage() {
         <div className="admin-toolbar">
           <div>
             <h2 className="admin-section-title">{t("admin.maintenanceTitle")}</h2>
-            <p className="setting-hint">{t("admin.maintenanceSubtitle")}</p>
           </div>
           <Space>
             <Tag color={active ? "red" : scheduled ? "blue" : "green"}>
@@ -312,9 +327,6 @@ export function AdminMaintenancePage() {
             description={
               <div>
                 <p style={{ margin: 0 }}>{status?.reason || "—"}</p>
-                <p className="setting-hint" style={{ margin: "6px 0 0" }}>
-                  {t("admin.maintenanceBypassHint")}
-                </p>
               </div>
             }
             action={
@@ -342,11 +354,6 @@ export function AdminMaintenancePage() {
             description={
               <div>
                 <p style={{ margin: 0 }}>{status?.reason || "—"}</p>
-                <p className="setting-hint" style={{ margin: "6px 0 0" }}>
-                  {t("admin.maintenanceScheduledHint", {
-                    time: status?.startAt ? dayjs(status.startAt).format("YYYY-MM-DD HH:mm") : "—",
-                  })}
-                </p>
               </div>
             }
             action={
@@ -399,15 +406,8 @@ export function AdminMaintenancePage() {
         <div className="admin-toolbar">
           <div>
             <h2 className="admin-section-title">{t("admin.maintenanceStartTitle")}</h2>
-            <p className="setting-hint">{t("admin.maintenanceStartHint")}</p>
           </div>
         </div>
-        <Alert
-          type="info"
-          showIcon
-          style={{ marginBottom: 16 }}
-          message={t("admin.maintenanceSessionsCleared")}
-        />
         <Form
           form={form}
           layout="vertical"
@@ -503,9 +503,12 @@ export function AdminMaintenancePage() {
         <div className="admin-toolbar">
           <div>
             <h2 className="admin-section-title">{t("admin.maintenanceRecords")}</h2>
-            <p className="setting-hint">{t("admin.maintenanceRecordsHint")}</p>
           </div>
-          <Button icon={<ReloadOutlined />} loading={loadingRecords} onClick={() => loadRecords(recordPage)}>
+          <Button
+            icon={<ReloadOutlined />}
+            loading={loadingRecords}
+            onClick={() => loadRecords(query.recordPage, query.recordPageSize)}
+          >
             {t("admin.refresh")}
           </Button>
         </div>
@@ -518,11 +521,19 @@ export function AdminMaintenancePage() {
           scroll={{ x: 1280 }}
           locale={{ emptyText: t("admin.maintenanceNoRecords") }}
           pagination={{
-            current: recordPage,
-            pageSize: RECORD_PAGE_SIZE,
+            current: query.recordPage,
+            pageSize: query.recordPageSize,
             total: recordTotal,
-            showSizeChanger: false,
-            onChange: (page) => loadRecords(page),
+            showSizeChanger: true,
+            showQuickJumper: true,
+            pageSizeOptions: [10, 20, 50, 100],
+            onChange: (page, size) => {
+              if (size !== query.recordPageSize) {
+                setQuery({ recordPage: 1, recordPageSize: size });
+              } else {
+                setQuery({ recordPage: page });
+              }
+            },
           }}
         />
       </section>
@@ -619,13 +630,6 @@ export function AdminMaintenancePage() {
               />
             </Form.Item>
           </div>
-          {active && (
-            <Alert
-              type="info"
-              showIcon
-              message={t("admin.maintenanceEditActiveHint")}
-            />
-          )}
         </Form>
       </Modal>
     </div>
