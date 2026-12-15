@@ -163,8 +163,8 @@
 .share-page {
   width: 100%;
   min-width: 0;
-  max-width: 1120px;
-  margin: 0 auto;
+  max-width: none;
+  margin: 0;
   padding: 28px 20px 60px;
 }
 /* 未公开链接的密码校验 / 禁止访问卡片。 */
