@@ -1,5 +1,5 @@
 import { uuidv4 } from "../utils/uuid";
-import { request } from "./client";
+import { REQUEST_ID_HEADER, request } from "./client";
 import type {
   ShareInfo,
   ShareLink,
@@ -23,12 +23,17 @@ export function visitorId(): string {
   return id;
 }
 
+function requestIdHeaders(requestId?: string) {
+  return requestId ? { [REQUEST_ID_HEADER]: requestId } : undefined;
+}
+
 /** 本人端分享链接管理（需登录），对应后端 ShareLinkController。 */
 export const shareApi = {
-  create(applicationId: string, input: ShareLinkInput) {
+  create(applicationId: string, input: ShareLinkInput, requestId?: string) {
     return request<ShareLink>(`/application/${applicationId}/share-links`, {
       method: "POST",
       data: input,
+      headers: requestIdHeaders(requestId),
     });
   },
   list(applicationId: string) {
@@ -39,15 +44,22 @@ export const shareApi = {
     return request<ShareLinkManage[]>(`/share-links`);
   },
   /** 修改链接：限时范围、公开方式、评论开关、启用状态。 */
-  update(uuid: string, input: ShareLinkUpdateInput) {
-    return request<ShareLink>(`/share-links/${uuid}`, { method: "PUT", data: input });
+  update(uuid: string, input: ShareLinkUpdateInput, requestId?: string) {
+    return request<ShareLink>(`/share-links/${uuid}`, {
+      method: "PUT",
+      data: input,
+      headers: requestIdHeaders(requestId),
+    });
   },
   /**
    * 删除链接（硬删除，连带评论与赞踩记录，并清理 Redis 相关数据）。
    * 后端校验流程：链接存在 → 投递存在 → 状态为已关闭；不通过会抛错。
    */
-  remove(uuid: string) {
-    return request<{ deleted: number }>(`/share-links/${uuid}`, { method: "DELETE" });
+  remove(uuid: string, requestId?: string) {
+    return request<{ deleted: number }>(`/share-links/${uuid}`, {
+      method: "DELETE",
+      headers: requestIdHeaders(requestId),
+    });
   },
   /** 链接详情：评论树 + 点赞/踩人数与用户名单。 */
   detail(uuid: string) {
@@ -149,8 +161,6 @@ export const sharePublicApi = {
 };
 
 export interface ShareLinkInput {
-  /** 前端随机生成的 UUID，作为防重复提交的唯一请求标识。 */
-  requestId: string;
   startAt?: string | null;
   endAt?: string | null;
   isPublic: boolean;
@@ -162,8 +172,6 @@ export interface ShareLinkInput {
 
 /** 修改分享链接：全部字段可选，null/未提供表示保持原值，空字符串表示清除密码。 */
 export interface ShareLinkUpdateInput {
-  /** 本次修改新生成的 UUID，用于识别重复修改请求。 */
-  requestId: string;
   startAt?: string | null;
   endAt?: string | null;
   isPublic?: boolean;

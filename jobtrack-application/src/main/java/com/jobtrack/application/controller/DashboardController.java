@@ -25,6 +25,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -140,8 +141,10 @@ public class DashboardController {
             按状态优先级提升投递状态，响应中 applicationSynced=true 供前端提示。
             投递同步失败会整体回滚本次新增。""")
     @PostMapping("/pending-events")
-    public Result<PendingEventVO> createPendingEvent(@Valid @RequestBody PendingEventDTO request) {
-        return Result.success(pendingEventService.create(request));
+    public Result<PendingEventVO> createPendingEvent(
+            @RequestHeader(value = "X-Request-Id", required = false) String requestId,
+            @Valid @RequestBody PendingEventDTO request) {
+        return Result.success(pendingEventService.create(request, requestId));
     }
 
     @Operation(summary = "查询待处理事项详情", operationId = "getPendingEvent", description = """
@@ -161,8 +164,9 @@ public class DashboardController {
     public Result<PendingEventVO> updatePendingEvent(
             @Parameter(description = "待处理事项编号", required = true)
             @PathVariable String id,
+            @RequestHeader(value = "X-Request-Id", required = false) String requestId,
             @Valid @RequestBody PendingEventUpdateDTO request) {
-        return Result.success(pendingEventService.update(id, request));
+        return Result.success(pendingEventService.update(id, request, requestId));
     }
 
     @Operation(summary = "删除待处理事项", operationId = "deletePendingEvent", description = """
@@ -171,8 +175,9 @@ public class DashboardController {
     @DeleteMapping("/pending-events/{id}")
     public Result<Map<String, Object>> deletePendingEvent(
             @Parameter(description = "待处理事项编号", required = true)
-            @PathVariable String id) {
-        pendingEventService.delete(id);
+            @PathVariable String id,
+            @RequestHeader(value = "X-Request-Id", required = false) String requestId) {
+        pendingEventService.delete(id, requestId);
         return Result.success(Map.of("deleted", 1));
     }
 

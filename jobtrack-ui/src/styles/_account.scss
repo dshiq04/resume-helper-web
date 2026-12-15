@@ -352,6 +352,18 @@
   color: var(--danger, #cf4444);
 }
 
+.two-factor-password-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 14px;
+
+  label {
+    font-size: 12px;
+    font-weight: 550;
+  }
+}
+
 .two-factor-actions {
   margin-top: 18px;
 }

@@ -144,6 +144,16 @@
   padding: 0 18px;
   background: var(--bg-elev);
 }
+:root[data-ui="modern"] .page-tabs-close-all {
+  width: 22px;
+  height: 22px;
+  margin-bottom: 9px;
+  color: var(--muted);
+}
+:root[data-ui="modern"] .page-tabs-close-all:hover {
+  background: color-mix(in srgb, var(--danger, #d4380d) 12%, transparent);
+  color: var(--danger, #d4380d);
+}
 :root[data-ui="modern"] .page-tab {
   height: 40px;
   padding: 0 12px;

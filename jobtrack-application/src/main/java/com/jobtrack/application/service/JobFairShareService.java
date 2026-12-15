@@ -12,7 +12,7 @@ import com.jobtrack.system.service.AvatarService;
  * 招聘会公开链接与公开评论。
  *
  * <p>公开链接独立于投递分享的 share_link：设置保存在 job_fair_share，
- * 评论保存在 job_fair_comment。访客只能只读查看招聘会内容，不能修改任何业务数据。</p>
+ * 评论统一保存在 comment_record（target_type = job_fair）。访客只能只读查看招聘会内容，不能修改任何业务数据。</p>
  */
 public interface JobFairShareService {
 

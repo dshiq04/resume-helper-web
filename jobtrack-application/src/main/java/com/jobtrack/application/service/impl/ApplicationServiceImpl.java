@@ -37,7 +37,6 @@ import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -62,7 +61,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     private final ApplicationCollectionItemMapper collectionItemMapper;
     private final ApplicationHistoryService historyService;
     private final TrashService trashService;
-    private final ApplicationRequestGuard requestGuard;
+    private final RequestRecordGuard requestGuard;
     private final CacheManager cacheManager;
 
     /**
@@ -219,10 +218,9 @@ public class ApplicationServiceImpl implements ApplicationService {
             CacheNames.STATS, CacheNames.DAILY_STATS, CacheNames.FUNNEL,
             CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
     public ApplicationRecord create(ApplicationDTO request, String requestId) {
-        String normalizedRequestId = requestGuard.normalize(requestId);
-        requestGuard.reserve(normalizedRequestId, "application.create");
+        String normalizedRequestId = requestGuard.normalizeOptional(requestId);
+        requestGuard.checkUnused(normalizedRequestId);
         ApplicationRecord record = new ApplicationRecord();
-        record.setRequestId(normalizedRequestId);
         String category = normalizeFilter(request.getCategory());
         requireCategory(category);
         record.setCategory(category);
@@ -253,19 +251,14 @@ public class ApplicationServiceImpl implements ApplicationService {
             throw BusinessException.badRequest(ErrorCodes.YEAR_REQUIRED, "请选择年度");
         }
         record.setApplyYear(requestedYear);
-        try {
-            applicationMapper.insert(record);
-        } catch (DuplicateKeyException exception) {
-            // 并发写操作同时使用同一 requestId 时，由 request_id 唯一索引兜底。
-            throw BusinessException.conflict(ErrorCodes.DUPLICATE_REQUEST,
-                    "请勿重复提交，请关闭后重新打开");
-        }
+        applicationMapper.insert(record);
 
         // 时间线始终从“待定”开始，再记录真实状态。
         historyService.recordStatusChange(record.getId(), DomainConstants.STATUS_PENDING, record.getAppliedAt());
         historyService.recordStatusChange(record.getId(), record.getStatus(), record.getAppliedAt());
         historyService.attachStatusDays(List.of(record));
         evictListCache();
+        requestGuard.record(normalizedRequestId, "application", record.getId(), "application.create");
         return record;
     }
 
@@ -283,15 +276,12 @@ public class ApplicationServiceImpl implements ApplicationService {
             CacheNames.STATS, CacheNames.DAILY_STATS, CacheNames.FUNNEL,
             CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
     public ApplicationRecord update(String id, ApplicationUpdateDTO request, String requestId) {
-        String normalizedRequestId = requestGuard.normalize(requestId);
-        requestGuard.reserve(normalizedRequestId, "application.update");
+        String normalizedRequestId = requestGuard.normalizeOptional(requestId);
+        requestGuard.checkUnused(normalizedRequestId);
         // 修改前先确认记录存在，不存在时返回 404，避免把业务校验错误当成服务异常。
         ApplicationRecord record = applicationMapper.selectById(id);
         if (record == null) {
             throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "投递记录不存在");
-        }
-        if (normalizedRequestId != null) {
-            record.setRequestId(normalizedRequestId);
         }
         String previousStatus = record.getStatus();
 
@@ -326,12 +316,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         }
         record.setApplyYear(requestedYear);
 
-        try {
-            applicationMapper.updateById(record);
-        } catch (DuplicateKeyException exception) {
-            throw BusinessException.conflict(ErrorCodes.DUPLICATE_REQUEST,
-                    "请勿重复提交，请关闭后重新打开");
-        }
+        applicationMapper.updateById(record);
         if (!record.getStatus().equals(previousStatus)) {
             historyService.updateStatusChange(record.getId(), previousStatus, record.getStatus(),
                     LocalDateTime.now());
@@ -342,6 +327,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         }
         historyService.attachStatusDays(List.of(reloaded));
         evictListCache();
+        requestGuard.record(normalizedRequestId, "application", record.getId(), "application.update");
         return reloaded;
     }
 
@@ -351,8 +337,8 @@ public class ApplicationServiceImpl implements ApplicationService {
             CacheNames.TRASH, CacheNames.DASHBOARD, CacheNames.CALENDAR,
             CacheNames.DASHBOARD_DAY}, allEntries = true)
     public void delete(String id, String requestId) {
-        String normalizedRequestId = requestGuard.normalize(requestId);
-        requestGuard.reserve(normalizedRequestId, "application.delete");
+        String normalizedRequestId = requestGuard.normalizeOptional(requestId);
+        requestGuard.checkUnused(normalizedRequestId);
         // 删除前确认记录存在，不存在（或属于其他租户）时返回 404。
         ApplicationRecord record = applicationMapper.selectById(id);
         if (record == null) {
@@ -362,6 +348,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         requireNoReferences(List.of(record.getId()));
         trashService.moveToTrash(record);
         evictListCache();
+        requestGuard.record(normalizedRequestId, "application", id, "application.delete");
     }
 
     @Transactional

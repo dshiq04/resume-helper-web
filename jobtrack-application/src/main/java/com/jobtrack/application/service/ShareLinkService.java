@@ -14,8 +14,8 @@ import java.util.List;
  */
 public interface ShareLinkService {
 
-    /** 为指定投递生成分享链接；投递必须属于当前租户。 */
-    ShareLinkVO create(String applicationId, ShareLinkCreateDTO request);
+    /** 为指定投递生成分享链接；投递必须属于当前租户。requestId 来自请求头 X-Request-Id。 */
+    ShareLinkVO create(String applicationId, ShareLinkCreateDTO request, String requestId);
 
     /** 指定投递的全部分享链接。 */
     List<ShareLinkVO> list(String applicationId);
@@ -23,11 +23,11 @@ public interface ShareLinkService {
     /** 当前租户创建、管理的全部分享链接（含投递摘要与赞/踩/评论计数）。 */
     List<ShareLinkManageVO> listAll();
 
-    /** 修改链接：限时范围、公开方式、评论与匿名评论开关、启用/关闭。 */
-    ShareLinkVO update(String shareUuid, ShareLinkUpdateDTO request);
+    /** 修改链接：限时范围、公开方式、评论与匿名评论开关、启用/关闭。requestId 来自请求头 X-Request-Id。 */
+    ShareLinkVO update(String shareUuid, ShareLinkUpdateDTO request, String requestId);
 
-    /** 停用分享链接（软删除，历史链接地址立即失效）。 */
-    void revoke(String shareUuid);
+    /** 停用分享链接（软删除，历史链接地址立即失效）。requestId 来自请求头 X-Request-Id。 */
+    void revoke(String shareUuid, String requestId);
 
     /**
      * 删除分享链接（硬删除）：连带删除评论与赞踩明细，并清理 Redis 中的
@@ -37,7 +37,7 @@ public interface ShareLinkService {
      * ③ 链接状态为已关闭；任一不通过直接抛异常终止。
      * 删除步骤受影响条数与预期不符时抛异常，由事务统一回滚。</p>
      */
-    void delete(String shareUuid);
+    void delete(String shareUuid, String requestId);
 
     /** 链接详情：评论树（含赞/踩人数与登录用户 ID 名单）。 */
     ShareLinkDetailVO detail(String shareUuid);

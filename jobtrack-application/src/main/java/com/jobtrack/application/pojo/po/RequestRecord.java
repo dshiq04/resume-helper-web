@@ -11,15 +11,16 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 /**
- * 投递写操作幂等记录。
+ * 写操作成功请求记录。
  *
- * <p>前端每次新增 / 修改 / 删除都会生成一个 requestId（请求头 X-Request-Id），
- * 服务端在处理前先写入本表；同一租户下重复出现相同 requestId，说明该请求
- * 已经成功执行过，直接返回冲突并拒绝再次执行。</p>
+ * <p>所有需要防重复提交的写操作（新增 / 修改 / 删除）统一在请求头
+ * {@code X-Request-Id} 中携带 requestId：处理前查询本表，已存在说明同一请求
+ * 此前已经成功执行，直接拒绝；业务修改成功后再写入本表记录。
+ * requestType 区分业务类型，targetId 关联被创建或修改的业务记录 ID。</p>
  */
 @Data
-@TableName("application_request")
-public class ApplicationRequest {
+@TableName("request_record")
+public class RequestRecord {
 
     @TableId(type = IdType.ASSIGN_ID)
     private String id;
@@ -29,6 +30,12 @@ public class ApplicationRequest {
 
     @TableField("request_id")
     private String requestId;
+
+    @TableField("request_type")
+    private String requestType;
+
+    @TableField("target_id")
+    private String targetId;
 
     @TableField("action")
     private String action;

@@ -12,7 +12,7 @@ import lombok.Data;
         + "含投递内容与时线；关联投递已被移入回收站时整条跳过不返回")
 public class SharedCollectionItemVO {
 
-    @Schema(description = "投递集子项编号（application_collection_items.id）",
+    @Schema(description = "投递集子项编号（application_collection_item.id）",
             accessMode = Schema.AccessMode.READ_ONLY, example = "1853216789901234570")
     private String itemId;
 

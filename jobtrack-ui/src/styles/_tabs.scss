@@ -1,6 +1,9 @@
 // 页面标签栏与页面切换动画
 /* ---------- Page tabs ---------- */
 .page-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
   height: 38px;
   min-height: 38px;
   padding: 0 18px;
@@ -8,9 +11,31 @@
   background: var(--bg);
   overflow: hidden;
 }
+.page-tabs-close-all {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  margin-bottom: 5px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+.page-tabs-close-all:hover {
+  background: var(--bg-sunken);
+  color: var(--danger, #d4380d);
+}
 .page-tabs-scroll {
   display: flex;
   align-items: flex-end;
+  flex: 1 1 auto;
+  min-width: 0;
   gap: 3px;
   height: 100%;
   overflow-x: auto;

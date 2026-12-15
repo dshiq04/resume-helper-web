@@ -8,20 +8,12 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 /**
- * 新增待处理事项。除备注外全部必填；requestId 为前端生成的 UUID，
- * 作为数据库唯一索引防止连续提交重复插入。
+ * 新增待处理事项。除备注外全部必填；防重复提交的请求 ID 由请求头 X-Request-Id 携带。
  */
 @Data
 @Schema(description = "新增待处理事项：POST /api/applications/pending-events 的请求体，供仪表盘笔试/面试提醒使用；"
-        + "除 applicationId 与 notes 外全部必填，requestId 用于防重复提交")
+        + "除 applicationId 与 notes 外全部必填，请求 ID 由请求头 X-Request-Id 携带")
 public class PendingEventDTO {
-
-    @Schema(description = "前端生成的唯一请求标识，必填，最长 64 字符；落 request_id 唯一索引，"
-            + "重复提交返回「请勿重复提交」",
-            requiredMode = Schema.RequiredMode.REQUIRED, example = "4f9c1e0a-8d43-4f6b-9b7c-2f1a3d5e6b70")
-    @NotBlank(message = "缺少唯一请求标识")
-    @Size(max = 64, message = "请求标识过长")
-    private String requestId;
 
     /** 公司搜索选中的投递记录编号；纯手工输入时不传，后端不做状态同步。 */
     @Schema(description = "关联的投递记录 ID（纯数字串，最长 50 位），选填：公司搜索联想选中时回填；"

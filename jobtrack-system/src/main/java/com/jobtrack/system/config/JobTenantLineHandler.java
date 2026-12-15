@@ -36,14 +36,13 @@ public class JobTenantLineHandler implements TenantLineHandler {
                 || "sys_user_ban".equalsIgnoreCase(tableName)
                 // 维护记录是全局数据，没有 tenant_id 列，管理端与定时任务直接按状态查询。
                 || "maintenance_record".equalsIgnoreCase(tableName)
-                // 分享链接 / 评论 / 赞踩明细会被未登录访客访问（share 公开接口），
-                // 查询时没有租户上下文；归属校验由服务层按 share_link.tenant_id 手工完成。
+                // 分享链接 / 统一评论 / 赞踩明细会被未登录访客访问（公开分享与招聘会接口），
+                // 查询时没有租户上下文；归属校验由服务层按 tenant_id 手工完成。
                 || "share_link".equalsIgnoreCase(tableName)
-                || "share_comment".equalsIgnoreCase(tableName)
+                || "comment_record".equalsIgnoreCase(tableName)
                 || "share_reaction".equalsIgnoreCase(tableName)
-                // 招聘会公开链接与公开评论会被未登录访客按 share_uuid 访问，
+                // 招聘会公开链接会被未登录访客按 share_uuid 访问，
                 // 查询时没有租户上下文；归属校验由招聘会分享服务按 tenant_id 手工完成。
-                || "job_fair_share".equalsIgnoreCase(tableName)
-                || "job_fair_comment".equalsIgnoreCase(tableName);
+                || "job_fair_share".equalsIgnoreCase(tableName);
     }
 }

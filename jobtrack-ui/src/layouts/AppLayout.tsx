@@ -35,7 +35,7 @@ import {
   AuditOutlined,
   HistoryOutlined,
 } from "@ant-design/icons";
-import { App as AntdApp, Breadcrumb, Drawer, Dropdown, Menu as AntdMenu, type MenuProps } from "antd";
+import { App as AntdApp, Breadcrumb, Drawer, Dropdown, Menu as AntdMenu, Tooltip, type MenuProps } from "antd";
 import dayjs from "dayjs";
 import {
   NavLink,
@@ -51,7 +51,7 @@ import { useProfileText } from "../features/profile/useProfileText";
 import { useI18n } from "../i18n";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { loadOnline } from "../store/slices/metaSlice";
-import { closeTab, syncRoute } from "../store/slices/tabsSlice";
+import { closeAllTabs, closeTab, syncRoute } from "../store/slices/tabsSlice";
 import { setSidebarCollapsed, toggleTheme } from "../store/slices/uiSlice";
 import { APP_NAME } from "../utils/appInfo";
 import {
@@ -338,6 +338,18 @@ export function AppLayout() {
     }
   };
 
+  /** 一键关闭全部可关闭标签页（至少存在 2 个标签时显示），并给出 Ant Design 提示。 */
+  const handleCloseAllTabs = () => {
+    const currentClosed = tabs.some(
+      (tab) => tab.closable && tab.path === location.pathname,
+    );
+    dispatch(closeAllTabs());
+    if (currentClosed || location.pathname !== "/dashboard") {
+      navigate("/dashboard");
+    }
+    message.success(t("tabs.closedAll"));
+  };
+
   const sidebarContent = (
     <>
       <div className="brand">
@@ -524,8 +536,23 @@ export function AppLayout() {
           </div>
         </header>
 
-        <div className="page-tabs" role="tablist">
-          <div className="page-tabs-scroll">
+        <div className="page-tabs">
+          {tabs.length >= 2 && (
+            <Tooltip title={t("tabs.closeAll")}>
+              <a
+                href="#close-all-tabs"
+                className="page-tabs-close-all"
+                aria-label={t("tabs.closeAll")}
+                onClick={(event) => {
+                  event.preventDefault();
+                  handleCloseAllTabs();
+                }}
+              >
+                <DeleteOutlined />
+              </a>
+            </Tooltip>
+          )}
+          <div className="page-tabs-scroll" role="tablist">
             {tabs.map((tab) => {
               const active = location.pathname === tab.path;
               const suffix = tab.path.startsWith("/applications/")

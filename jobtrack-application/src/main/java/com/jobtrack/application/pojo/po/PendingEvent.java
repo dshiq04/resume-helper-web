@@ -19,9 +19,8 @@ import java.time.LocalDateTime;
  * 「状态」（暂未开始 / 即将开始 / 进行中 / 已结束）由服务器时间
  * 对照起止时间推导，不落库。</p>
  *
- * <p>{@code requestId} 由前端生成 UUID，是数据库唯一索引：
- * 同一标识重复提交会被唯一索引拒绝并回滚事务，防止连续插入。
- * 关闭新增窗口时前端会作废该标识，重新打开重新生成。</p>
+ * <p>防重复提交的请求标识由请求头 {@code X-Request-Id} 携带，
+ * 统一记录在 {@code request_record} 表，业务表不再保存请求 ID 列。</p>
  */
 @Data
 @TableName("pending_events")
@@ -35,12 +34,6 @@ public class PendingEvent {
 
     @JsonIgnore
     private String tenantId;
-
-    /** 前端生成的唯一请求标识（UUID），数据库唯一索引，防止连续提交重复插入。 */
-    @Schema(description = "前端生成的唯一请求标识（UUID），数据库唯一索引，重复提交会被拒绝并回滚；"
-            + "关闭新增窗口后前端作废该标识并重新生成", example = "6f1c1b2e-5a4d-4c9f-9a77-2d0e8f3c4b51")
-    @TableField("request_id")
-    private String requestId;
 
     @Schema(description = "企业名称，必填，最长 255 字符", example = "字节跳动")
     private String companyName;

@@ -130,6 +130,7 @@ public interface ErrorCodes {
     public static final String COLLECTION_ITEM_INSERT_FAILED = "collection_item_insert_failed";
     public static final String COLLECTION_ITEM_DELETE_FAILED = "collection_item_delete_failed";
     public static final String SHARE_LINK_NOT_FOUND = "share_link_not_found";
+    public static final String SHARE_LINK_ALREADY_EXISTS = "share_link_already_exists";
     public static final String SHARE_LINK_INSERT_FAILED = "share_link_insert_failed";
     public static final String SHARE_LINK_UPDATE_FAILED = "share_link_update_failed";
     public static final String LINK_DELETE_FAILED = "link_delete_failed";

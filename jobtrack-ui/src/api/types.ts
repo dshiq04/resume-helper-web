@@ -847,7 +847,6 @@ export interface PendingEvent {
 }
 
 export interface PendingEventInput {
-  requestId?: string;
   /**
    * 公司搜索选中的投递记录编号；纯手工输入时不传。
    * 显式传 null 表示解除关联（修改时前端清空联想选中后提交）。

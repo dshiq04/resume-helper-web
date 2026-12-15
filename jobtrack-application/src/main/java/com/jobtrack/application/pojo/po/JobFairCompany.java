@@ -35,12 +35,6 @@ public class JobFairCompany {
     @TableField("job_fair_id")
     private String jobFairId;
 
-    /** 前端生成的唯一请求标识，数据库唯一索引用于防止重复提交。 */
-    @Schema(description = "前端生成的唯一请求标识（UUID），数据库唯一索引用于拦截重复提交；"
-            + "关闭新增窗口后前端作废该标识并重新生成", example = "7a2d3c4e-6f50-4a1b-8c9d-0e1f2a3b4c5d")
-    @TableField("request_id")
-    private String requestId;
-
     @Schema(description = "企业名称，必填，最长 128 字符", example = "深圳市某某科技有限公司")
     @TableField("company_name")
     private String companyName;

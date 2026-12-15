@@ -34,7 +34,7 @@
 - **招聘会台账**：记录想去的招聘会，包含名称、省市区级联选择、详细地点、起止时间、预期企业数量与备注。
 - **意向企业**：在招聘会详情页维护想重点关注的展位与企业，企业名称与展位必填；每个企业可维护一组意向岗位（岗位、工作地点、薪资），页面按「岗位-工作地点-薪资」标签展示，支持按企业、展位、岗位等模糊搜索。
 - **开始后冻结**：招聘会基本信息仅「未开始」状态可修改；即将开始、进行中或已结束后，新增 / 修改意向企业同样会被拒绝，删除只校验招聘会与记录是否存在。
-- **写操作幂等**：新增、修改、删除都会从请求头 `X-Request-Id` 读取 requestId，先在 `job_fair_request` 中占位；已存在说明同一请求已经成功执行，返回 409 拒绝重复执行。
+- **写操作幂等**：新增、修改、删除都会从请求头 `X-Request-Id` 读取 requestId，先查询统一请求记录表 `request_record`；已存在成功记录说明同一请求已经成功执行，返回 409 拒绝重复执行，业务修改成功后写入记录。
 - **企业数量同步**：企业新增 / 删除时同步维护 `job_fair.company_count`，列表与打印直接读取主表。
 - **公开链接**：独立于投递分享，支持有效期、公开 / 密码访问、实名评论与匿名评论；链接查看与修改设置分为两个模块，并支持关闭 / 重新开启；设置与密码缓存到 Redis，公开页快速校验。
 - **只读公开页**：访客通过 `/job-fair-share/{uuid}` 查看招聘会与评论，不能修改任何业务内容；评论区沿用投递分享模块的设计，支持头像、回复、匿名昵称 / 联系方式与点赞 / 点踩，未开放评论时整块评论区不渲染。
@@ -434,15 +434,15 @@ server {
 | `user_profile` | 账号扩展个人资料 |
 | `access_token` | 授权码（权限类型、数据范围、有效期） |
 | `access_token_log` | 授权码每次校验的使用日志（结果、权限、范围、IP、UA） |
-| `share_link` | 投递只读分享链接 |
-| `share_comment` | 分享页评论与回复 |
+| `share_link` | 投递只读分享链接与投递集（通过 `share_type` 区分 `application` 单条投递链接 / `collection` 投递集） |
+| `application_collection_item` | 投递集与投递的父子关联行（`collection_id` 关联 `share_link.id`） |
+| `comment_record` | 统一评论表：通过 `target_type`（`share_link` / `job_fair`）与 `target_id` 关联目标 |
 | `share_reaction` | 分享链接与评论的赞/踩明细 |
 | `job_fair` | 招聘会主表，含主表冗余企业数量 `company_count` |
 | `job_fair_company` | 招聘会意向企业 |
 | `job_fair_company_position` | 招聘会意向岗位：一个企业一组岗位，含岗位、工作地点与薪资 |
 | `job_fair_share` | 招聘会公开链接设置（独立于 `share_link`） |
-| `job_fair_comment` | 招聘会公开页评论与点赞 / 点踩计数 |
-| `job_fair_request` | 招聘会写操作幂等记录（按租户唯一 request_id） |
+| `request_record` | 统一写操作成功请求记录：通过 `request_type`、`target_id` 区分业务类型并关联业务记录 |
 
 `sys_user` 与 `sys_tenant` 被租户拦截器排除，因为登录阶段还需要根据用户名定位账号；其余业务表全部自动隔离。
 

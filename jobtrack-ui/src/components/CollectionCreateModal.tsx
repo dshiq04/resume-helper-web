@@ -93,8 +93,7 @@ export function CollectionCreateModal({
         allowComment: values.allowComment,
         allowAnonymousComment: values.allowComment && values.allowAnonymousComment,
         applicationIds,
-        requestId,
-      });
+      }, requestId);
       message.success(t("collection.generated"));
       onCreated(collection);
       // 添加成功后先关闭，再清空全部表单内容。

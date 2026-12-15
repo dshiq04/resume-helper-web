@@ -1,4 +1,4 @@
-import { request } from "./client";
+import { REQUEST_ID_HEADER, request } from "./client";
 import { encryptedRequest } from "../utils/secureForm";
 import type {
   AccessToken,
@@ -32,6 +32,10 @@ import type {
   UserProfile,
 } from "./types";
 import type { ShareLinkUpdateInput } from "./share";
+
+function requestIdHeaders(requestId?: string) {
+  return requestId ? { [REQUEST_ID_HEADER]: requestId } : undefined;
+}
 
 /** 管理员控制台接口，对应后端 /api/admin/**。 */
 export const adminApi = {
@@ -215,15 +219,17 @@ export const adminApi = {
   userShareLinks(id: string) {
     return request<ShareLinkManage[]>(`/admin/users/${id}/share-links`);
   },
-  updateUserShareLink(id: string, uuid: string, input: ShareLinkUpdateInput) {
+  updateUserShareLink(id: string, uuid: string, input: ShareLinkUpdateInput, requestId?: string) {
     return request(`/admin/users/${id}/share-links/${uuid}`, {
       method: "PUT",
       data: input,
+      headers: requestIdHeaders(requestId),
     });
   },
-  deleteUserShareLink(id: string, uuid: string) {
+  deleteUserShareLink(id: string, uuid: string, requestId?: string) {
     return request<DeleteResult>(`/admin/users/${id}/share-links/${uuid}`, {
       method: "DELETE",
+      headers: requestIdHeaders(requestId),
     });
   },
   userShareLinkDetail(id: string, uuid: string) {
@@ -248,25 +254,29 @@ export const adminApi = {
       pageSize: number;
     }>(`/admin/users/${id}/pending-events?${query.toString()}`);
   },
-  createUserPendingEvent(id: string, input: PendingEventInput) {
+  createUserPendingEvent(id: string, input: PendingEventInput, requestId?: string) {
     return request<PendingEvent>(`/admin/users/${id}/pending-events`, {
       method: "POST",
       data: input,
+      headers: requestIdHeaders(requestId),
     });
   },
   updateUserPendingEvent(
     id: string,
     eventId: string,
-    input: Omit<PendingEventInput, "requestId">,
+    input: PendingEventInput,
+    requestId?: string,
   ) {
     return request<PendingEvent>(`/admin/users/${id}/pending-events/${eventId}`, {
       method: "PUT",
       data: input,
+      headers: requestIdHeaders(requestId),
     });
   },
-  deleteUserPendingEvent(id: string, eventId: string) {
+  deleteUserPendingEvent(id: string, eventId: string, requestId?: string) {
     return request<DeleteResult>(`/admin/users/${id}/pending-events/${eventId}`, {
       method: "DELETE",
+      headers: requestIdHeaders(requestId),
     });
   },
   resumes(id: string, search?: string) {

@@ -58,6 +58,14 @@ const tabsSlice = createSlice({
       state.tabs = state.tabs.filter((item) => item.path !== path);
       sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state.tabs));
     },
+    closeAllTabs(state) {
+      state.tabs = state.tabs.filter((item) => !item.closable);
+      if (state.tabs.length === 0) {
+        state.tabs = [{ path: "/dashboard", labelKey: "nav.overview", closable: false }];
+      }
+      state.active = state.tabs[0].path;
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state.tabs));
+    },
     setActive(state, action: PayloadAction<string>) {
       state.active = action.payload;
     },
@@ -69,5 +77,5 @@ const tabsSlice = createSlice({
   },
 });
 
-export const { syncRoute, closeTab, setActive, resetTabs } = tabsSlice.actions;
+export const { syncRoute, closeTab, closeAllTabs, setActive, resetTabs } = tabsSlice.actions;
 export default tabsSlice.reducer;

@@ -5,12 +5,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jobtrack.application.mapper.ApplicationCollectionItemMapper;
-import com.jobtrack.application.mapper.ApplicationCollectionMapper;
 import com.jobtrack.application.mapper.ApplicationRecordMapper;
 import com.jobtrack.application.mapper.JobFairMapper;
 import com.jobtrack.application.mapper.JobFairShareMapper;
 import com.jobtrack.application.mapper.ShareLinkMapper;
-import com.jobtrack.application.pojo.po.ApplicationCollection;
 import com.jobtrack.application.pojo.po.ApplicationCollectionItem;
 import com.jobtrack.application.pojo.po.ApplicationRecord;
 import com.jobtrack.application.pojo.po.JobFair;
@@ -48,7 +46,6 @@ public class PublicProfileService {
     private final UserProfileMapper profileMapper;
     private final UserResumeService userResumeService;
     private final AvatarService avatarService;
-    private final ApplicationCollectionMapper collectionMapper;
     private final ApplicationCollectionItemMapper collectionItemMapper;
     private final ShareLinkMapper shareLinkMapper;
     private final ApplicationRecordMapper applicationMapper;
@@ -115,21 +112,13 @@ public class PublicProfileService {
                 .and(w -> w.isNull(ShareLink::getEndAt).or().ge(ShareLink::getEndAt, now))
                 .orderByDesc(ShareLink::getCreatedAt));
         for (ShareLink link : links) {
-            if (link.getCollectionId() == null) {
-                continue;
-            }
-            ApplicationCollection collection = collectionMapper.selectById(link.getCollectionId());
-            if (collection == null || !Boolean.TRUE.equals(collection.getEnabled())
-                    || !Boolean.TRUE.equals(collection.getIsPublic())) {
-                continue;
-            }
             PublicProfileVO.PublicCollectionVO item = new PublicProfileVO.PublicCollectionVO();
-            item.setId(collection.getId());
-            item.setName(collection.getName());
+            item.setId(link.getId());
+            item.setName(link.getName());
             item.setShareUuid(link.getShareUuid());
-            item.setUpdatedAt(collection.getUpdatedAt());
+            item.setUpdatedAt(link.getUpdatedAt());
             Long count = collectionItemMapper.selectCount(Wrappers.<ApplicationCollectionItem>lambdaQuery()
-                    .eq(ApplicationCollectionItem::getCollectionId, collection.getId()));
+                    .eq(ApplicationCollectionItem::getCollectionId, link.getId()));
             item.setItemCount(count == null ? 0 : count.intValue());
             view.getCollections().add(item);
         }

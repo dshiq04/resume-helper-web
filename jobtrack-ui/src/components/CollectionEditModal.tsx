@@ -200,7 +200,6 @@ export function CollectionEditModal({
       const values = await form.validateFields();
       setSaving(true);
       const updated = await collectionApi.update(collection.id, {
-        requestId,
         name: values.name.trim(),
         // 本地墙上时间，避免后端 LocalDateTime 丢弃 Z 后有效期整体偏移。
         startAt: values.range[0].format("YYYY-MM-DDTHH:mm:ss"),
@@ -209,7 +208,7 @@ export function CollectionEditModal({
         password: values.isPublic ? undefined : values.password,
         allowComment: values.allowComment,
         allowAnonymousComment: values.allowComment && values.allowAnonymousComment,
-      });
+      }, requestId);
       setDetail(updated);
       // 成功后为下一次修改准备新的请求 ID；失败重试仍沿用当前 ID。
       setRequestId(uuidv4());

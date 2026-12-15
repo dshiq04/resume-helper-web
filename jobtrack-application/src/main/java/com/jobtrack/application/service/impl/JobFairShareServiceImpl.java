@@ -1,8 +1,7 @@
 package com.jobtrack.application.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.jobtrack.application.mapper.JobFairCommentMapper;
+import com.jobtrack.application.mapper.CommentRecordMapper;
 import com.jobtrack.application.mapper.JobFairCompanyMapper;
 import com.jobtrack.application.mapper.JobFairCompanyPositionMapper;
 import com.jobtrack.application.mapper.JobFairMapper;
@@ -11,7 +10,7 @@ import com.jobtrack.application.pojo.dto.JobFairCommentDTO;
 import com.jobtrack.application.pojo.dto.JobFairReactionDTO;
 import com.jobtrack.application.pojo.dto.JobFairShareSettingsDTO;
 import com.jobtrack.application.pojo.po.JobFair;
-import com.jobtrack.application.pojo.po.JobFairComment;
+import com.jobtrack.application.pojo.po.CommentRecord;
 import com.jobtrack.application.pojo.po.JobFairCompany;
 import com.jobtrack.application.pojo.po.JobFairCompanyPosition;
 import com.jobtrack.application.pojo.po.JobFairShare;
@@ -56,32 +55,23 @@ public class JobFairShareServiceImpl implements JobFairShareService {
     private final JobFairCompanyMapper companyMapper;
     private final JobFairCompanyPositionMapper companyPositionMapper;
     private final JobFairShareMapper shareMapper;
-    private final JobFairCommentMapper commentMapper;
+    private final CommentRecordMapper commentMapper;
     private final JobFairShareCache shareCache;
     private final JobFairReactionStore reactionStore;
-    private final JobFairRequestGuard requestGuard;
+    private final RequestRecordGuard requestGuard;
     private final CommentAvatarResolver avatarResolver;
     private final AvatarService avatarService;
 
     @Override
     @Transactional
     public JobFairShareVO save(String jobFairId, JobFairShareSettingsDTO request,
-                               String requestId) {
-        String normalizedRequestId = requestGuard.normalize(requestId);
-        requestGuard.reserve(normalizedRequestId, "job_fair.share.save");
+                               String headerRequestId) {
+        String requestId = requestGuard.normalizeRequired(headerRequestId);
+        requestGuard.checkUnused(requestId);
         JobFair fair = requireFair(jobFairId);
         JobFairShareSettingsDTO settings = validateSettings(request);
 
         String tenantId = TenantContext.require();
-        // job_fair_share 不参与租户拦截，所有本人端查询都显式带上 tenant_id。
-        Long duplicate = shareMapper.selectCount(new QueryWrapper<JobFairShare>()
-                .eq("tenant_id", tenantId)
-                .eq("request_id", normalizedRequestId));
-        if (duplicate != null && duplicate > 0) {
-            throw BusinessException.conflict(ErrorCodes.DUPLICATE_REQUEST,
-                    "请勿重复提交，请关闭后重新打开");
-        }
-
         JobFairShare share = shareMapper.selectOne(Wrappers.<JobFairShare>lambdaQuery()
                 .eq(JobFairShare::getTenantId, tenantId)
                 .eq(JobFairShare::getJobFairId, fair.getId()));
@@ -89,7 +79,6 @@ public class JobFairShareServiceImpl implements JobFairShareService {
             share = new JobFairShare();
             share.setTenantId(tenantId);
             share.setJobFairId(fair.getId());
-            share.setRequestId(normalizedRequestId);
             share.setShareUuid(UUID.randomUUID().toString());
             share.setEnabled(true);
             applySettings(share, settings);
@@ -105,7 +94,6 @@ public class JobFairShareServiceImpl implements JobFairShareService {
                         "公开链接生成失败，请稍后重试");
             }
         } else {
-            share.setRequestId(normalizedRequestId);
             applySettings(share, settings);
             share.setUpdatedAt(LocalDateTime.now());
             int updated;
@@ -120,6 +108,7 @@ public class JobFairShareServiceImpl implements JobFairShareService {
                         "公开链接修改失败，已回滚");
             }
         }
+        requestGuard.record(requestId, "job_fair_share", share.getId(), "job_fair.share.save");
         // 有效期、公开方式、密码与评论开关全部写入 Redis，公开页快速比对。
         shareCache.put(share);
         return JobFairShareVO.of(share);
@@ -136,10 +125,9 @@ public class JobFairShareServiceImpl implements JobFairShareService {
 
     @Override
     @Transactional
-    public JobFairShareVO setEnabled(String jobFairId, boolean enabled, String requestId) {
-        String normalizedRequestId = requestGuard.normalize(requestId);
-        requestGuard.reserve(normalizedRequestId,
-                enabled ? "job_fair.share.enable" : "job_fair.share.disable");
+    public JobFairShareVO setEnabled(String jobFairId, boolean enabled, String headerRequestId) {
+        String requestId = requestGuard.normalizeRequired(headerRequestId);
+        requestGuard.checkUnused(requestId);
         JobFair fair = requireFair(jobFairId);
         JobFairShare share = shareMapper.selectOne(Wrappers.<JobFairShare>lambdaQuery()
                 .eq(JobFairShare::getTenantId, TenantContext.require())
@@ -155,6 +143,8 @@ public class JobFairShareServiceImpl implements JobFairShareService {
             throw BusinessException.internal(ErrorCodes.JOB_FAIR_SHARE_UPDATE_FAILED,
                     "公开链接状态更新失败，已回滚");
         }
+        requestGuard.record(requestId, "job_fair_share", share.getId(),
+                enabled ? "job_fair.share.enable" : "job_fair.share.disable");
         // 立即刷新缓存：关闭后公开页马上按 enabled=false 拒绝访问。
         shareCache.put(share);
         return JobFairShareVO.of(share);
@@ -230,12 +220,16 @@ public class JobFairShareServiceImpl implements JobFairShareService {
             throw BusinessException.forbidden(ErrorCodes.ANONYMOUS_DISABLED, "该链接未开放匿名评论");
         }
 
-        JobFairComment comment = new JobFairComment();
+        CommentRecord comment = new CommentRecord();
         comment.setTenantId(share.getTenantId());
-        comment.setJobFairId(share.getJobFairId());
+        comment.setTargetType(CommentRecord.TARGET_JOB_FAIR);
+        comment.setTargetId(share.getJobFairId());
+        comment.setAnonymous(anonymous);
         if (request.getParentId() != null) {
-            JobFairComment parent = commentMapper.selectById(request.getParentId());
-            if (parent == null || !share.getJobFairId().equals(parent.getJobFairId())
+            CommentRecord parent = commentMapper.selectById(request.getParentId());
+            if (parent == null
+                    || !CommentRecord.TARGET_JOB_FAIR.equals(parent.getTargetType())
+                    || !share.getJobFairId().equals(parent.getTargetId())
                     || !Boolean.TRUE.equals(parent.getEnabled())) {
                 throw BusinessException.badRequest(ErrorCodes.PARENT_NOT_FOUND,
                         "回复的评论不存在");
@@ -286,8 +280,10 @@ public class JobFairShareServiceImpl implements JobFairShareService {
                     "反应类型必须是 like 或 dislike");
         }
         boolean remove = "remove".equalsIgnoreCase(request.getAction());
-        JobFairComment comment = commentMapper.selectById(commentId);
-        if (comment == null || !share.getJobFairId().equals(comment.getJobFairId())
+        CommentRecord comment = commentMapper.selectById(commentId);
+        if (comment == null
+                || !CommentRecord.TARGET_JOB_FAIR.equals(comment.getTargetType())
+                || !share.getJobFairId().equals(comment.getTargetId())
                 || !Boolean.TRUE.equals(comment.getEnabled())) {
             throw BusinessException.notFound(ErrorCodes.COMMENT_NOT_FOUND, "评论不存在");
         }
@@ -349,7 +345,7 @@ public class JobFairShareServiceImpl implements JobFairShareService {
 
     @Override
     public AvatarService.AvatarData commentAvatar(String commentId) {
-        JobFairComment comment = commentMapper.selectById(commentId);
+        CommentRecord comment = commentMapper.selectById(commentId);
         if (comment == null || !Boolean.TRUE.equals(comment.getEnabled())) {
             throw BusinessException.notFound(ErrorCodes.COMMENT_NOT_FOUND, "评论不存在");
         }
@@ -361,20 +357,21 @@ public class JobFairShareServiceImpl implements JobFairShareService {
 
     private List<JobFairCommentVO> listComments(JobFairShareCache.Snapshot share,
                                                 String visitorId) {
-        List<JobFairComment> comments = commentMapper.selectList(
-                Wrappers.<JobFairComment>lambdaQuery()
-                        .eq(JobFairComment::getTenantId, share.getTenantId())
-                        .eq(JobFairComment::getJobFairId, share.getJobFairId())
-                        .eq(JobFairComment::getEnabled, true)
-                        .orderByAsc(JobFairComment::getCreatedAt));
+        List<CommentRecord> comments = commentMapper.selectList(
+                Wrappers.<CommentRecord>lambdaQuery()
+                        .eq(CommentRecord::getTenantId, share.getTenantId())
+                        .eq(CommentRecord::getTargetType, CommentRecord.TARGET_JOB_FAIR)
+                        .eq(CommentRecord::getTargetId, share.getJobFairId())
+                        .eq(CommentRecord::getEnabled, true)
+                        .orderByAsc(CommentRecord::getCreatedAt));
         String actorKey = actorKey(visitorId);
         // 只取「有头像的用户 ID」用于判断，不把用户 ID 写进响应。
         Set<String> avatarUserIds = avatarResolver.usersWithAvatar(comments.stream()
-                .map(JobFairComment::getUserId)
+                .map(CommentRecord::getUserId)
                 .filter(Objects::nonNull)
                 .toList());
         Map<String, JobFairCommentVO> byId = new LinkedHashMap<>();
-        for (JobFairComment comment : comments) {
+        for (CommentRecord comment : comments) {
             JobFairCommentVO vo = buildCommentVO(comment, actorKey);
             if (comment.getUserId() != null
                     && avatarUserIds.contains(comment.getUserId())) {
@@ -383,7 +380,7 @@ public class JobFairShareServiceImpl implements JobFairShareService {
             byId.put(comment.getId(), vo);
         }
         List<JobFairCommentVO> roots = new ArrayList<>();
-        for (JobFairComment comment : comments) {
+        for (CommentRecord comment : comments) {
             JobFairCommentVO vo = byId.get(comment.getId());
             if (comment.getParentId() != null) {
                 JobFairCommentVO parent = byId.get(comment.getParentId());
@@ -397,7 +394,7 @@ public class JobFairShareServiceImpl implements JobFairShareService {
         return roots;
     }
 
-    private JobFairCommentVO buildCommentVO(JobFairComment comment, String actorKey) {
+    private JobFairCommentVO buildCommentVO(CommentRecord comment, String actorKey) {
         JobFairCommentVO vo = JobFairCommentVO.of(comment);
         Long likes = reactionStore.count(comment.getId(), JobFairReactionStore.LIKE);
         Long dislikes = reactionStore.count(comment.getId(), JobFairReactionStore.DISLIKE);

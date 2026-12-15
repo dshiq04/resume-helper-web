@@ -13,6 +13,7 @@ import com.jobtrack.system.service.TotpService;
 import com.jobtrack.system.service.TwoFactorService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,6 +32,7 @@ public class TwoFactorServiceImpl implements TwoFactorService {
     private final SysUserMapper userMapper;
     private final TotpService totpService;
     private final TotpSecretCipher secretCipher;
+    private final PasswordEncoder passwordEncoder;
 
     @Override
     public TwoFactorStatusVO status(AuthPrincipal principal) {
@@ -41,8 +43,11 @@ public class TwoFactorServiceImpl implements TwoFactorService {
 
     @Override
     @Transactional
-    public TwoFactorSetupVO setup(AuthPrincipal principal) {
+    public TwoFactorSetupVO setup(AuthPrincipal principal, String password) {
         SysUser user = requireUser(principal.id());
+        if (!passwordEncoder.matches(password, user.getPasswordHash())) {
+            throw BusinessException.badRequest(ErrorCodes.INVALID_PASSWORD, "密码不正确");
+        }
         if (Boolean.TRUE.equals(user.getTotpEnabled())) {
             throw BusinessException.conflict(ErrorCodes.TOTP_ALREADY_ENABLED,
                     "二次验证已开启，如需重新绑定请先关闭后再设置");

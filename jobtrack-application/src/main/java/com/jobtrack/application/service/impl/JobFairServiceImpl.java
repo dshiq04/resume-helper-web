@@ -1,7 +1,6 @@
 package com.jobtrack.application.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.jobtrack.application.config.CacheNames;
@@ -27,7 +26,6 @@ import com.jobtrack.common.exception.BusinessException;
 import com.jobtrack.common.exception.ErrorCodes;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,9 +39,10 @@ import java.util.Map;
 /**
  * 招聘会与意向企业实现。
  *
- * <p>所有新增、修改、删除操作都先从请求头读取 requestId，并在
- * {@code job_fair_request} 中占位：已存在说明同一请求此前已经成功执行，
- * 直接返回 409 拒绝重复执行。占位记录与业务写入处于同一事务，失败时一起回滚。</p>
+ * <p>所有新增、修改、删除操作都先从请求头读取 requestId，并查询统一
+ * {@code request_record}：已存在成功记录说明同一请求此前已经成功执行，
+ * 直接返回 409 拒绝重复执行。业务修改成功后写入请求记录，与业务写入处于同一事务，
+ * 失败时一起回滚。</p>
  *
  * <p>新增招聘会：校验请求格式 → 校验必填与时间范围 → 插入并检查受影响行数是否为 1。
  * 意向企业：新增与修改还要求招聘会存在且尚未开始；修改与删除会校验企业记录
@@ -57,7 +56,7 @@ public class JobFairServiceImpl implements JobFairService {
     private final JobFairCompanyMapper companyMapper;
     private final JobFairCompanyPositionMapper companyPositionMapper;
     private final JobFairShareMapper shareMapper;
-    private final JobFairRequestGuard requestGuard;
+    private final RequestRecordGuard requestGuard;
 
     @Override
     public PageResult<JobFairVO> list(String search, String province, String city,
@@ -124,27 +123,20 @@ public class JobFairServiceImpl implements JobFairService {
     @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY},
             allEntries = true)
     public JobFairVO create(JobFairCreateDTO request, String requestId) {
-        String normalizedRequestId = requestGuard.normalize(requestId);
-        requestGuard.reserve(normalizedRequestId, "job_fair.create");
-        ensureFairRequestIdUnused(normalizedRequestId);
+        String normalizedRequestId = requestGuard.normalizeRequired(requestId);
+        requestGuard.checkUnused(normalizedRequestId);
 
         JobFair fair = new JobFair();
         fair.setTenantId(TenantContext.require());
-        fair.setRequestId(normalizedRequestId);
         fair.setCompanyCount(0);
         applyFairFields(fair, request);
 
-        int inserted;
-        try {
-            inserted = jobFairMapper.insert(fair);
-        } catch (DuplicateKeyException exception) {
-            throw BusinessException.conflict(ErrorCodes.DUPLICATE_REQUEST,
-                    "请勿重复提交，请关闭后重新打开");
-        }
+        int inserted = jobFairMapper.insert(fair);
         if (inserted != 1) {
             throw BusinessException.internal(ErrorCodes.JOB_FAIR_INSERT_FAILED,
                     "招聘会创建失败，请稍后重试");
         }
+        requestGuard.record(normalizedRequestId, "job_fair", fair.getId(), "job_fair.create");
         return JobFairVO.of(fair, 0, List.of());
     }
 
@@ -166,9 +158,8 @@ public class JobFairServiceImpl implements JobFairService {
 
     private JobFairVO updateInternal(String id, JobFairUpdateDTO request, String requestId,
                                      boolean ignorePublicLink) {
-        String normalizedRequestId = requestGuard.normalize(requestId);
-        requestGuard.reserve(normalizedRequestId, "job_fair.update");
-        ensureFairRequestIdUnused(normalizedRequestId);
+        String normalizedRequestId = requestGuard.normalizeRequired(requestId);
+        requestGuard.checkUnused(normalizedRequestId);
         JobFair fair = requireFair(id);
         // 只有「未开始」可以修改；即将开始（开始前 1 天内）、进行中、已结束都拒绝。
         String status = JobFairVO.resolveStatus(fair.getStartAt(), fair.getEndAt(),
@@ -184,21 +175,15 @@ public class JobFairServiceImpl implements JobFairService {
                     "公开链接已开启，请先关闭公开链接后再修改招聘会基本信息");
         }
 
-        fair.setRequestId(normalizedRequestId);
         applyFairFields(fair, request);
         fair.setUpdatedAt(LocalDateTime.now());
 
-        int updated;
-        try {
-            updated = jobFairMapper.updateById(fair);
-        } catch (DuplicateKeyException exception) {
-            throw BusinessException.conflict(ErrorCodes.DUPLICATE_REQUEST,
-                    "请勿重复提交，请重新打开编辑窗口");
-        }
+        int updated = jobFairMapper.updateById(fair);
         if (updated != 1) {
             throw BusinessException.internal(ErrorCodes.JOB_FAIR_UPDATE_FAILED,
                     "招聘会修改失败，已回滚");
         }
+        requestGuard.record(normalizedRequestId, "job_fair", fair.getId(), "job_fair.update");
         return JobFairVO.of(fair, companyCountOf(fair), null);
     }
 
@@ -219,13 +204,14 @@ public class JobFairServiceImpl implements JobFairService {
     }
 
     private void deleteInternal(String id, String requestId, boolean ignorePublicLink) {
-        String normalizedRequestId = requestGuard.normalize(requestId);
-        requestGuard.reserve(normalizedRequestId, "job_fair.delete");
+        String normalizedRequestId = requestGuard.normalizeRequired(requestId);
+        requestGuard.checkUnused(normalizedRequestId);
         JobFair fair = requireFair(id);
         if (!ignorePublicLink) {
             assertPublicLinkDisabled(fair.getId());
         }
         deleteFairData(fair);
+        requestGuard.record(normalizedRequestId, "job_fair", fair.getId(), "job_fair.delete");
     }
 
     @Override
@@ -246,8 +232,8 @@ public class JobFairServiceImpl implements JobFairService {
 
     private int batchDeleteInternal(List<String> ids, String requestId,
                                     boolean ignorePublicLink) {
-        String normalizedRequestId = requestGuard.normalize(requestId);
-        requestGuard.reserve(normalizedRequestId, "job_fair.batch_delete");
+        String normalizedRequestId = requestGuard.normalizeRequired(requestId);
+        requestGuard.checkUnused(normalizedRequestId);
         List<String> normalized = normalizeIds(ids);
         if (normalized.isEmpty()) {
             throw BusinessException.badRequest(ErrorCodes.IDS_REQUIRED, "请至少选择一场招聘会");
@@ -273,6 +259,9 @@ public class JobFairServiceImpl implements JobFairService {
         for (JobFair fair : fairs) {
             deleteFairData(fair);
         }
+        requestGuard.record(normalizedRequestId, "job_fair",
+                requestGuard.joinTargetIds(fairs.stream().map(JobFair::getId).toList()),
+                "job_fair.batch_delete");
         return fairs.size();
     }
 
@@ -328,25 +317,17 @@ public class JobFairServiceImpl implements JobFairService {
 
     private JobFairCompanyVO addCompanyInternal(String id, JobFairCompanyCreateDTO request,
                                                 String requestId, boolean ignorePublicLink) {
-        String normalizedRequestId = requestGuard.normalize(requestId);
-        requestGuard.reserve(normalizedRequestId, "job_fair.company.create");
-        ensureCompanyRequestIdUnused(normalizedRequestId);
+        String normalizedRequestId = requestGuard.normalizeRequired(requestId);
+        requestGuard.checkUnused(normalizedRequestId);
         JobFair fair = requireFair(id);
         assertCompanyEditable(fair, ignorePublicLink);
 
         JobFairCompany company = new JobFairCompany();
         company.setTenantId(TenantContext.require());
         company.setJobFairId(fair.getId());
-        company.setRequestId(normalizedRequestId);
         applyCompanyFields(company, request);
 
-        int inserted;
-        try {
-            inserted = companyMapper.insert(company);
-        } catch (DuplicateKeyException exception) {
-            throw BusinessException.conflict(ErrorCodes.DUPLICATE_REQUEST,
-                    "请勿重复提交，请关闭后重新打开");
-        }
+        int inserted = companyMapper.insert(company);
         if (inserted != 1) {
             throw BusinessException.internal(ErrorCodes.JOB_FAIR_COMPANY_INSERT_FAILED,
                     "意向企业新增失败，已回滚");
@@ -355,6 +336,8 @@ public class JobFairServiceImpl implements JobFairService {
                 resolvePositions(request));
         // 企业数量同步到主表；更新失败时抛异常，连同企业插入一起回滚。
         changeCompanyCount(fair.getId(), 1);
+        requestGuard.record(normalizedRequestId, "job_fair_company", company.getId(),
+                "job_fair.company.create");
         return JobFairCompanyVO.of(company, positions);
     }
 
@@ -380,24 +363,16 @@ public class JobFairServiceImpl implements JobFairService {
     private JobFairCompanyVO updateCompanyInternal(String id, String companyId,
                                                    JobFairCompanyUpdateDTO request,
                                                    String requestId, boolean ignorePublicLink) {
-        String normalizedRequestId = requestGuard.normalize(requestId);
-        requestGuard.reserve(normalizedRequestId, "job_fair.company.update");
-        ensureCompanyRequestIdUnused(normalizedRequestId);
+        String normalizedRequestId = requestGuard.normalizeRequired(requestId);
+        requestGuard.checkUnused(normalizedRequestId);
         JobFair fair = requireFair(id);
         assertCompanyEditable(fair, ignorePublicLink);
         JobFairCompany company = requireCompany(companyId, fair.getId());
 
-        company.setRequestId(normalizedRequestId);
         applyCompanyFields(company, request);
         company.setUpdatedAt(LocalDateTime.now());
 
-        int updated;
-        try {
-            updated = companyMapper.updateById(company);
-        } catch (DuplicateKeyException exception) {
-            throw BusinessException.conflict(ErrorCodes.DUPLICATE_REQUEST,
-                    "请勿重复提交，请重新打开编辑窗口");
-        }
+        int updated = companyMapper.updateById(company);
         if (updated != 1) {
             throw BusinessException.internal(ErrorCodes.JOB_FAIR_COMPANY_UPDATE_FAILED,
                     "意向企业修改失败，已回滚");
@@ -407,6 +382,8 @@ public class JobFairServiceImpl implements JobFairService {
                 .eq(JobFairCompanyPosition::getCompanyId, company.getId()));
         List<JobFairCompanyPosition> positions = savePositions(fair, company,
                 resolvePositions(request));
+        requestGuard.record(normalizedRequestId, "job_fair_company", company.getId(),
+                "job_fair.company.update");
         return JobFairCompanyVO.of(company, positions);
     }
 
@@ -428,8 +405,8 @@ public class JobFairServiceImpl implements JobFairService {
 
     private void deleteCompanyInternal(String id, String companyId, String requestId,
                                        boolean ignorePublicLink) {
-        String normalizedRequestId = requestGuard.normalize(requestId);
-        requestGuard.reserve(normalizedRequestId, "job_fair.company.delete");
+        String normalizedRequestId = requestGuard.normalizeRequired(requestId);
+        requestGuard.checkUnused(normalizedRequestId);
         JobFair fair = requireFair(id);
         // 公开链接开启时禁止删除，避免公开页数据与台账不一致。
         if (!ignorePublicLink && isPublicLinkEnabled(fair.getId())) {
@@ -447,6 +424,8 @@ public class JobFairServiceImpl implements JobFairService {
                 .eq(JobFairCompanyPosition::getCompanyId, company.getId()));
         // 企业数量同步到主表；更新失败时抛异常，连同企业删除一起回滚。
         changeCompanyCount(fair.getId(), -1);
+        requestGuard.record(normalizedRequestId, "job_fair_company", company.getId(),
+                "job_fair.company.delete");
     }
 
     /** 公开链接启用或招聘会开始后（含进行中与已结束）不允许新增、修改意向企业。 */
@@ -654,24 +633,6 @@ public class JobFairServiceImpl implements JobFairService {
             throw BusinessException.badRequest(ErrorCodes.TEXT_TOO_LONG, message);
         }
         return text;
-    }
-
-    private void ensureFairRequestIdUnused(String requestId) {
-        Long existing = jobFairMapper.selectCount(
-                new QueryWrapper<JobFair>().eq("request_id", requestId));
-        if (existing != null && existing > 0) {
-            throw BusinessException.conflict(ErrorCodes.DUPLICATE_REQUEST,
-                    "请勿重复提交，请关闭后重新打开");
-        }
-    }
-
-    private void ensureCompanyRequestIdUnused(String requestId) {
-        Long existing = companyMapper.selectCount(
-                new QueryWrapper<JobFairCompany>().eq("request_id", requestId));
-        if (existing != null && existing > 0) {
-            throw BusinessException.conflict(ErrorCodes.DUPLICATE_REQUEST,
-                    "请勿重复提交，请关闭后重新打开");
-        }
     }
 
     /** 公开链接处于启用状态时，禁止修改或删除招聘会基本信息。 */

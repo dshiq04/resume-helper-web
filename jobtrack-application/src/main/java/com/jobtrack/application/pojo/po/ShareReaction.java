@@ -39,9 +39,9 @@ public class ShareReaction {
             allowableValues = {"link", "comment"}, example = "link")
     private String targetType;
 
-    /** 目标 ID：link 类型存 share_link.id，comment 类型存 share_comment.id。 */
+    /** 目标 ID：link 类型存 share_link.id，comment 类型存 comment_record.id。 */
     @Schema(description = "目标 ID：targetType 为 link 时存 share_link.id，"
-            + "为 comment 时存 share_comment.id", example = "1853216789901234576")
+            + "为 comment 时存 comment_record.id", example = "1853216789901234576")
     @TableField("target_id")
     private String targetId;
 

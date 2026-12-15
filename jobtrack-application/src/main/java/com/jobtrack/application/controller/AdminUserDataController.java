@@ -267,10 +267,11 @@ public class AdminUserDataController {
             @PathVariable String userId,
             @Parameter(description = "分享链接 uuid", required = true)
             @PathVariable String uuid,
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
             @Valid @RequestBody ShareLinkUpdateDTO request) {
         SysUser user = requireUser(userId);
         return Result.success(inTenant(user.getTenantId(),
-                () -> shareLinkService.update(uuid, request)));
+                () -> shareLinkService.update(uuid, request, requestId)));
     }
 
     /** 管理员代目标用户关闭分享链接。 */
@@ -282,10 +283,11 @@ public class AdminUserDataController {
             @Parameter(description = "目标用户 ID", required = true)
             @PathVariable String userId,
             @Parameter(description = "分享链接 uuid", required = true)
-            @PathVariable String uuid) {
+            @PathVariable String uuid,
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId) {
         SysUser user = requireUser(userId);
         return Result.success(inTenant(user.getTenantId(), () -> {
-            shareLinkService.revoke(uuid);
+            shareLinkService.revoke(uuid, requestId);
             return Map.of("revoked", 1);
         }));
     }
@@ -299,10 +301,11 @@ public class AdminUserDataController {
             @Parameter(description = "目标用户 ID", required = true)
             @PathVariable String userId,
             @Parameter(description = "分享链接 uuid", required = true)
-            @PathVariable String uuid) {
+            @PathVariable String uuid,
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId) {
         SysUser user = requireUser(userId);
         return Result.success(inTenant(user.getTenantId(), () -> {
-            shareLinkService.delete(uuid);
+            shareLinkService.delete(uuid, requestId);
             return Map.of("deleted", 1);
         }));
     }
@@ -368,10 +371,11 @@ public class AdminUserDataController {
     public Result<PendingEventVO> createPendingEvent(
             @Parameter(description = "目标用户 ID", required = true)
             @PathVariable String userId,
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
             @Valid @RequestBody PendingEventDTO request) {
         SysUser user = requireUser(userId);
         return Result.success(inTenant(user.getTenantId(),
-                () -> pendingEventService.create(request)));
+                () -> pendingEventService.create(request, requestId)));
     }
 
     /** 管理员查看目标用户的待处理事项详情。 */
@@ -398,10 +402,11 @@ public class AdminUserDataController {
             @PathVariable String userId,
             @Parameter(description = "待处理事项编号", required = true)
             @PathVariable String eventId,
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
             @Valid @RequestBody PendingEventUpdateDTO request) {
         SysUser user = requireUser(userId);
         return Result.success(inTenant(user.getTenantId(),
-                () -> pendingEventService.update(eventId, request)));
+                () -> pendingEventService.update(eventId, request, requestId)));
     }
 
     /** 管理员代目标用户删除待处理事项。 */
@@ -412,10 +417,11 @@ public class AdminUserDataController {
             @Parameter(description = "目标用户 ID", required = true)
             @PathVariable String userId,
             @Parameter(description = "待处理事项编号", required = true)
-            @PathVariable String eventId) {
+            @PathVariable String eventId,
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId) {
         SysUser user = requireUser(userId);
         return Result.success(inTenant(user.getTenantId(), () -> {
-            pendingEventService.delete(eventId);
+            pendingEventService.delete(eventId, requestId);
             return Map.of("deleted", 1);
         }));
     }

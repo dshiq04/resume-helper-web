@@ -48,7 +48,7 @@ import java.util.Map;
         查看详情时服务端把招聘会基本信息与意向企业组合返回。
 
         所有写操作都要求前端生成 requestId（请求头 X-Request-Id），服务端先检查
-        job_fair_request 中是否已经存在：存在即视为同一请求已成功执行并拒绝重复执行。
+        request_record 中是否已经存在成功记录：存在即视为同一请求已成功执行并拒绝重复执行。
         写入条数不符合预期时由 @Transactional 回滚。招聘会开始后（进行中 / 已结束）
         不允许新增或修改意向企业。""")
 @RestController

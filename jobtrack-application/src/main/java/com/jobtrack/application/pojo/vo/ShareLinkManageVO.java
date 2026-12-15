@@ -44,6 +44,10 @@ public class ShareLinkManageVO extends ShareLinkVO {
             accessMode = Schema.AccessMode.READ_ONLY, example = "大厂后端投递集")
     private String collectionName;
 
+    @Schema(description = "投递集名称（与 collectionName 相同，供通用摘要展示）",
+            accessMode = Schema.AccessMode.READ_ONLY, example = "大厂后端投递集")
+    private String name;
+
     @Schema(description = "投递集内投递条数，仅投递集分享有值；投递集不存在时为 0",
             accessMode = Schema.AccessMode.READ_ONLY, example = "12")
     private Long collectionItemCount;

@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -42,19 +43,23 @@ import java.util.Map;
 @SecurityRequirement(name = "bearer-jwt")
 public class ShareLinkController {
 
+    private static final String REQUEST_ID_HEADER = "X-Request-Id";
+
     private final ShareLinkService shareLinkService;
 
     @Operation(summary = "生成投递分享链接", operationId = "createShareLink", description = """
-            为指定投递创建一条分享链接。requestId 由前端随机生成，用于幂等防重复提交——
-            同一 requestId 已存在时直接拒绝，避免双击生成多条链接。
+            为指定投递创建一条分享链接；一个投递条目只能生成一条链接，已存在时返回 409。
+            requestId 由前端随机生成，用于幂等防重复提交——同一 requestId 已存在时直接拒绝。
             startAt / endAt 定义可见区间，留空表示不限制；isPublic=false 时必须提供不超过 6 位、
             区分大小写的访问密码；allowAnonymousComment 需与 allowComment 同时开启。""")
     @PostMapping("/application/{id}/share-links")
     public Result<ShareLinkVO> create(
             @Parameter(description = "投递记录 ID", required = true)
             @PathVariable String id,
+            @Parameter(hidden = true)
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
             @Valid @RequestBody ShareLinkCreateDTO request) {
-        return Result.success(shareLinkService.create(id, request));
+        return Result.success(shareLinkService.create(id, request, requestId));
     }
 
     @Operation(summary = "查询某投递的分享链接", operationId = "listShareLinksByApplication", description = """
@@ -87,8 +92,10 @@ public class ShareLinkController {
     public Result<ShareLinkVO> update(
             @Parameter(description = "分享链接 uuid（访客地址中的标识）", required = true)
             @PathVariable String uuid,
+            @Parameter(hidden = true)
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
             @Valid @RequestBody ShareLinkUpdateDTO request) {
-        return Result.success(shareLinkService.update(uuid, request));
+        return Result.success(shareLinkService.update(uuid, request, requestId));
     }
 
     /** 关闭链接（软删除，历史地址立即失效；可用 update 的 enabled 重新开启）。 */
@@ -98,8 +105,10 @@ public class ShareLinkController {
     @PutMapping("/share-links/{uuid}/close")
     public Result<Map<String, Object>> revoke(
             @Parameter(description = "分享链接 uuid", required = true)
-            @PathVariable String uuid) {
-        shareLinkService.revoke(uuid);
+            @PathVariable String uuid,
+            @Parameter(hidden = true)
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId) {
+        shareLinkService.revoke(uuid, requestId);
         return Result.success(Map.of("revoked", 1));
     }
 
@@ -118,8 +127,10 @@ public class ShareLinkController {
     @DeleteMapping("/share-links/{uuid}")
     public Result<Map<String, Object>> delete(
             @Parameter(description = "分享链接 uuid", required = true)
-            @PathVariable String uuid) {
-        shareLinkService.delete(uuid);
+            @PathVariable String uuid,
+            @Parameter(hidden = true)
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId) {
+        shareLinkService.delete(uuid, requestId);
         return Result.success(Map.of("deleted", 1));
     }
 

@@ -36,12 +36,6 @@ public class JobFairShare {
     @TableField("job_fair_id")
     private String jobFairId;
 
-    /** 前端生成的唯一请求标识，数据库唯一索引用于防止重复提交。 */
-    @Schema(description = "前端生成的唯一请求标识（UUID），数据库唯一索引用于拦截重复提交",
-            example = "9b3c4d5e-7a61-4b2c-9d0e-1f2a3b4c5d6e")
-    @TableField("request_id")
-    private String requestId;
-
     @Schema(description = "对外分享地址中的 UUID，公开接口 /api/job-fair-share/{uuid} 的路径参数",
             example = "5d7e9f1a-2b3c-4d5e-8f90-1a2b3c4d5e6f")
     @TableField("share_uuid")

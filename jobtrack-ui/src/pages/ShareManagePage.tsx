@@ -57,9 +57,13 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
       adminUserId
         ? {
             listAll: () => adminApi.userShareLinks(adminUserId),
-            update: (uuid: string, input: Parameters<typeof shareApi.update>[1]) =>
-              adminApi.updateUserShareLink(adminUserId, uuid, input),
-            remove: (uuid: string) => adminApi.deleteUserShareLink(adminUserId, uuid),
+            update: (
+              uuid: string,
+              input: Parameters<typeof shareApi.update>[1],
+              requestId?: string,
+            ) => adminApi.updateUserShareLink(adminUserId, uuid, input, requestId),
+            remove: (uuid: string, requestId?: string) =>
+              adminApi.deleteUserShareLink(adminUserId, uuid, requestId),
             detail: (uuid: string) => adminApi.userShareLinkDetail(adminUserId, uuid),
             info: (id: string) => adminApi.userShareLinkInfo(adminUserId, id),
           }
@@ -118,10 +122,7 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
 
   const toggleEnabled = async (link: ShareLinkManage, enabled: boolean) => {
     try {
-      await shareClient.update(link.shareUuid, {
-        requestId: uuidv4(),
-        enabled,
-      });
+      await shareClient.update(link.shareUuid, { enabled }, uuidv4());
       message.success(enabled ? t("share.manage.reopened") : t("share.manage.closed"));
       await load();
     } catch (error) {
@@ -476,7 +477,6 @@ function ShareEditModal({
     setSaving(true);
     try {
       const input = {
-        requestId,
         // 本地墙上时间，避免后端 LocalDateTime 丢弃 Z 后有效期偏移 8 小时。
         startAt: range ? range[0].startOf("day").format("YYYY-MM-DDTHH:mm:ss") : null,
         endAt: range ? range[1].endOf("day").format("YYYY-MM-DDTHH:mm:ss") : null,
@@ -487,9 +487,9 @@ function ShareEditModal({
         allowAnonymousComment: allowAnonymous && allowComment,
       };
       if (adminUserId) {
-        await adminApi.updateUserShareLink(adminUserId, link.shareUuid, input);
+        await adminApi.updateUserShareLink(adminUserId, link.shareUuid, input, requestId);
       } else {
-        await shareApi.update(link.shareUuid, input);
+        await shareApi.update(link.shareUuid, input, requestId);
       }
       setRequestId(uuidv4());
       message.success(t("share.manage.saved"));

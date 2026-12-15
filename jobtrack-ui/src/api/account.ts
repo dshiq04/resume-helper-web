@@ -53,9 +53,9 @@ export const accountApi = {
   twoFactorStatus() {
     return request<TwoFactorStatus>("/account/2fa");
   },
-  /** 生成新的 TOTP 密钥与 otpauth 链接（前端用 Ant Design QRCode 渲染）。 */
-  setupTwoFactor() {
-    return request<TwoFactorSetup>("/account/2fa/setup", { method: "POST" });
+  /** 校验当前登录密码后生成新的 TOTP 密钥与 otpauth 链接（前端用 Ant Design QRCode 渲染）。 */
+  setupTwoFactor(password: string) {
+    return encryptedRequest<TwoFactorSetup>("/account/2fa/setup", { password });
   },
   /** 输入一次有效验证码后正式开启二次验证。 */
   enableTwoFactor(code: string) {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { App as AntdApp, Alert, Button, Input, Popconfirm, QRCode, Spin, Tag } from "antd";
+import { App as AntdApp, Alert, Button, Input, Modal, Popconfirm, QRCode, Spin, Tag } from "antd";
 import { CheckCircleOutlined, CopyOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
 import { accountApi } from "../api/account";
 import type { TwoFactorSetup, TwoFactorStatus } from "../api/types";
@@ -23,6 +23,8 @@ export function TwoFactorPage() {
   const [enableCode, setEnableCode] = useState("");
   const [testCode, setTestCode] = useState("");
   const [disableCode, setDisableCode] = useState("");
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [password, setPassword] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -38,13 +40,31 @@ export function TwoFactorPage() {
     void load();
   }, [load]);
 
+  const openPasswordVerify = () => {
+    setPassword("");
+    setPasswordOpen(true);
+  };
+
+  const closePasswordVerify = () => {
+    if (busy === "setup") return;
+    setPasswordOpen(false);
+    setPassword("");
+  };
+
   const startSetup = async () => {
+    if (!password.trim()) {
+      message.warning(t("account.twoFactorPasswordRequired"));
+      return;
+    }
     setBusy("setup");
     try {
-      setSetup(await accountApi.setupTwoFactor());
+      setSetup(await accountApi.setupTwoFactor(password));
       setEnableCode("");
+      setPassword("");
+      setPasswordOpen(false);
     } catch (error) {
       message.error(errorMessage(error));
+      setPassword("");
     } finally {
       setBusy(null);
     }
@@ -246,8 +266,7 @@ export function TwoFactorPage() {
               <Button
                 type="primary"
                 size="large"
-                loading={busy === "setup"}
-                onClick={() => void startSetup()}
+                onClick={openPasswordVerify}
               >
                 {t("account.twoFactorSetupButton")}
               </Button>
@@ -255,6 +274,34 @@ export function TwoFactorPage() {
           </>
         )}
       </section>
+
+      <Modal
+        open={passwordOpen}
+        title={t("account.twoFactorVerifyTitle")}
+        okText={t("account.twoFactorVerifyButton")}
+        cancelText={t("common.cancel")}
+        confirmLoading={busy === "setup"}
+        onOk={() => void startSetup()}
+        onCancel={closePasswordVerify}
+        width={420}
+        destroyOnHidden
+      >
+        <p className="setting-hint">{t("account.twoFactorVerifyHint")}</p>
+        <div className="two-factor-password-field">
+          <label htmlFor="two-factor-password">{t("account.twoFactorPasswordLabel")}</label>
+          <Input.Password
+            id="two-factor-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            placeholder={t("account.twoFactorPasswordPlaceholder")}
+            autoComplete="current-password"
+            autoFocus
+            onPressEnter={() => {
+              if (busy !== "setup") void startSetup();
+            }}
+          />
+        </div>
+      </Modal>
     </div>
   );
 }

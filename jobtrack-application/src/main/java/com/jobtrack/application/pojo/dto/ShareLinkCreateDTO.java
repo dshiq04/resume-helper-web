@@ -2,8 +2,6 @@ package com.jobtrack.application.pojo.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.AssertTrue;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
@@ -16,15 +14,6 @@ import java.time.LocalDateTime;
 @Schema(description = "生成投递分享链接：POST /api/application/{id}/share-links 的请求体。"
         + "服务端生成随机 share_uuid 并以启用状态落库，赞/踩与评论计数从 0 开始")
 public class ShareLinkCreateDTO {
-
-    /** 前端随机生成的 UUID，作为防重复提交的唯一请求标识。 */
-    @Schema(description = "前端随机生成的 UUID，必填：与 request_id 唯一索引配合拦截重复生成，"
-            + "命中已存在的标识返回「请勿重复提交」",
-            requiredMode = Schema.RequiredMode.REQUIRED, example = "4f9c1e0a-8d43-4f6b-9b7c-2f1a3d5e6b70")
-    @NotBlank(message = "缺少唯一请求标识")
-    @Pattern(regexp = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
-            message = "请求标识格式不正确")
-    private String requestId;
 
     /** 生效起始时间，空表示不限制。 */
     @Schema(description = "分享生效起始时间，选填，ISO-8601 日期时间（服务器时区）；留空表示不限制开始时间，"

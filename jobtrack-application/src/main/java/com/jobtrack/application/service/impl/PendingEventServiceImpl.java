@@ -21,7 +21,6 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,16 +50,15 @@ public class PendingEventServiceImpl implements PendingEventService {
     private final PendingEventMapper pendingEventMapper;
     private final ApplicationService applicationService;
     private final AsyncTaskPublisher asyncTaskPublisher;
+    private final RequestRecordGuard requestGuard;
 
     @Override
     @Transactional
     @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY},
             allEntries = true)
-    public PendingEventVO create(PendingEventDTO request) {
-        String requestId = request.getRequestId() == null ? "" : request.getRequestId().trim();
-        if (requestId.isEmpty()) {
-            throw BusinessException.badRequest(ErrorCodes.REQUEST_ID_REQUIRED, "缺少唯一请求标识");
-        }
+    public PendingEventVO create(PendingEventDTO request, String headerRequestId) {
+        String requestId = requestGuard.normalizeRequired(headerRequestId);
+        requestGuard.checkUnused(requestId);
         String eventType = normalizeType(request.getEventType());
         LocalDateTime startAt = requireTime(request.getStartAt(), ErrorCodes.START_REQUIRED, "请选择起始时间");
         LocalDateTime endAt = requireTime(request.getEndAt(), ErrorCodes.END_REQUIRED, "请选择终止时间");
@@ -70,15 +68,7 @@ public class PendingEventServiceImpl implements PendingEventService {
         String companyName = requireText(request.getCompanyName(), ErrorCodes.COMPANY_REQUIRED, "请输入公司名称");
         String link = requireLink(request.getLink());
 
-        // 唯一索引兜底：同一 requestId 已存在说明是重复提交（例如连续点击），拒绝新增。
-        Long existing = pendingEventMapper.selectCount(
-                new QueryWrapper<PendingEvent>().eq("request_id", requestId));
-        if (existing != null && existing > 0) {
-            throw BusinessException.conflict(ErrorCodes.DUPLICATE_REQUEST, "请勿重复提交，请关闭后重新打开");
-        }
-
         PendingEvent event = new PendingEvent();
-        event.setRequestId(requestId);
         event.setCompanyName(companyName);
         event.setEventType(eventType);
         event.setStartAt(startAt);
@@ -88,13 +78,7 @@ public class PendingEventServiceImpl implements PendingEventService {
         // 公司搜索选中的投递记录编号落入关联列，纯手工输入时为空。
         event.setApplicationId(request.getApplicationId());
 
-        int affected;
-        try {
-            affected = pendingEventMapper.insert(event);
-        } catch (DuplicateKeyException exception) {
-            // 并发重复提交命中唯一索引：拒绝添加，事务回滚。
-            throw BusinessException.conflict(ErrorCodes.DUPLICATE_REQUEST, "请勿重复提交，请关闭后重新打开");
-        }
+        int affected = pendingEventMapper.insert(event);
         if (affected != 1) {
             throw BusinessException.internal(ErrorCodes.INSERT_FAILED, "新增失败，请稍后重试");
         }
@@ -107,6 +91,7 @@ public class PendingEventServiceImpl implements PendingEventService {
         }
         PendingEventVO vo = PendingEventVO.of(event, LocalDateTime.now());
         vo.setApplicationSynced(syncEventStatus(request.getApplicationId(), eventType));
+        requestGuard.record(requestId, "pending_event", event.getId(), "pending_event.create");
         return vo;
     }
 
@@ -152,7 +137,9 @@ public class PendingEventServiceImpl implements PendingEventService {
     @Transactional
     @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY},
             allEntries = true)
-    public PendingEventVO update(String id, PendingEventUpdateDTO request) {
+    public PendingEventVO update(String id, PendingEventUpdateDTO request, String headerRequestId) {
+        String requestId = requestGuard.normalizeOptional(headerRequestId);
+        requestGuard.checkUnused(requestId);
         PendingEvent event = pendingEventMapper.selectById(id);
         if (event == null) {
             throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "待处理事项不存在");
@@ -189,6 +176,7 @@ public class PendingEventServiceImpl implements PendingEventService {
         }
         PendingEventVO vo = PendingEventVO.of(event, LocalDateTime.now());
         vo.setApplicationSynced(syncEventStatusOnUpdate(event.getApplicationId(), eventType));
+        requestGuard.record(requestId, "pending_event", event.getId(), "pending_event.update");
         return vo;
     }
 
@@ -245,13 +233,16 @@ public class PendingEventServiceImpl implements PendingEventService {
     @Transactional
     @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY},
             allEntries = true)
-    public void delete(String id) {
+    public void delete(String id, String headerRequestId) {
+        String requestId = requestGuard.normalizeOptional(headerRequestId);
+        requestGuard.checkUnused(requestId);
         PendingEvent event = load(id);
         int affected = pendingEventMapper.deleteById(event.getId());
         if (affected != 1) {
             throw BusinessException.internal(ErrorCodes.DELETE_FAILED, "删除失败，请稍后重试");
         }
         detachApplicationLink(event);
+        requestGuard.record(requestId, "pending_event", event.getId(), "pending_event.delete");
     }
 
     /**

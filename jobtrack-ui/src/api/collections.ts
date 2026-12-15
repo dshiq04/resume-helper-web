@@ -1,4 +1,4 @@
-import { request } from "./client";
+import { REQUEST_ID_HEADER, request } from "./client";
 import type {
   ApplicationCollection,
   ApplicationCollectionItemPage,
@@ -15,13 +15,9 @@ export interface ApplicationCollectionCreateInput {
   allowAnonymousComment: boolean;
   /** 至少选择 2 条投递。 */
   applicationIds: string[];
-  /** 前端随机生成的 UUID，作为防重复提交的唯一请求标识。 */
-  requestId: string;
 }
 
 export interface ApplicationCollectionUpdateInput {
-  /** 本次修改新生成的 UUID，用于识别重复修改请求。 */
-  requestId: string;
   name: string;
   startAt: string;
   endAt: string;
@@ -32,11 +28,16 @@ export interface ApplicationCollectionUpdateInput {
 }
 
 /** 本人端投递集管理（需登录），对应后端 ApplicationCollectionController。 */
+function requestIdHeaders(requestId?: string) {
+  return requestId ? { [REQUEST_ID_HEADER]: requestId } : undefined;
+}
+
 export const collectionApi = {
-  create(input: ApplicationCollectionCreateInput) {
+  create(input: ApplicationCollectionCreateInput, requestId?: string) {
     return request<ApplicationCollection>("/application-collections", {
       method: "POST",
       data: input,
+      headers: requestIdHeaders(requestId),
     });
   },
   list() {
@@ -45,10 +46,11 @@ export const collectionApi = {
   get(id: string) {
     return request<ApplicationCollection>(`/application-collections/${id}`);
   },
-  update(id: string, input: ApplicationCollectionUpdateInput) {
+  update(id: string, input: ApplicationCollectionUpdateInput, requestId?: string) {
     return request<ApplicationCollection>(`/application-collections/${id}`, {
       method: "PUT",
       data: input,
+      headers: requestIdHeaders(requestId),
     });
   },
   /** 投递集子项分页：搜索、按投递类型筛选。 */
@@ -65,16 +67,17 @@ export const collectionApi = {
       `/application-collections/${id}/items?${search.toString()}`,
     );
   },
-  addItems(id: string, applicationIds: string[]) {
+  addItems(id: string, applicationIds: string[], requestId?: string) {
     return request<{ added: number }>(`/application-collections/${id}/items`, {
       method: "POST",
       data: { applicationIds },
+      headers: requestIdHeaders(requestId),
     });
   },
-  removeItem(id: string, itemId: string) {
+  removeItem(id: string, itemId: string, requestId?: string) {
     return request<{ deleted: number }>(
       `/application-collections/${id}/items/${itemId}`,
-      { method: "DELETE" },
+      { method: "DELETE", headers: requestIdHeaders(requestId) },
     );
   },
 };

@@ -142,11 +142,8 @@ export function PendingEventFormModal({
           return;
         }
         saved = adminUserId
-          ? await adminApi.createUserPendingEvent(adminUserId, {
-              ...payload,
-              requestId: current,
-            })
-          : await pendingEventApi.create({ ...payload, requestId: current });
+          ? await adminApi.createUserPendingEvent(adminUserId, payload, current)
+          : await pendingEventApi.create(payload, current);
         // 提交成功后 UUID 已消费，作废防止误用。
         setRequestId(null);
       }

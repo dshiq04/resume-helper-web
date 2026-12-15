@@ -2,17 +2,15 @@ package com.jobtrack.application.service.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.jobtrack.application.mapper.ApplicationCollectionItemMapper;
-import com.jobtrack.application.mapper.ApplicationCollectionMapper;
 import com.jobtrack.application.mapper.ApplicationRecordMapper;
-import com.jobtrack.application.mapper.ShareCommentMapper;
+import com.jobtrack.application.mapper.CommentRecordMapper;
 import com.jobtrack.application.mapper.ShareLinkMapper;
 import com.jobtrack.application.pojo.dto.ShareAccessVerifyDTO;
 import com.jobtrack.application.pojo.dto.ShareCommentDTO;
 import com.jobtrack.application.pojo.dto.ShareReactionDTO;
-import com.jobtrack.application.pojo.po.ApplicationCollection;
 import com.jobtrack.application.pojo.po.ApplicationCollectionItem;
 import com.jobtrack.application.pojo.po.ApplicationRecord;
-import com.jobtrack.application.pojo.po.ShareComment;
+import com.jobtrack.application.pojo.po.CommentRecord;
 import com.jobtrack.application.pojo.po.ShareLink;
 import com.jobtrack.application.pojo.po.ShareReaction;
 import com.jobtrack.application.pojo.vo.HistoryVO;
@@ -52,9 +50,8 @@ import java.util.Set;
 public class SharePublicServiceImpl implements SharePublicService {
 
     private final ShareLinkMapper linkMapper;
-    private final ShareCommentMapper commentMapper;
+    private final CommentRecordMapper commentMapper;
     private final ApplicationRecordMapper applicationMapper;
-    private final ApplicationCollectionMapper collectionMapper;
     private final ApplicationCollectionItemMapper collectionItemMapper;
     private final ApplicationHistoryService historyService;
     private final ShareReactionStore reactionStore;
@@ -121,16 +118,12 @@ public class SharePublicServiceImpl implements SharePublicService {
      * 兼容复用单条投递展示组件的调用方。
      */
     private void fillCollection(SharedApplicationViewVO vo, ShareLink link) {
-        ApplicationCollection collection = collectionMapper.selectById(link.getCollectionId());
-        if (collection == null) {
-            throw BusinessException.notFound(ErrorCodes.COLLECTION_NOT_FOUND, "投递集不存在");
-        }
         List<ApplicationCollectionItem> items = collectionItemMapper.selectList(
                 Wrappers.<ApplicationCollectionItem>lambdaQuery()
-                        .eq(ApplicationCollectionItem::getCollectionId, collection.getId())
+                        .eq(ApplicationCollectionItem::getCollectionId, link.getId())
                         .orderByAsc(ApplicationCollectionItem::getSortOrder)
                         .orderByAsc(ApplicationCollectionItem::getCreatedAt));
-        vo.setCollectionName(collection.getName());
+        vo.setCollectionName(link.getName());
         vo.setCollectionItemCount((long) items.size());
         if (items.isEmpty()) {
             vo.setCollectionItems(List.of());
@@ -171,10 +164,11 @@ public class SharePublicServiceImpl implements SharePublicService {
         if (!Boolean.TRUE.equals(link.getAllowComment())) {
             return List.of();
         }
-        List<ShareComment> comments = commentMapper.selectList(Wrappers.<ShareComment>lambdaQuery()
-                .eq(ShareComment::getShareLinkId, link.getId())
-                .eq(ShareComment::getEnabled, true)
-                .orderByAsc(ShareComment::getCreatedAt));
+        List<CommentRecord> comments = commentMapper.selectList(Wrappers.<CommentRecord>lambdaQuery()
+                .eq(CommentRecord::getTargetType, CommentRecord.TARGET_SHARE_LINK)
+                .eq(CommentRecord::getTargetId, link.getId())
+                .eq(CommentRecord::getEnabled, true)
+                .orderByAsc(CommentRecord::getCreatedAt));
         return buildTree(comments, false, myVisitorKey(visitorId));
     }
 
@@ -190,12 +184,16 @@ public class SharePublicServiceImpl implements SharePublicService {
             throw BusinessException.forbidden(ErrorCodes.ANONYMOUS_DISABLED, "该链接未开放匿名评论");
         }
 
-        ShareComment comment = new ShareComment();
+        CommentRecord comment = new CommentRecord();
         comment.setTenantId(link.getTenantId());
-        comment.setShareLinkId(link.getId());
+        comment.setTargetType(CommentRecord.TARGET_SHARE_LINK);
+        comment.setTargetId(link.getId());
+        comment.setAnonymous(anonymous);
         if (request.getParentId() != null) {
-            ShareComment parent = commentMapper.selectById(request.getParentId());
-            if (parent == null || !link.getId().equals(parent.getShareLinkId())
+            CommentRecord parent = commentMapper.selectById(request.getParentId());
+            if (parent == null
+                    || !CommentRecord.TARGET_SHARE_LINK.equals(parent.getTargetType())
+                    || !link.getId().equals(parent.getTargetId())
                     || !Boolean.TRUE.equals(parent.getEnabled())) {
                 throw BusinessException.badRequest(ErrorCodes.PARENT_NOT_FOUND, "回复的评论不存在");
             }
@@ -284,8 +282,10 @@ public class SharePublicServiceImpl implements SharePublicService {
         // 操作模式：add 增加（默认）/ remove 减少（取消）。
         boolean removeAction = "remove".equalsIgnoreCase(request.getAction());
         if (ShareReactionStore.TARGET_COMMENT.equals(targetType)) {
-            ShareComment comment = commentMapper.selectById(request.getTargetId());
-            if (comment == null || !link.getId().equals(comment.getShareLinkId())
+            CommentRecord comment = commentMapper.selectById(request.getTargetId());
+            if (comment == null
+                    || !CommentRecord.TARGET_SHARE_LINK.equals(comment.getTargetType())
+                    || !link.getId().equals(comment.getTargetId())
                     || !Boolean.TRUE.equals(comment.getEnabled())) {
                 throw BusinessException.badRequest(ErrorCodes.COMMENT_NOT_FOUND, "评论不存在");
             }
@@ -412,15 +412,15 @@ public class SharePublicServiceImpl implements SharePublicService {
     }
 
     /** 评论按 parentId 组装为回复树；includeContact 仅本人端详情使用。 */
-    private List<SharedCommentVO> buildTree(List<ShareComment> comments, boolean includeContact,
+    private List<SharedCommentVO> buildTree(List<CommentRecord> comments, boolean includeContact,
                                             String actorKey) {
         // 只取「有头像的用户 ID」用于判断，不把用户 ID 写进响应。
         Set<String> avatarUserIds = avatarResolver.usersWithAvatar(comments.stream()
-                .map(ShareComment::getUserId)
+                .map(CommentRecord::getUserId)
                 .filter(Objects::nonNull)
                 .toList());
         Map<String, SharedCommentVO> byId = new LinkedHashMap<>();
-        for (ShareComment comment : comments) {
+        for (CommentRecord comment : comments) {
             SharedCommentVO item = SharedCommentVO.of(comment);
             item.setLikes(reactionStore.count(ShareReactionStore.TARGET_COMMENT,
                     comment.getId(), ShareReactionStore.REACTION_LIKE));
@@ -444,7 +444,7 @@ public class SharePublicServiceImpl implements SharePublicService {
             byId.put(comment.getId(), item);
         }
         List<SharedCommentVO> roots = new ArrayList<>();
-        for (ShareComment comment : comments) {
+        for (CommentRecord comment : comments) {
             SharedCommentVO item = byId.get(comment.getId());
             if (comment.getParentId() != null) {
                 SharedCommentVO parent = byId.get(comment.getParentId());
@@ -467,7 +467,7 @@ public class SharePublicServiceImpl implements SharePublicService {
 
     @Override
     public AvatarService.AvatarData commentAvatar(String commentId) {
-        ShareComment comment = commentMapper.selectById(commentId);
+        CommentRecord comment = commentMapper.selectById(commentId);
         if (comment == null || !Boolean.TRUE.equals(comment.getEnabled())) {
             throw BusinessException.notFound(ErrorCodes.COMMENT_NOT_FOUND, "评论不存在");
         }

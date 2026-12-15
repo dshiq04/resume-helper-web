@@ -5,7 +5,6 @@ import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
@@ -16,7 +15,7 @@ import java.util.List;
  * 生成投递集请求。
  *
  * <p>名称、有效期、公开方式、评论开关为必填；未公开时必须提供访问密码。
- * requestId 为前端随机生成的 UUID，数据库唯一索引用于识别二次请求。</p>
+ * 防重复提交的请求 ID 由请求头 X-Request-Id 携带，成功记录写入 request_record。</p>
  */
 @Data
 @Schema(description = "生成投递集：POST /api/application-collections 的请求体。投递集把多条投递打包成一份可分享合集，"
@@ -69,14 +68,6 @@ public class ApplicationCollectionCreateDTO {
     @NotEmpty(message = "请至少选择 2 条投递记录")
     @Size(min = 2, message = "请至少选择 2 条投递记录")
     private List<@NotBlank(message = "投递编号不能为空") String> applicationIds;
-
-    /** 前端随机生成的 UUID，作为防重复提交的唯一请求标识。 */
-    @Schema(description = "前端随机生成的 UUID，必填：落库到 request_id 唯一索引，命中已存在的标识即判定重复提交并拒绝",
-            requiredMode = Schema.RequiredMode.REQUIRED, example = "4f9c1e0a-8d43-4f6b-9b7c-2f1a3d5e6b70")
-    @NotBlank(message = "缺少唯一请求标识")
-    @Pattern(regexp = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
-            message = "请求标识格式不正确")
-    private String requestId;
 
     // 校验用的派生属性，不是请求字段，文档中隐藏。
     @AssertTrue(message = "结束时间必须晚于开始时间")

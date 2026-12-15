@@ -1,10 +1,10 @@
 package com.jobtrack.application.service.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.jobtrack.application.mapper.ShareCommentMapper;
+import com.jobtrack.application.mapper.CommentRecordMapper;
 import com.jobtrack.application.mapper.ShareLinkMapper;
 import com.jobtrack.application.mapper.ShareReactionMapper;
-import com.jobtrack.application.pojo.po.ShareComment;
+import com.jobtrack.application.pojo.po.CommentRecord;
 import com.jobtrack.application.pojo.po.ShareLink;
 import com.jobtrack.application.pojo.po.ShareReaction;
 import lombok.RequiredArgsConstructor;
@@ -25,7 +25,7 @@ import java.util.Set;
  *
  * <p>每月 1 日 03:00 执行：把 Redis 集合中的赞/踩成员合并进
  * share_reaction 明细表，并把合并后的总数回写到 share_link 与
- * share_comment 的赞/踩列，最后清理已合并的 Redis key。</p>
+ * comment_record（投递分享/投递集评论）的赞/踩列，最后清理已合并的 Redis key。</p>
  */
 @Slf4j
 @Component
@@ -35,7 +35,7 @@ public class ShareReactionMergeJob {
     private static final DateTimeFormatter MONTH_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM");
 
     private final ShareLinkMapper linkMapper;
-    private final ShareCommentMapper commentMapper;
+    private final CommentRecordMapper commentMapper;
     private final ShareReactionMapper reactionMapper;
     private final ShareReactionStore reactionStore;
 
@@ -58,8 +58,9 @@ public class ShareReactionMergeJob {
             linkMapper.updateById(link);
         }
 
-        List<ShareComment> comments = commentMapper.selectList(Wrappers.<ShareComment>lambdaQuery());
-        for (ShareComment comment : comments) {
+        List<CommentRecord> comments = commentMapper.selectList(Wrappers.<CommentRecord>lambdaQuery()
+                .eq(CommentRecord::getTargetType, CommentRecord.TARGET_SHARE_LINK));
+        for (CommentRecord comment : comments) {
             reactionStore.mergeTarget(ShareReactionStore.TARGET_COMMENT, comment.getId(),
                     comment.getTenantId(), month, existingKeys);
             comment.setLikes(reactionStore.count(

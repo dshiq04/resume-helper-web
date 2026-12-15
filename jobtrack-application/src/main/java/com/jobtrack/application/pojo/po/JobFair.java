@@ -31,12 +31,6 @@ public class JobFair {
     @JsonIgnore
     private String tenantId;
 
-    /** 前端生成的唯一请求标识，数据库唯一索引用于防止重复提交。 */
-    @Schema(description = "前端生成的唯一请求标识（UUID），数据库唯一索引用于拦截重复提交；"
-            + "关闭新增窗口后前端作废该标识并重新生成", example = "6f1c1b2e-5a4d-4c9f-9a77-2d0e8f3c4b51")
-    @TableField("request_id")
-    private String requestId;
-
     @Schema(description = "招聘会名称，必填，最长 128 字符", example = "2027 届秋季校园招聘会")
     private String name;
 
