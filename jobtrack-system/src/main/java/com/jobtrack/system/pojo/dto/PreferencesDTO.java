@@ -1,6 +1,8 @@
 package com.jobtrack.system.pojo.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import lombok.Data;
 
 @Data
@@ -14,5 +16,7 @@ public class PreferencesDTO {
 
     @Schema(description = "闲置锁定时长，单位分钟，取值 1-240，默认 15；超出范围报"
             + "「闲置时长需在 1-240 分钟之间」，不传表示保持原值", example = "15")
+    @Min(value = 1, message = "闲置时长需在 1-240 分钟之间")
+    @Max(value = 240, message = "闲置时长需在 1-240 分钟之间")
     private Integer idleLockMinutes;
 }

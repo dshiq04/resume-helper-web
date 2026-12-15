@@ -34,6 +34,8 @@ import com.jobtrack.system.mapper.SysTenantMapper;
 import com.jobtrack.system.mapper.SysUserMapper;
 import com.jobtrack.system.security.AuthPrincipal;
 import com.jobtrack.system.security.JwtService;
+import com.jobtrack.system.security.LoginAttemptService;
+import com.jobtrack.system.security.PasswordPolicy;
 import com.jobtrack.system.security.SessionInfo;
 import com.jobtrack.system.security.SessionService;
 import com.jobtrack.system.messaging.AsyncTaskPublisher;
@@ -77,6 +79,7 @@ public class AuthServiceImpl implements AuthService {
     private final AsyncTaskPublisher publisher;
     private final AppProperties appProperties;
     private final MaintenanceService maintenanceService;
+    private final LoginAttemptService loginAttemptService;
 
     private static final int MFA_MAX_ATTEMPTS = 5;
     private static final String MFA_USED_PREFIX = "mfa:used:";
@@ -86,6 +89,8 @@ public class AuthServiceImpl implements AuthService {
     public AuthVO login(LoginDTO request) {
         captchaService.verify(request.getCaptchaId(), request.getCaptchaCode());
         String username = normalizeUsername(request.getUsername());
+        // 同一账号连续密码错误达到阈值后临时锁定（Redis 多实例共享）。
+        loginAttemptService.checkNotLocked(username);
         // 查询用户时直接排除已注销账号：注销账号视同不存在（返回用户名或密码错误）。
         // 唯一性改为逻辑判断后可能存在注销+新注册同名行，取第一条有效记录。
         SysUser user = userMapper.selectOne(Wrappers.<SysUser>lambdaQuery()
@@ -95,8 +100,10 @@ public class AuthServiceImpl implements AuthService {
                 .orderByAsc(SysUser::getId)
                 .last("LIMIT 1"));
         if (user == null || !passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
+            loginAttemptService.recordFailure(username);
             throw BusinessException.unauthorized(ErrorCodes.INVALID_CREDENTIALS, INVALID_CREDENTIALS_MESSAGE);
         }
+        loginAttemptService.reset(username);
         if (!Boolean.TRUE.equals(user.getEnabled())) {
             throw BusinessException.forbidden(ErrorCodes.ACCOUNT_DISABLED, "该账号已被停用");
         }
@@ -237,6 +244,7 @@ public class AuthServiceImpl implements AuthService {
                 || !request.getPassword().equals(request.getConfirmPassword())) {
             throw BusinessException.badRequest(ErrorCodes.PASSWORD_MISMATCH, "两次输入的密码不一致");
         }
+        PasswordPolicy.validate(request.getPassword());
         String username = normalizeUsername(request.getUsername());
         if (!USERNAME_PATTERN.matcher(username).matches()) {
             throw BusinessException.badRequest(ErrorCodes.INVALID_USERNAME,
@@ -343,6 +351,7 @@ public class AuthServiceImpl implements AuthService {
         if (request.getCurrentPassword().equals(request.getNewPassword())) {
             throw BusinessException.badRequest(ErrorCodes.SAME_PASSWORD, "新密码不能与当前密码相同");
         }
+        PasswordPolicy.validate(request.getNewPassword());
         UserProfile profile = profileMapper.selectByUserIdIgnoreTenant(principal.id());
         String storedPhone = profile == null ? "" : clean(profile.getPhone());
         String storedEmail = profile == null ? "" : clean(profile.getEmail());
@@ -414,9 +423,7 @@ public class AuthServiceImpl implements AuthService {
                 || !request.getNewPassword().equals(request.getConfirmPassword())) {
             throw BusinessException.badRequest(ErrorCodes.PASSWORD_MISMATCH, "两次输入的密码不一致");
         }
-        if (request.getNewPassword().length() < 6 || request.getNewPassword().length() > 18) {
-            throw BusinessException.badRequest(ErrorCodes.INVALID_PASSWORD, "密码长度需为 6-18 位");
-        }
+        PasswordPolicy.validate(request.getNewPassword());
         user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
         userMapper.updateById(user);
         // 先同步删除本机会话，立即生效；再发送异步消息清理其他实例的会话缓存。

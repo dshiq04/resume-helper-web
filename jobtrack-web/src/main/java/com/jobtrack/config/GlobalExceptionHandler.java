@@ -39,8 +39,7 @@ public class GlobalExceptionHandler {
                                        HttpServletResponse response) {
         if (exception.getStatus() >= 500
                 && !ErrorCodes.MAINTENANCE.equalsIgnoreCase(exception.getCode())) {
-            // 显式打印堆栈，确保异常在控制台/各级别日志中都能被直接看到。
-            exception.printStackTrace();
+            // 通过日志框架输出异常堆栈（受日志级别与脱敏配置控制），不再 printStackTrace。
             log.error("业务异常 {} {}: status={}, code={}, message={}",
                     request.getMethod(), request.getRequestURI(), exception.getStatus(),
                     exception.getCode(), exception.getMessage(), exception);
@@ -181,9 +180,8 @@ public class GlobalExceptionHandler {
                     request.getRequestURI(), exception.getMessage());
             return null;
         }
+        // 通过日志框架输出完整堆栈，避免 printStackTrace 绕过日志级别与脱敏配置。
         log.error("未处理的异常 {} {}", request.getMethod(), request.getRequestURI(), exception);
-        // 需求要求异常同时输出完整堆栈，便于在控制台直接定位。
-        exception.printStackTrace();
         response.setStatus(HttpStatus.INTERNAL_SERVER_ERROR.value());
         return Result.error(HttpStatus.INTERNAL_SERVER_ERROR.value(),
                 MessageUtils.get(ErrorMessage.SERVER_ERROR, "服务器开小差了，请稍后再试"));

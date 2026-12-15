@@ -282,39 +282,66 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
             throw BusinessException.badRequest(ErrorCodes.IDS_REQUIRED, "请至少选择 1 条投递记录");
         }
         ShareLink collection = requireCollection(id);
-        int inserted = 0;
+        // ① 批量查出投递记录，避免循环 selectById。
+        Map<String, ApplicationRecord> records = new HashMap<>();
+        for (ApplicationRecord record : applicationMapper.selectByIds(applicationIds)) {
+            records.put(record.getId(), record);
+        }
         for (String applicationId : applicationIds) {
-            // ① 投递记录必须真实存在。
-            ApplicationRecord record = applicationMapper.selectById(applicationId);
-            if (record == null) {
+            if (!records.containsKey(applicationId)) {
                 throw BusinessException.notFound(ErrorCodes.APPLICATION_NOT_FOUND,
                         "投递记录不存在：" + applicationId);
             }
-            // ② 该投递不能已经在该投递集中。
-            Long existing = itemMapper.selectCount(Wrappers.<ApplicationCollectionItem>lambdaQuery()
-                    .eq(ApplicationCollectionItem::getCollectionId, collection.getId())
-                    .eq(ApplicationCollectionItem::getApplicationId, applicationId));
-            if (existing != null && existing > 0) {
-                throw BusinessException.conflict(ErrorCodes.APPLICATION_ALREADY_IN_COLLECTION,
-                        "该投递已在投递集中：" + record.getCompanyName());
+        }
+        // ② 一次查出已有子项与最大排序号，避免循环 selectCount / nextSortOrder。
+        List<ApplicationCollectionItem> existingItems = itemMapper.selectList(
+                Wrappers.<ApplicationCollectionItem>lambdaQuery()
+                        .eq(ApplicationCollectionItem::getCollectionId, collection.getId())
+                        .in(ApplicationCollectionItem::getApplicationId, applicationIds));
+        Set<String> existingIds = new LinkedHashSet<>();
+        int nextOrder = 0;
+        for (ApplicationCollectionItem item : existingItems) {
+            existingIds.add(item.getApplicationId());
+            if (item.getSortOrder() != null) {
+                nextOrder = Math.max(nextOrder, item.getSortOrder() + 1);
             }
+        }
+        if (!existingIds.isEmpty()) {
+            String applicationId = existingIds.iterator().next();
+            ApplicationRecord record = records.get(applicationId);
+            throw BusinessException.conflict(ErrorCodes.APPLICATION_ALREADY_IN_COLLECTION,
+                    "该投递已在投递集中：" + (record == null ? applicationId : record.getCompanyName()));
+        }
+        // ③ 补齐已存在子项之后的排序号，再批量插入。
+        ApplicationCollectionItem last = itemMapper.selectOne(
+                Wrappers.<ApplicationCollectionItem>lambdaQuery()
+                        .eq(ApplicationCollectionItem::getCollectionId, collection.getId())
+                        .orderByDesc(ApplicationCollectionItem::getSortOrder)
+                        .last("LIMIT 1"));
+        if (last != null && last.getSortOrder() != null) {
+            nextOrder = Math.max(nextOrder, last.getSortOrder() + 1);
+        }
+        List<ApplicationCollectionItem> items = new ArrayList<>(applicationIds.size());
+        for (String applicationId : applicationIds) {
             ApplicationCollectionItem item = new ApplicationCollectionItem();
             item.setTenantId(TenantContext.require());
             item.setCollectionId(collection.getId());
             item.setApplicationId(applicationId);
-            item.setSortOrder(nextSortOrder(collection.getId()));
-            int affected;
-            try {
-                affected = itemMapper.insert(item);
-            } catch (DuplicateKeyException exception) {
-                throw BusinessException.conflict(ErrorCodes.APPLICATION_ALREADY_IN_COLLECTION,
-                        "该投递已在投递集中：" + record.getCompanyName());
-            }
-            if (affected != 1) {
-                throw BusinessException.internal(ErrorCodes.COLLECTION_ITEM_INSERT_FAILED,
-                        "新增投递失败，已回滚");
-            }
-            inserted++;
+            item.setSortOrder(nextOrder++);
+            items.add(item);
+        }
+        int inserted;
+        try {
+            inserted = itemMapper.insert(items);
+        } catch (DuplicateKeyException exception) {
+            String applicationId = applicationIds.get(0);
+            ApplicationRecord record = records.get(applicationId);
+            throw BusinessException.conflict(ErrorCodes.APPLICATION_ALREADY_IN_COLLECTION,
+                    "该投递已在投递集中：" + (record == null ? applicationId : record.getCompanyName()));
+        }
+        if (inserted != items.size()) {
+            throw BusinessException.internal(ErrorCodes.COLLECTION_ITEM_INSERT_FAILED,
+                    "新增投递失败，已回滚");
         }
         requestGuard.record(requestId, "collection", collection.getId(), "collection.items.add");
         return inserted;

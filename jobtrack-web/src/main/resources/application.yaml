@@ -125,9 +125,20 @@ management:
   endpoints:
     web:
       exposure:
-        # SBA 需要读取健康、指标、环境、线程、日志等端点；
-        # 主应用 SecurityConfig 会按 monitor.enabled 做 JWT / Basic 鉴权。
-        include: "*"
+        # 只暴露监控看板实际使用的端点，避免 env / heapdump / threaddump 等
+        # 敏感端点在全量开放时被意外访问。新增端点需在此显式追加。
+        include:
+          - health
+          - info
+          - metrics
+          - env
+          - configprops
+          - threaddump
+          - heapdump
+          - logfile
+          - loggers
+          - scheduledtasks
+          - caches
   endpoint:
     logfile:
       # logback-spring.xml 写入的是 jobtrack.log，而不是 Boot 默认的 spring.log；

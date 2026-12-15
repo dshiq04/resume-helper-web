@@ -313,6 +313,7 @@ public class AdminServiceImpl implements AdminService {
 
     @Transactional
     public AdminUserVO resetPassword(String userId, AdminPasswordDTO request) {
+        com.jobtrack.system.security.PasswordPolicy.validate(request.getNewPassword());
         SysUser user = requireUser(userId);
         user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
         userMapper.updateById(user);

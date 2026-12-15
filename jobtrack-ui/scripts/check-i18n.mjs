@@ -65,38 +65,13 @@ function keysFrom(file, marker) {
   return keysOf(extractBlock(read(file), marker));
 }
 
-const i18n = "src/i18n.tsx";
 const languages = {
-  "zh-CN": [
-    keysFrom(i18n, "const zh: Record"),
-    keysFrom("src/i18n/admin.ts", "export const adminZh"),
-    keysFrom("src/i18n/jobFair.ts", "export const jobFairZh"),
-  ],
-  "zh-TW": [
-    keysFrom("src/i18n/zhTW.ts", "export const zhTW"),
-    keysFrom("src/i18n/admin.ts", "export const adminZhTW"),
-    keysFrom("src/i18n/jobFair.ts", "export const jobFairZhTW"),
-  ],
-  en: [
-    keysFrom(i18n, "const en: Record"),
-    keysFrom("src/i18n/admin.ts", "export const adminEn"),
-    keysFrom("src/i18n/jobFair.ts", "export const jobFairEn"),
-  ],
-  ja: [
-    keysFrom("src/i18n/extra.ts", "export const ja"),
-    keysFrom("src/i18n/adminJa.ts", "export const adminJa"),
-    keysFrom("src/i18n/jobFair.ts", "export const jobFairJa"),
-  ],
-  ko: [
-    keysFrom("src/i18n/extra.ts", "export const ko"),
-    keysFrom("src/i18n/adminKo.ts", "export const adminKo"),
-    keysFrom("src/i18n/jobFair.ts", "export const jobFairKo"),
-  ],
-  ru: [
-    keysFrom("src/i18n/extra.ts", "export const ru"),
-    keysFrom("src/i18n/adminRu.ts", "export const adminRu"),
-    keysFrom("src/i18n/jobFair.ts", "export const jobFairRu"),
-  ],
+  "zh-CN": [keysFrom("src/i18n/locales/zh-CN.ts", "const dictionary")],
+  "zh-TW": [keysFrom("src/i18n/locales/zh-TW.ts", "const dictionary")],
+  en: [keysFrom("src/i18n/locales/en.ts", "const dictionary")],
+  ja: [keysFrom("src/i18n/locales/ja.ts", "const dictionary")],
+  ko: [keysFrom("src/i18n/locales/ko.ts", "const dictionary")],
+  ru: [keysFrom("src/i18n/locales/ru.ts", "const dictionary")],
 };
 
 const merged = Object.fromEntries(

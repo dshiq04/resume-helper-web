@@ -1,5 +1,6 @@
 package com.jobtrack.application.controller;
 
+import com.jobtrack.application.pojo.dto.IdsDTO;
 import com.jobtrack.application.pojo.dto.ShareLinkCreateDTO;
 import com.jobtrack.application.pojo.dto.ShareLinkUpdateDTO;
 import com.jobtrack.application.pojo.vo.ShareLinkDetailVO;
@@ -7,6 +8,7 @@ import com.jobtrack.application.pojo.vo.ShareLinkInfoVO;
 import com.jobtrack.application.pojo.vo.ShareLinkManageVO;
 import com.jobtrack.application.pojo.vo.ShareLinkVO;
 import com.jobtrack.application.service.ShareLinkService;
+import com.jobtrack.common.api.PageResult;
 import com.jobtrack.common.api.Result;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -22,6 +24,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -77,8 +80,12 @@ public class ShareLinkController {
             管理页：当前工作区创建、管理的全部分享链接（含投递摘要与赞/踩/评论计数）。
             同时包含投递分享与投递集分享，未公开链接会返回是否已设置密码，便于列表提示补设。""")
     @GetMapping("/share-links")
-    public Result<List<ShareLinkManageVO>> listAll() {
-        return Result.success(shareLinkService.listAll());
+    public Result<PageResult<ShareLinkManageVO>> listAll(
+            @Parameter(description = "页码，从 1 开始", example = "1")
+            @RequestParam(defaultValue = "1") int page,
+            @Parameter(description = "每页条数，最大 100", example = "10")
+            @RequestParam(defaultValue = "10") int pageSize) {
+        return Result.success(shareLinkService.listAll(page, pageSize));
     }
 
     /** 修改链接：限时范围、公开方式、评论/匿名评论开关、启用状态。 */
@@ -132,6 +139,36 @@ public class ShareLinkController {
             @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId) {
         shareLinkService.delete(uuid, requestId);
         return Result.success(Map.of("deleted", 1));
+    }
+
+    @Operation(summary = "批量关闭分享链接", operationId = "batchRevokeShareLinks",
+            description = "单事务批量关闭；已关闭的链接幂等跳过。requestId 来自请求头 X-Request-Id。")
+    @PostMapping("/share-links/batch-close")
+    public Result<Map<String, Object>> batchRevoke(
+            @Parameter(hidden = true)
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
+            @Valid @RequestBody IdsDTO request) {
+        return Result.success(shareLinkService.batchRevoke(request.getIds(), requestId));
+    }
+
+    @Operation(summary = "批量重新开启分享链接", operationId = "batchReopenShareLinks",
+            description = "单事务批量开启；任一链接未公开且缺少访问密码时整体回滚。")
+    @PostMapping("/share-links/batch-reopen")
+    public Result<Map<String, Object>> batchReopen(
+            @Parameter(hidden = true)
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
+            @Valid @RequestBody IdsDTO request) {
+        return Result.success(shareLinkService.batchReopen(request.getIds(), requestId));
+    }
+
+    @Operation(summary = "批量删除分享链接", operationId = "batchDeleteShareLinks",
+            description = "单事务批量删除；任一链接仍启用或不存在时整体回滚，禁用状态检查同单条删除。")
+    @PostMapping("/share-links/batch-delete")
+    public Result<Map<String, Object>> batchDelete(
+            @Parameter(hidden = true)
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
+            @Valid @RequestBody IdsDTO request) {
+        return Result.success(shareLinkService.batchDelete(request.getIds(), requestId));
     }
 
     /** 链接详情：分享记录基础字段 + 评论树（含每条的赞/踩计数与匿名联系方式）。 */

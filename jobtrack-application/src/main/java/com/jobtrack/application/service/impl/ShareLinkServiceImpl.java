@@ -1,6 +1,7 @@
 package com.jobtrack.application.service.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.jobtrack.application.mapper.ApplicationCollectionItemMapper;
 import com.jobtrack.application.mapper.ApplicationRecordMapper;
 import com.jobtrack.application.mapper.CommentRecordMapper;
@@ -19,6 +20,7 @@ import com.jobtrack.application.pojo.vo.ShareLinkManageVO;
 import com.jobtrack.application.pojo.vo.SharedCommentVO;
 import com.jobtrack.application.pojo.vo.ShareLinkVO;
 import com.jobtrack.application.service.ShareLinkService;
+import com.jobtrack.common.api.PageResult;
 import com.jobtrack.common.context.TenantContext;
 import com.jobtrack.common.exception.BusinessException;
 import com.jobtrack.common.exception.ErrorCodes;
@@ -132,16 +134,22 @@ public class ShareLinkServiceImpl implements ShareLinkService {
 
     /**
      * 管理页列表：当前租户创建的全部分享链接，按创建时间降序。
-     * 附投递摘要与合并后的赞/踩计数、评论条数。
+     * 附投递摘要与合并后的赞/踩计数、评论条数；支持分页。
      */
     @Override
-    public List<ShareLinkManageVO> listAll() {
-        List<ShareLink> links = linkMapper.selectList(Wrappers.<ShareLink>lambdaQuery()
-                .eq(ShareLink::getTenantId, TenantContext.require())
-                .orderByDesc(ShareLink::getCreatedAt));
+    public PageResult<ShareLinkManageVO> listAll(int page, int pageSize) {
+        int currentPage = Math.max(1, page);
+        int currentSize = Math.min(Math.max(1, pageSize), 100);
+        Page<ShareLink> pageResult = linkMapper.selectPage(new Page<>(currentPage, currentSize),
+                Wrappers.<ShareLink>lambdaQuery()
+                        .eq(ShareLink::getTenantId, TenantContext.require())
+                        .orderByDesc(ShareLink::getCreatedAt)
+                        .orderByDesc(ShareLink::getId));
+        List<ShareLink> links = pageResult.getRecords();
         if (links.isEmpty()) {
-            return List.of();
+            return PageResult.of(List.of(), pageResult.getTotal(), currentPage, currentSize);
         }
+        List<String> linkIds = links.stream().map(ShareLink::getId).toList();
 
         Set<String> applicationIds = new HashSet<>();
         Set<String> collectionIds = new HashSet<>();
@@ -167,15 +175,19 @@ public class ShareLinkServiceImpl implements ShareLinkService {
                 collectionItemCounts.merge(item.getCollectionId(), 1L, Long::sum);
             }
         }
-        // 评论计数：统一评论表中按目标类型 share_link + target_id 分组统计未删除的评论。
+        // 评论计数：只统计当前页链接 ID 集合，避免扫描租户下全部评论。
         Map<String, Long> commentCounts = new HashMap<>();
         for (CommentRecord comment : commentMapper.selectList(Wrappers.<CommentRecord>lambdaQuery()
                 .eq(CommentRecord::getTenantId, TenantContext.require())
                 .eq(CommentRecord::getTargetType, CommentRecord.TARGET_SHARE_LINK)
                 .eq(CommentRecord::getEnabled, true)
+                .in(CommentRecord::getTargetId, linkIds)
                 .select(CommentRecord::getTargetId))) {
             commentCounts.merge(comment.getTargetId(), 1L, Long::sum);
         }
+        // 赞/踩计数：一次查询 + 批量读取 Redis，避免每条链接 2 次 SQL。
+        Map<String, long[]> reactionCounts = reactionStore.countByTargets(
+                ShareReactionStore.TARGET_LINK, linkIds);
 
         List<ShareLinkManageVO> result = new ArrayList<>();
         for (ShareLink link : links) {
@@ -201,14 +213,13 @@ public class ShareLinkServiceImpl implements ShareLinkService {
                 }
             }
             // 管理页看到的赞/踩是合并视图（MySQL 明细 + Redis 未合并成员）。
-            vo.setTotalLikes(reactionStore.count(ShareReactionStore.TARGET_LINK,
-                    link.getId(), ShareReactionStore.REACTION_LIKE));
-            vo.setTotalDislikes(reactionStore.count(ShareReactionStore.TARGET_LINK,
-                    link.getId(), ShareReactionStore.REACTION_DISLIKE));
+            long[] counts = reactionCounts.get(link.getId());
+            vo.setTotalLikes(counts == null ? 0L : counts[0]);
+            vo.setTotalDislikes(counts == null ? 0L : counts[1]);
             vo.setCommentCount(commentCounts.getOrDefault(link.getId(), 0L));
             result.add(vo);
         }
-        return result;
+        return PageResult.of(result, pageResult.getTotal(), currentPage, currentSize);
     }
 
     /**
@@ -296,6 +307,105 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         stateCache.evict(shareUuid);
     }
 
+    @Override
+    @Transactional
+    public Map<String, Object> batchRevoke(List<String> uuids, String headerRequestId) {
+        String requestId = requestGuard.normalizeOptional(headerRequestId);
+        requestGuard.checkUnused(requestId);
+        List<String> normalized = normalizeUuids(uuids);
+        List<String> changed = new ArrayList<>();
+        for (String uuid : normalized) {
+            ShareLink link = requireOwnedLink(uuid);
+            if (!Boolean.TRUE.equals(link.getEnabled())) {
+                // 已关闭的链接幂等跳过，不重复写库。
+                continue;
+            }
+            link.setEnabled(false);
+            link.setUpdatedAt(LocalDateTime.now());
+            int updated = linkMapper.updateById(link);
+            if (updated != 1) {
+                throw BusinessException.internal(ErrorCodes.SHARE_LINK_UPDATE_FAILED,
+                        "分享链接关闭失败，请稍后重试");
+            }
+            stateCache.evict(uuid);
+            changed.add(link.getId());
+        }
+        if (!changed.isEmpty() || requestId != null) {
+            requestGuard.record(requestId, "share_link", requestGuard.joinTargetIds(changed),
+                    "share_link.batch.revoke");
+        }
+        return Map.of("revoked", changed.size());
+    }
+
+    @Override
+    @Transactional
+    public Map<String, Object> batchReopen(List<String> uuids, String headerRequestId) {
+        String requestId = requestGuard.normalizeOptional(headerRequestId);
+        requestGuard.checkUnused(requestId);
+        List<String> normalized = normalizeUuids(uuids);
+        List<String> changed = new ArrayList<>();
+        for (String uuid : normalized) {
+            ShareLink link = requireOwnedLink(uuid);
+            if (Boolean.TRUE.equals(link.getEnabled())) {
+                continue;
+            }
+            if (!Boolean.TRUE.equals(link.getIsPublic())
+                    && normalizePassword(link.getPassword()) == null) {
+                throw BusinessException.badRequest(ErrorCodes.SHARE_PASSWORD_REQUIRED,
+                        "非公开链接必须设置访问密码");
+            }
+            link.setEnabled(true);
+            link.setUpdatedAt(LocalDateTime.now());
+            int updated = linkMapper.updateById(link);
+            if (updated != 1) {
+                throw BusinessException.internal(ErrorCodes.SHARE_LINK_UPDATE_FAILED,
+                        "分享链接重新开启失败，请稍后重试");
+            }
+            stateCache.evict(uuid);
+            changed.add(link.getId());
+        }
+        if (!changed.isEmpty() || requestId != null) {
+            requestGuard.record(requestId, "share_link", requestGuard.joinTargetIds(changed),
+                    "share_link.batch.reopen");
+        }
+        return Map.of("reopened", changed.size());
+    }
+
+    @Override
+    @Transactional
+    public Map<String, Object> batchDelete(List<String> uuids, String headerRequestId) {
+        String requestId = requestGuard.normalizeOptional(headerRequestId);
+        requestGuard.checkUnused(requestId);
+        List<String> normalized = normalizeUuids(uuids);
+        List<String> deleted = new ArrayList<>();
+        for (String uuid : normalized) {
+            ShareLink link = requireOwnedLink(uuid);
+            deleteInternal(link);
+            deleted.add(link.getId());
+        }
+        requestGuard.record(requestId, "share_link", requestGuard.joinTargetIds(deleted),
+                "share_link.batch.delete");
+        return Map.of("deleted", deleted.size());
+    }
+
+    private List<String> normalizeUuids(List<String> uuids) {
+        if (uuids == null) {
+            throw BusinessException.badRequest(ErrorCodes.IDS_REQUIRED, "请至少选择 1 条分享链接");
+        }
+        List<String> result = uuids.stream()
+                .filter(uuid -> uuid != null && !uuid.isBlank())
+                .map(String::trim)
+                .distinct()
+                .toList();
+        if (result.isEmpty()) {
+            throw BusinessException.badRequest(ErrorCodes.IDS_REQUIRED, "请至少选择 1 条分享链接");
+        }
+        if (result.size() > 200) {
+            throw BusinessException.badRequest(ErrorCodes.TOO_MANY_IDS, "单次最多操作 200 条分享链接");
+        }
+        return result;
+    }
+
     /**
      * 删除分享链接（硬删除）：连带删除评论、赞踩明细与投递集子项，并清理 Redis 中的
      * 门禁状态缓存与赞踩集合。
@@ -307,6 +417,13 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         requestGuard.checkUnused(requestId);
         // ① 链接存在（含归属校验），否则 404。
         ShareLink link = requireOwnedLink(shareUuid);
+        deleteInternal(link);
+        requestGuard.record(requestId, "share_link", link.getId(), "share_link.delete");
+    }
+
+    /** 删除单条链接的业务实现（不含 requestId 记录，供单条与批量接口复用）。 */
+    private void deleteInternal(ShareLink link) {
+        String shareUuid = link.getShareUuid();
         boolean collectionShare = ShareLink.TYPE_COLLECTION.equals(link.getShareType());
         if (!collectionShare) {
             // 单条投递分享：关联投递记录必须存在。
@@ -370,7 +487,6 @@ public class ShareLinkServiceImpl implements ShareLinkService {
             throw BusinessException.conflict(ErrorCodes.LINK_DELETE_FAILED,
                     "分享链接删除失败，已回滚");
         }
-        requestGuard.record(requestId, "share_link", link.getId(), "share_link.delete");
         // 删除后门禁状态立即失效（TTL 兜底之外的双保险）。
         stateCache.evict(shareUuid);
     }
@@ -391,15 +507,18 @@ public class ShareLinkServiceImpl implements ShareLinkService {
                 .toList());
         Map<String, SharedCommentVO> byId = new LinkedHashMap<>();
         List<SharedCommentVO> roots = new ArrayList<>();
+        // 一次性统计当前链接全部评论的赞/踩，避免每条评论 2 次查询。
+        Map<String, long[]> commentReactions = reactionStore.countByTargets(
+                ShareReactionStore.TARGET_COMMENT,
+                comments.stream().map(CommentRecord::getId).toList());
         for (CommentRecord comment : comments) {
             SharedCommentVO item = SharedCommentVO.of(comment);
             if (comment.getUserId() != null && avatarUserIds.contains(comment.getUserId())) {
                 item.setAvatarUrl(CommentAvatarResolver.avatarUrl(comment.getId()));
             }
-            item.setLikes(reactionStore.count(ShareReactionStore.TARGET_COMMENT,
-                    comment.getId(), ShareReactionStore.REACTION_LIKE));
-            item.setDislikes(reactionStore.count(ShareReactionStore.TARGET_COMMENT,
-                    comment.getId(), ShareReactionStore.REACTION_DISLIKE));
+            long[] counts = commentReactions.get(comment.getId());
+            item.setLikes(counts == null ? 0L : counts[0]);
+            item.setDislikes(counts == null ? 0L : counts[1]);
             item.setContact(comment.getContact());
             byId.put(comment.getId(), item);
         }

@@ -103,7 +103,7 @@ public class ApplicationImportServiceImpl implements ApplicationImportService {
                     .doWrite(rows);
             return output.toByteArray();
         } catch (Exception exception) {
-            exception.printStackTrace();
+            log.error("导出投递台账失败", exception);
             throw BusinessException.internal(ErrorCodes.EXPORT_FAILED, "导出投递台账失败");
         }
     }
@@ -148,7 +148,7 @@ public class ApplicationImportServiceImpl implements ApplicationImportService {
                     .writeValueAsString(exportRecords(categories, from, to));
             return json.getBytes(StandardCharsets.UTF_8);
         } catch (Exception exception) {
-            exception.printStackTrace();
+            log.error("导出投递台账 JSON 失败", exception);
             throw BusinessException.internal(ErrorCodes.EXPORT_FAILED, "导出 JSON 失败");
         }
     }

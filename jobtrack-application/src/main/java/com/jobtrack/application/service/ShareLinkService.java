@@ -6,6 +6,7 @@ import com.jobtrack.application.pojo.vo.ShareLinkDetailVO;
 import com.jobtrack.application.pojo.vo.ShareLinkInfoVO;
 import com.jobtrack.application.pojo.vo.ShareLinkManageVO;
 import com.jobtrack.application.pojo.vo.ShareLinkVO;
+import com.jobtrack.common.api.PageResult;
 
 import java.util.List;
 
@@ -20,8 +21,8 @@ public interface ShareLinkService {
     /** 指定投递的全部分享链接。 */
     List<ShareLinkVO> list(String applicationId);
 
-    /** 当前租户创建、管理的全部分享链接（含投递摘要与赞/踩/评论计数）。 */
-    List<ShareLinkManageVO> listAll();
+    /** 当前租户创建、管理的全部分享链接（含投递摘要与赞/踩/评论计数），分页返回。 */
+    PageResult<ShareLinkManageVO> listAll(int page, int pageSize);
 
     /** 修改链接：限时范围、公开方式、评论与匿名评论开关、启用/关闭。requestId 来自请求头 X-Request-Id。 */
     ShareLinkVO update(String shareUuid, ShareLinkUpdateDTO request, String requestId);
@@ -38,6 +39,15 @@ public interface ShareLinkService {
      * 删除步骤受影响条数与预期不符时抛异常，由事务统一回滚。</p>
      */
     void delete(String shareUuid, String requestId);
+
+    /** 批量关闭分享链接：单事务执行，同一 requestId 整体幂等。 */
+    java.util.Map<String, Object> batchRevoke(List<String> uuids, String requestId);
+
+    /** 批量重新开启分享链接：单事务执行，未公开且缺少密码的链接会被拒绝并整体回滚。 */
+    java.util.Map<String, Object> batchReopen(List<String> uuids, String requestId);
+
+    /** 批量删除分享链接：单事务执行，任一链接仍启用或不存在时整体回滚。 */
+    java.util.Map<String, Object> batchDelete(List<String> uuids, String requestId);
 
     /** 链接详情：评论树（含赞/踩人数与登录用户 ID 名单）。 */
     ShareLinkDetailVO detail(String shareUuid);

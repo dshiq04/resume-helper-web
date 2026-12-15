@@ -4,38 +4,6 @@ import { Navigate, useParams } from "react-router-dom";
 import { Spin } from "antd";
 import { useAuth } from "../context/AuthContext";
 import { AppLayout } from "../layouts/AppLayout";
-import { AccountCancelEntryPage } from "../pages/AccountCancelEntryPage";
-import { AccountCancelPage } from "../pages/AccountCancelPage";
-import { AccountPage } from "../pages/AccountPage";
-import { AccountProfilePage } from "../pages/AccountProfilePage";
-import { AccountTokensPage } from "../pages/AccountTokensPage";
-import { AccountResumePage } from "../features/profile/AccountResumePage";
-import {
-  PublicProfileCollectionsTab,
-  PublicProfileIndex,
-  PublicProfileJobFairsTab,
-  PublicProfileLayout,
-  PublicProfileResumeTab,
-  PublicProfileSharesTab,
-} from "../features/profile/PublicProfilePage";
-import { TwoFactorPage } from "../pages/TwoFactorPage";
-import { ApplicationDetailPage } from "../pages/ApplicationDetailPage";
-import { DashboardPage } from "../pages/DashboardPage";
-import { JobFairSharedPage } from "../pages/JobFairSharedPage";
-import { OverviewPage } from "../pages/OverviewPage";
-import { ResumesPage } from "../pages/ResumesPage";
-import { ShareManagePage } from "../pages/ShareManagePage";
-import { SharedApplicationPage } from "../pages/SharedApplicationPage";
-import { ServiceStatusPage } from "../pages/ServiceStatusPage";
-import { SettingsPage } from "../pages/SettingsPage";
-import { TrashPage } from "../pages/TrashPage";
-import { AdminOnlinePage } from "../pages/admin/AdminOnlinePage";
-import { AdminOperationsPage } from "../pages/admin/AdminOperationsPage";
-import { AdminPage } from "../pages/admin/AdminPage";
-import { AdminPermissionsPage } from "../pages/admin/AdminPermissionsPage";
-import { AdminMaintenancePage } from "../pages/admin/AdminMaintenancePage";
-import { AdminUserDetailPage } from "../pages/admin/AdminUserDetailPage";
-import { AdminUsersPage } from "../pages/admin/AdminUsersPage";
 import {
   canGrantPermissions,
   canManageMaintenance,
@@ -45,26 +13,6 @@ import {
   hasAdminPermission,
   isAdminUser,
 } from "../utils/permissions";
-
-// 统计页依赖 echarts（体积大且非首屏），路由级动态 import 单独分包。
-const StatisticsPage = lazy(() =>
-  import("../pages/StatisticsPage").then((module) => ({
-    default: module.StatisticsPage,
-  })),
-);
-
-// 招聘会页面依赖省市区级联数据（体积较大），同样按路由懒加载。
-const JobFairsPage = lazy(() =>
-  import("../pages/JobFairsPage").then((module) => ({
-    default: module.JobFairsPage,
-  })),
-);
-
-const JobFairDetailPage = lazy(() =>
-  import("../pages/JobFairDetailPage").then((module) => ({
-    default: module.JobFairDetailPage,
-  })),
-);
 
 /** 路由懒加载期间的兜底占位。 */
 function PageSuspense({ children }: { children: ReactNode }) {
@@ -80,6 +28,107 @@ function PageSuspense({ children }: { children: ReactNode }) {
     </Suspense>
   );
 }
+
+// 所有业务页面按路由懒加载，各自独立分包，避免进入首屏主包。
+const AccountCancelEntryPage = lazy(() =>
+  import("../pages/AccountCancelEntryPage").then((module) => ({ default: module.AccountCancelEntryPage })),
+);
+const AccountCancelPage = lazy(() =>
+  import("../pages/AccountCancelPage").then((module) => ({ default: module.AccountCancelPage })),
+);
+const AccountPage = lazy(() =>
+  import("../pages/AccountPage").then((module) => ({ default: module.AccountPage })),
+);
+const AccountProfilePage = lazy(() =>
+  import("../pages/AccountProfilePage").then((module) => ({ default: module.AccountProfilePage })),
+);
+const AccountTokensPage = lazy(() =>
+  import("../pages/AccountTokensPage").then((module) => ({ default: module.AccountTokensPage })),
+);
+const AccountResumePage = lazy(() =>
+  import("../features/profile/AccountResumePage").then((module) => ({ default: module.AccountResumePage })),
+);
+const PublicProfileLayout = lazy(() =>
+  import("../features/profile/PublicProfilePage").then((module) => ({ default: module.PublicProfileLayout })),
+);
+const PublicProfileIndex = lazy(() =>
+  import("../features/profile/PublicProfilePage").then((module) => ({ default: module.PublicProfileIndex })),
+);
+const PublicProfileResumeTab = lazy(() =>
+  import("../features/profile/PublicProfilePage").then((module) => ({ default: module.PublicProfileResumeTab })),
+);
+const PublicProfileCollectionsTab = lazy(() =>
+  import("../features/profile/PublicProfilePage").then((module) => ({ default: module.PublicProfileCollectionsTab })),
+);
+const PublicProfileSharesTab = lazy(() =>
+  import("../features/profile/PublicProfilePage").then((module) => ({ default: module.PublicProfileSharesTab })),
+);
+const PublicProfileJobFairsTab = lazy(() =>
+  import("../features/profile/PublicProfilePage").then((module) => ({ default: module.PublicProfileJobFairsTab })),
+);
+const TwoFactorPage = lazy(() =>
+  import("../pages/TwoFactorPage").then((module) => ({ default: module.TwoFactorPage })),
+);
+const ApplicationDetailPage = lazy(() =>
+  import("../pages/ApplicationDetailPage").then((module) => ({ default: module.ApplicationDetailPage })),
+);
+const DashboardPage = lazy(() =>
+  import("../pages/DashboardPage").then((module) => ({ default: module.DashboardPage })),
+);
+const JobFairSharedPage = lazy(() =>
+  import("../pages/JobFairSharedPage").then((module) => ({ default: module.JobFairSharedPage })),
+);
+const OverviewPage = lazy(() =>
+  import("../pages/OverviewPage").then((module) => ({ default: module.OverviewPage })),
+);
+const ResumesPage = lazy(() =>
+  import("../pages/ResumesPage").then((module) => ({ default: module.ResumesPage })),
+);
+const ShareManagePage = lazy(() =>
+  import("../pages/ShareManagePage").then((module) => ({ default: module.ShareManagePage })),
+);
+const SharedApplicationPage = lazy(() =>
+  import("../pages/SharedApplicationPage").then((module) => ({ default: module.SharedApplicationPage })),
+);
+const ServiceStatusPage = lazy(() =>
+  import("../pages/ServiceStatusPage").then((module) => ({ default: module.ServiceStatusPage })),
+);
+const SettingsPage = lazy(() =>
+  import("../pages/SettingsPage").then((module) => ({ default: module.SettingsPage })),
+);
+const TrashPage = lazy(() =>
+  import("../pages/TrashPage").then((module) => ({ default: module.TrashPage })),
+);
+const StatisticsPage = lazy(() =>
+  import("../pages/StatisticsPage").then((module) => ({ default: module.StatisticsPage })),
+);
+const JobFairsPage = lazy(() =>
+  import("../pages/JobFairsPage").then((module) => ({ default: module.JobFairsPage })),
+);
+const JobFairDetailPage = lazy(() =>
+  import("../pages/JobFairDetailPage").then((module) => ({ default: module.JobFairDetailPage })),
+);
+const AdminOnlinePage = lazy(() =>
+  import("../pages/admin/AdminOnlinePage").then((module) => ({ default: module.AdminOnlinePage })),
+);
+const AdminOperationsPage = lazy(() =>
+  import("../pages/admin/AdminOperationsPage").then((module) => ({ default: module.AdminOperationsPage })),
+);
+const AdminPage = lazy(() =>
+  import("../pages/admin/AdminPage").then((module) => ({ default: module.AdminPage })),
+);
+const AdminPermissionsPage = lazy(() =>
+  import("../pages/admin/AdminPermissionsPage").then((module) => ({ default: module.AdminPermissionsPage })),
+);
+const AdminMaintenancePage = lazy(() =>
+  import("../pages/admin/AdminMaintenancePage").then((module) => ({ default: module.AdminMaintenancePage })),
+);
+const AdminUserDetailPage = lazy(() =>
+  import("../pages/admin/AdminUserDetailPage").then((module) => ({ default: module.AdminUserDetailPage })),
+);
+const AdminUsersPage = lazy(() =>
+  import("../pages/admin/AdminUsersPage").then((module) => ({ default: module.AdminUsersPage })),
+);
 
 /** 管理员路由守卫：按子功能权限决定是否渲染管理员页面。 */
 function AdminRoute({ children, permission }: { children: ReactNode; permission?: string }) {
@@ -121,7 +170,11 @@ function AdminApplicationDetailRoute() {
   if (!userId) {
     return <Navigate to="/admin/users" replace />;
   }
-  return <ApplicationDetailPage adminUserId={userId} />;
+  return (
+    <PageSuspense>
+      <ApplicationDetailPage adminUserId={userId} />
+    </PageSuspense>
+  );
 }
 
 /** 管理员查看指定用户的招聘会详情，详情接口会切换到目标用户的工作区。 */
@@ -138,34 +191,37 @@ function AdminJobFairDetailRoute() {
   );
 }
 
+const page = (element: ReactNode) => <PageSuspense>{element}</PageSuspense>;
+
 /**
  * 应用路由表。
  *
  * <p>这里只维护路由属性（路径、页面元素、子路由与权限守卫），
- * 具体渲染交给 App.tsx 的 useRoutes。</p>
+ * 具体渲染交给 App.tsx 的 useRoutes。所有业务页面均按路由懒加载，
+ * 避免非首屏页面（管理后台、分享管理、简历库等）进入首屏主包。</p>
  */
 export const appRoutes: RouteObject[] = [
   // 已登录时访问登录/注册页，回到工作台（或 next 参数指向的页面）。
   { path: "/login", element: <LoginRedirect /> },
   { path: "/register", element: <LoginRedirect /> },
   // 申请注销是独立整页，不套控制台外壳。
-  { path: "/account/cancel/flow", element: <AccountCancelPage /> },
+  { path: "/account/cancel/flow", element: page(<AccountCancelPage />) },
   // 分享页是公开只读页面：访客无需登录即可查看，不套控制台外壳。
-  { path: "resume-detail/:uuid", element: <SharedApplicationPage /> },
+  { path: "resume-detail/:uuid", element: page(<SharedApplicationPage />) },
   // 招聘会公开页同样无需登录，只读查看招聘会、意向企业与评论。
-  { path: "job-fair-share/:uuid", element: <JobFairSharedPage /> },
+  { path: "job-fair-share/:uuid", element: page(<JobFairSharedPage />) },
   // 服务状态页公开可读：展示当前维护状态与最近维护记录。
-  { path: "service-status", element: <ServiceStatusPage /> },
+  { path: "service-status", element: page(<ServiceStatusPage />) },
   // 公开个人主页：题头 + 横向路由菜单（简历 / 投递集 / 投递链接 / 招聘会）。
   {
     path: "u/:userId",
-    element: <PublicProfileLayout />,
+    element: page(<PublicProfileLayout />),
     children: [
-      { index: true, element: <PublicProfileIndex /> },
-      { path: "resume", element: <PublicProfileResumeTab /> },
-      { path: "collections", element: <PublicProfileCollectionsTab /> },
-      { path: "shares", element: <PublicProfileSharesTab /> },
-      { path: "job-fairs", element: <PublicProfileJobFairsTab /> },
+      { index: true, element: page(<PublicProfileIndex />) },
+      { path: "resume", element: page(<PublicProfileResumeTab />) },
+      { path: "collections", element: page(<PublicProfileCollectionsTab />) },
+      { path: "shares", element: page(<PublicProfileSharesTab />) },
+      { path: "job-fairs", element: page(<PublicProfileJobFairsTab />) },
     ],
   },
   {
@@ -173,36 +229,36 @@ export const appRoutes: RouteObject[] = [
     children: [
       // 进入页面默认打开仪表盘。
       { index: true, element: <Navigate to="/dashboard" replace /> },
-      { path: "dashboard", element: <OverviewPage /> },
-      { path: "all", element: <DashboardPage category="all" /> },
-      { path: "spring", element: <DashboardPage category="spring" /> },
-      { path: "autumn", element: <DashboardPage category="autumn" /> },
-      { path: "internship", element: <DashboardPage category="internship" /> },
-      { path: "social", element: <DashboardPage category="social" /> },
-      { path: "resumes", element: <ResumesPage /> },
-      { path: "job-fairs", element: <PageSuspense><JobFairsPage /></PageSuspense> },
-      { path: "job-fairs/:id", element: <PageSuspense><JobFairDetailPage /></PageSuspense> },
-      { path: "shares", element: <ShareManagePage /> },
-      { path: "statistics", element: <PageSuspense><StatisticsPage /></PageSuspense> },
-      { path: "trash", element: <TrashPage /> },
-      { path: "settings", element: <SettingsPage /> },
+      { path: "dashboard", element: page(<OverviewPage />) },
+      { path: "all", element: page(<DashboardPage category="all" />) },
+      { path: "spring", element: page(<DashboardPage category="spring" />) },
+      { path: "autumn", element: page(<DashboardPage category="autumn" />) },
+      { path: "internship", element: page(<DashboardPage category="internship" />) },
+      { path: "social", element: page(<DashboardPage category="social" />) },
+      { path: "resumes", element: page(<ResumesPage />) },
+      { path: "job-fairs", element: page(<JobFairsPage />) },
+      { path: "job-fairs/:id", element: page(<JobFairDetailPage />) },
+      { path: "shares", element: page(<ShareManagePage />) },
+      { path: "statistics", element: page(<StatisticsPage />) },
+      { path: "trash", element: page(<TrashPage />) },
+      { path: "settings", element: page(<SettingsPage />) },
       {
         path: "account",
-        element: <AccountPage />,
+        element: page(<AccountPage />),
         children: [
           { index: true, element: <Navigate to="profile" replace /> },
-          { path: "profile", element: <AccountProfilePage /> },
-          { path: "resume", element: <AccountResumePage /> },
-          { path: "two-factor", element: <TwoFactorPage /> },
-          { path: "tokens", element: <AccountTokensPage /> },
-          { path: "cancel", element: <AccountCancelEntryPage /> },
+          { path: "profile", element: page(<AccountProfilePage />) },
+          { path: "resume", element: page(<AccountResumePage />) },
+          { path: "two-factor", element: page(<TwoFactorPage />) },
+          { path: "tokens", element: page(<AccountTokensPage />) },
+          { path: "cancel", element: page(<AccountCancelEntryPage />) },
         ],
       },
       {
         path: "admin",
         element: (
           <AdminRoute>
-            <AdminPage />
+            {page(<AdminPage />)}
           </AdminRoute>
         ),
         children: [
@@ -211,7 +267,7 @@ export const appRoutes: RouteObject[] = [
             path: "users",
             element: (
               <AdminRoute permission="ADMIN_USERS">
-                <AdminUsersPage />
+                {page(<AdminUsersPage />)}
               </AdminRoute>
             ),
           },
@@ -219,7 +275,7 @@ export const appRoutes: RouteObject[] = [
             path: "users/:id",
             element: (
               <AdminRoute permission="ADMIN_USERS">
-                <AdminUserDetailPage />
+                {page(<AdminUserDetailPage />)}
               </AdminRoute>
             ),
           },
@@ -243,7 +299,7 @@ export const appRoutes: RouteObject[] = [
             path: "online",
             element: (
               <AdminRoute permission="ADMIN_ONLINE">
-                <AdminOnlinePage />
+                {page(<AdminOnlinePage />)}
               </AdminRoute>
             ),
           },
@@ -251,7 +307,7 @@ export const appRoutes: RouteObject[] = [
             path: "operations",
             element: (
               <AdminRoute permission="ADMIN_OPERATIONS">
-                <AdminOperationsPage />
+                {page(<AdminOperationsPage />)}
               </AdminRoute>
             ),
           },
@@ -259,7 +315,7 @@ export const appRoutes: RouteObject[] = [
             path: "permissions",
             element: (
               <AdminRoute permission="ADMIN_PERMISSIONS">
-                <AdminPermissionsPage />
+                {page(<AdminPermissionsPage />)}
               </AdminRoute>
             ),
           },
@@ -267,7 +323,7 @@ export const appRoutes: RouteObject[] = [
             path: "maintenance",
             element: (
               <AdminRoute permission="ADMIN_MAINTENANCE">
-                <AdminMaintenancePage />
+                {page(<AdminMaintenancePage />)}
               </AdminRoute>
             ),
           },
@@ -275,7 +331,7 @@ export const appRoutes: RouteObject[] = [
       },
       // 直接访问 /applications 时跳转到主列表，避免落到仪表盘造成困惑。
       { path: "applications", element: <Navigate to="/all" replace /> },
-      { path: "applications/:id", element: <ApplicationDetailPage /> },
+      { path: "applications/:id", element: page(<ApplicationDetailPage />) },
       { path: "*", element: <Navigate to="/" replace /> },
     ],
   },

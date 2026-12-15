@@ -9,6 +9,7 @@ import type {
   SharedApplicationView,
   SharedComment,
   SharedCommentInput,
+  PageResult,
 } from "./types";
 
 /** 访客标识：匿名点赞/踩时用于在 Redis 集合中区分不同访客。 */
@@ -39,9 +40,35 @@ export const shareApi = {
   list(applicationId: string) {
     return request<ShareLink[]>(`/application/${applicationId}/share-links`);
   },
-  /** 管理页：当前工作区全部分享链接（含投递摘要与赞/踩/评论计数）。 */
-  listAll() {
-    return request<ShareLinkManage[]>(`/share-links`);
+  /** 管理页：当前工作区分页查询分享链接（含投递摘要与赞/踩/评论计数）。 */
+  listAll(params: { page: number; pageSize: number }) {
+    return request<PageResult<ShareLinkManage>>(
+      `/share-links?page=${params.page}&pageSize=${params.pageSize}`,
+    );
+  },
+  /** 批量关闭分享链接（单事务，同一 requestId 幂等）。 */
+  batchClose(uuids: string[], requestId?: string) {
+    return request<{ revoked: number }>("/share-links/batch-close", {
+      method: "POST",
+      data: { ids: uuids },
+      headers: requestIdHeaders(requestId),
+    });
+  },
+  /** 批量重新开启分享链接。 */
+  batchReopen(uuids: string[], requestId?: string) {
+    return request<{ reopened: number }>("/share-links/batch-reopen", {
+      method: "POST",
+      data: { ids: uuids },
+      headers: requestIdHeaders(requestId),
+    });
+  },
+  /** 批量删除已关闭的分享链接。 */
+  batchDelete(uuids: string[], requestId?: string) {
+    return request<{ deleted: number }>("/share-links/batch-delete", {
+      method: "POST",
+      data: { ids: uuids },
+      headers: requestIdHeaders(requestId),
+    });
   },
   /** 修改链接：限时范围、公开方式、评论开关、启用状态。 */
   update(uuid: string, input: ShareLinkUpdateInput, requestId?: string) {

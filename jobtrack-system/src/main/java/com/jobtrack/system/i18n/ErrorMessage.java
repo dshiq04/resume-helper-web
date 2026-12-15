@@ -24,6 +24,7 @@ public final class ErrorMessage {
     public static final String USER_NOT_FOUND = "USER_NOT_FOUND";
     public static final String INVALID_CREDENTIALS = "INVALID_CREDENTIALS";
     public static final String INVALID_PASSWORD = "INVALID_PASSWORD";
+    public static final String WEAK_PASSWORD = "WEAK_PASSWORD";
     public static final String CONTACT_REQUIRED = "CONTACT_REQUIRED";
     public static final String INVALID_PHONE = "INVALID_PHONE";
     public static final String INVALID_EMAIL = "INVALID_EMAIL";
@@ -40,6 +41,7 @@ public final class ErrorMessage {
     public static final String AGREEMENT_REQUIRED = "AGREEMENT_REQUIRED";
     public static final String ACCOUNT_DISABLED = "ACCOUNT_DISABLED";
     public static final String ACCOUNT_BANNED = "ACCOUNT_BANNED";
+    public static final String LOGIN_LOCKED = "LOGIN_LOCKED";
     public static final String AVATAR_MISSING = "AVATAR_MISSING";
     // endregion
 

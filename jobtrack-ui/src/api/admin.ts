@@ -14,6 +14,7 @@ import type {
   ApplicationUpdate,
   DeleteResult,
   OnlineUser,
+  PageResult,
   PendingEvent,
   PendingEventInput,
   PermissionItem,
@@ -216,8 +217,31 @@ export const adminApi = {
       pageSize: number;
     }>(`/admin/users/${id}/applications/suggest?${query.toString()}`);
   },
-  userShareLinks(id: string) {
-    return request<ShareLinkManage[]>(`/admin/users/${id}/share-links`);
+  userShareLinks(id: string, params: { page: number; pageSize: number }) {
+    return request<PageResult<ShareLinkManage>>(
+      `/admin/users/${id}/share-links?page=${params.page}&pageSize=${params.pageSize}`,
+    );
+  },
+  batchCloseUserShareLinks(id: string, uuids: string[], requestId?: string) {
+    return request<{ revoked: number }>(`/admin/users/${id}/share-links/batch-close`, {
+      method: "POST",
+      data: { ids: uuids },
+      headers: requestIdHeaders(requestId),
+    });
+  },
+  batchReopenUserShareLinks(id: string, uuids: string[], requestId?: string) {
+    return request<{ reopened: number }>(`/admin/users/${id}/share-links/batch-reopen`, {
+      method: "POST",
+      data: { ids: uuids },
+      headers: requestIdHeaders(requestId),
+    });
+  },
+  batchDeleteUserShareLinks(id: string, uuids: string[], requestId?: string) {
+    return request<{ deleted: number }>(`/admin/users/${id}/share-links/batch-delete`, {
+      method: "POST",
+      data: { ids: uuids },
+      headers: requestIdHeaders(requestId),
+    });
   },
   updateUserShareLink(id: string, uuid: string, input: ShareLinkUpdateInput, requestId?: string) {
     return request(`/admin/users/${id}/share-links/${uuid}`, {

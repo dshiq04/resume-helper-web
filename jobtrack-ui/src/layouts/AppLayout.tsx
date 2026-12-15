@@ -50,7 +50,6 @@ import { UserSearchModal } from "../features/profile/UserSearchModal";
 import { useProfileText } from "../features/profile/useProfileText";
 import { useI18n } from "../i18n";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
-import { loadOnline } from "../store/slices/metaSlice";
 import { closeAllTabs, closeTab, syncRoute } from "../store/slices/tabsSlice";
 import { setSidebarCollapsed, toggleTheme } from "../store/slices/uiSlice";
 import { APP_NAME } from "../utils/appInfo";
@@ -170,13 +169,6 @@ export function AppLayout() {
     "group:resumes",
   ]);
   const menuInteracted = useRef(false);
-
-  useEffect(() => {
-    const load = () => void dispatch(loadOnline());
-    load();
-    const timer = window.setInterval(load, 60_000);
-    return () => window.clearInterval(timer);
-  }, [dispatch]);
 
   useEffect(() => {
     const tab = tabForPath(location.pathname);

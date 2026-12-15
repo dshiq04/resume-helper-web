@@ -24,7 +24,7 @@ public class RegisterDTO {
     @Schema(description = "登录密码明文，必填，长度 6-18 字符；服务端用 BCrypt 加盐哈希后入库，不保存明文",
             requiredMode = Schema.RequiredMode.REQUIRED, example = "ResumeTrail@2026")
     @NotBlank(message = "请输入密码")
-    @Size(min = 6, max = 18, message = "密码长度需为 6-18 个字符")
+    @Size(min = 8, max = 64, message = "密码长度需为 8-64 个字符")
     private String password;
 
     @Schema(description = "确认密码，必填，必须与 password 完全一致，否则报「两次输入的密码不一致」",

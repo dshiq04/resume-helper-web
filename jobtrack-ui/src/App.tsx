@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from "react";
+import { useEffect } from "react";
 import { App as AntdApp, Spin, Watermark } from "antd";
 import { useLocation, useRoutes } from "react-router-dom";
 import { useAuth } from "./context/AuthContext";
@@ -26,15 +26,14 @@ function AppShell() {
     document.documentElement.dataset.theme = themeMode;
   }, [themeMode]);
 
-  const reload = useCallback(() => {
-    if (!user) return;
+  // 偏好设置在登录后基本不变：仅在登录用户变化时加载一次，
+  // 不再随每次路由切换重复请求；统计刷新由 jobtrack:data-changed 事件驱动。
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId) return;
     void dispatch(refreshStats());
     void dispatch(loadPreferences());
-  }, [dispatch, user]);
-
-  useEffect(() => {
-    reload();
-  }, [reload, location.pathname]);
+  }, [dispatch, userId]);
 
   useEffect(() => {
     const handler = () => {

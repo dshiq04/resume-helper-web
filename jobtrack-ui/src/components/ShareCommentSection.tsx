@@ -7,8 +7,8 @@ import {
   LikeOutlined,
   UserOutlined,
 } from "@ant-design/icons";
-import Comment from "@ant-design/compatible/es/comment";
 import dayjs from "dayjs";
+import { CommentItem } from "./CommentItem";
 import { sharePublicApi } from "../api/share";
 import type { SharedComment } from "../api/types";
 import { useAuth } from "../context/AuthContext";
@@ -141,7 +141,7 @@ export function ShareCommentSection({
 
   /** 单条评论：登录用户显示头像，回复项额外注明「回复 XXX」。 */
   const renderComment = (comment: SharedComment, replyToName?: string) => (
-    <Comment
+    <CommentItem
       key={comment.id}
       author={
         <span className="share-comment-author">

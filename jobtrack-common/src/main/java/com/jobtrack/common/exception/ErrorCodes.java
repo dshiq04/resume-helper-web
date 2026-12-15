@@ -55,10 +55,12 @@ public interface ErrorCodes {
     public static final String USERNAME_TAKEN = "username_taken";
     public static final String USERNAME_RESERVED = "username_reserved";
     public static final String INVALID_PASSWORD = "invalid_password";
+    public static final String WEAK_PASSWORD = "weak_password";
     public static final String PASSWORD_MISMATCH = "password_mismatch";
     public static final String SAME_PASSWORD = "same_password";
     public static final String ACCOUNT_DISABLED = "account_disabled";
     public static final String ACCOUNT_BANNED = "account_banned";
+    public static final String LOGIN_LOCKED = "login_locked";
     public static final String AGREEMENT_REQUIRED = "agreement_required";
     public static final String TENANT_NAME_TOO_LONG = "tenant_name_too_long";
     public static final String CONTACT_REQUIRED = "contact_required";

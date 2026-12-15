@@ -1,10 +1,12 @@
 import { request } from "./client";
-import type { Application, DeleteResult, TrashList } from "./types";
+import type { Application, DeleteResult, PageResult, TrashItem } from "./types";
 
 /** 对应后端 TrashController。 */
 export const trashApi = {
-  list() {
-    return request<TrashList>("/trash");
+  list(params: { page: number; pageSize: number }) {
+    return request<PageResult<TrashItem>>(
+      `/trash?page=${params.page}&pageSize=${params.pageSize}`,
+    );
   },
   restore(id: string) {
     return request<Application>(`/trash/${id}/restore`, { method: "POST" });

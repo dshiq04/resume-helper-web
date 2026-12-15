@@ -5,6 +5,7 @@ import com.jobtrack.common.api.Result;
 import com.jobtrack.application.pojo.po.ApplicationRecord;
 import com.jobtrack.application.pojo.po.Resume;
 import com.jobtrack.application.pojo.dto.ApplicationDTO;
+import com.jobtrack.application.pojo.dto.ApplicationHistoryAppendDTO;
 import com.jobtrack.application.pojo.dto.ApplicationUpdateDTO;
 import com.jobtrack.application.pojo.dto.IdsDTO;
 import com.jobtrack.application.pojo.dto.JobFairCompanyCreateDTO;
@@ -196,12 +197,12 @@ public class AdminUserDataController {
             @Parameter(description = "投递记录 ID", required = true)
             @PathVariable String applicationId,
             @Parameter(description = "补录内容：status 目标状态，changedAt 到达时间（可留空）", required = true)
-            @RequestBody Map<String, String> body) {
+            @Valid @RequestBody ApplicationHistoryAppendDTO body) {
         SysUser user = requireUser(userId);
         return Result.success(inTenant(user.getTenantId(), () -> {
             List<com.jobtrack.application.pojo.vo.ApplicationChangeVO> items =
                     applicationService.appendHistory(applicationId,
-                            body.get("status"), body.get("changedAt"));
+                            body.getStatus(), body.getChangedAt());
             return Map.of("items", items);
         }));
     }
@@ -250,11 +251,52 @@ public class AdminUserDataController {
             管理员查看目标用户生成的全部分享链接（含投递摘要与赞/踩/评论计数），
             用于排查分享异常与处理举报。""")
     @GetMapping("/share-links")
-    public Result<List<ShareLinkManageVO>> shareLinks(
+    public Result<PageResult<ShareLinkManageVO>> shareLinks(
             @Parameter(description = "目标用户 ID", required = true)
-            @PathVariable String userId) {
+            @PathVariable String userId,
+            @Parameter(description = "页码，从 1 开始", example = "1")
+            @RequestParam(defaultValue = "1") int page,
+            @Parameter(description = "每页条数，最大 100", example = "10")
+            @RequestParam(defaultValue = "10") int pageSize) {
         SysUser user = requireUser(userId);
-        return Result.success(inTenant(user.getTenantId(), shareLinkService::listAll));
+        return Result.success(inTenant(user.getTenantId(),
+                () -> shareLinkService.listAll(page, pageSize)));
+    }
+
+    @Operation(summary = "代用户批量关闭分享链接", operationId = "batchCloseUserShareLinks",
+            description = "单事务批量关闭目标用户的分享链接。")
+    @PostMapping("/share-links/batch-close")
+    public Result<Map<String, Object>> batchCloseShareLinks(
+            @PathVariable String userId,
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
+            @Valid @RequestBody IdsDTO request) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> shareLinkService.batchRevoke(request.getIds(), requestId)));
+    }
+
+    @Operation(summary = "代用户批量重新开启分享链接", operationId = "batchReopenUserShareLinks",
+            description = "单事务批量重新开启目标用户的分享链接。")
+    @PostMapping("/share-links/batch-reopen")
+    public Result<Map<String, Object>> batchReopenShareLinks(
+            @PathVariable String userId,
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
+            @Valid @RequestBody IdsDTO request) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> shareLinkService.batchReopen(request.getIds(), requestId)));
+    }
+
+    @Operation(summary = "代用户批量删除分享链接", operationId = "batchDeleteUserShareLinks",
+            description = "单事务批量删除目标用户已关闭的分享链接。")
+    @PostMapping("/share-links/batch-delete")
+    public Result<Map<String, Object>> batchDeleteShareLinks(
+            @PathVariable String userId,
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
+            @Valid @RequestBody IdsDTO request) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> shareLinkService.batchDelete(request.getIds(), requestId)));
     }
 
     /** 管理员代目标用户修改分享链接（有效期、公开方式、评论开关、启用状态）。 */
@@ -501,7 +543,7 @@ public class AdminUserDataController {
             @PathVariable String userId,
             @Parameter(description = "简历 ID", required = true)
             @PathVariable String resumeId,
-            @RequestBody ResumeUpdateDTO request) {
+            @Valid @RequestBody ResumeUpdateDTO request) {
         SysUser user = requireUser(userId);
         return Result.success(inTenant(user.getTenantId(), () -> resumeService.update(resumeId, request)));
     }

@@ -17,6 +17,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -211,6 +214,72 @@ public class ShareReactionStore {
         return actorKeys.size() + extra;
     }
 
+    /**
+     * 批量统计多个目标（链接或评论）的赞 / 踩数量。
+     *
+     * <p>把逐目标 {@link #count} 的 N 次查询合并为一次数据库查询，
+     * 返回值 key 为目标 ID，value 为 {@code [点赞数, 点踩数]}。
+     * 用于分享管理列表与评论列表，避免每条数据都触发一次 SQL。</p>
+     */
+    public Map<String, long[]> countByTargets(String targetType, Collection<String> targetIds) {
+        Map<String, long[]> result = new HashMap<>();
+        if (targetIds == null || targetIds.isEmpty()) {
+            return result;
+        }
+        List<String> ids = targetIds.stream()
+                .filter(id -> id != null && !id.isBlank())
+                .distinct()
+                .toList();
+        for (String id : ids) {
+            result.put(id, new long[]{0L, 0L});
+        }
+        if (ids.isEmpty()) {
+            return result;
+        }
+        Map<String, Set<String>> likeActors = new HashMap<>();
+        Map<String, Set<String>> dislikeActors = new HashMap<>();
+        List<ShareReaction> rows = reactionMapper.selectList(Wrappers.<ShareReaction>lambdaQuery()
+                .eq(ShareReaction::getTargetType, targetType)
+                .in(ShareReaction::getTargetId, ids)
+                .in(ShareReaction::getReaction, List.of(REACTION_LIKE, REACTION_DISLIKE))
+                .select(ShareReaction::getTargetId, ShareReaction::getReaction,
+                        ShareReaction::getActorKey));
+        for (ShareReaction row : rows) {
+            if (row.getActorKey() == null) {
+                continue;
+            }
+            Map<String, Set<String>> targetMap = REACTION_LIKE.equals(row.getReaction())
+                    ? likeActors : dislikeActors;
+            targetMap.computeIfAbsent(row.getTargetId(), ignored -> new HashSet<>())
+                    .add(row.getActorKey());
+        }
+        for (String id : ids) {
+            long[] counts = result.get(id);
+            counts[0] = mergedCount(targetType, id, REACTION_LIKE, likeActors.get(id));
+            counts[1] = mergedCount(targetType, id, REACTION_DISLIKE, dislikeActors.get(id));
+        }
+        return result;
+    }
+
+    /** 单个目标的合并计数：数据库成员 + Redis 未落库成员（按操作者去重）。 */
+    private long mergedCount(String targetType, String targetId, String reaction,
+                             Set<String> databaseActors) {
+        long total = databaseActors == null ? 0 : databaseActors.size();
+        RSet<String> members = set(targetType, targetId, reaction);
+        if (members != null) {
+            try {
+                for (String member : members.readAll()) {
+                    if (databaseActors == null || !databaseActors.contains(member)) {
+                        total++;
+                    }
+                }
+            } catch (RuntimeException ignored) {
+                // Redis 不可用时只统计 MySQL。
+            }
+        }
+        return total;
+    }
+
     private List<String> databaseActorKeys(String targetType, String targetId, String reaction) {
         List<ShareReaction> rows = reactionMapper.selectList(Wrappers.<ShareReaction>lambdaQuery()
                 .eq(ShareReaction::getTargetType, targetType)
@@ -222,6 +291,25 @@ public class ShareReactionStore {
             keys.add(row.getActorKey());
         }
         return keys;
+    }
+
+    /** 目标是否还有尚未合并进数据库的 Redis 赞/踩成员。 */
+    public boolean hasPending(String targetType, String targetId) {
+        for (String reaction : List.of(REACTION_LIKE, REACTION_DISLIKE)) {
+            RSet<String> members = set(targetType, targetId, reaction);
+            if (members == null) {
+                continue;
+            }
+            try {
+                if (!members.isEmpty()) {
+                    return true;
+                }
+            } catch (RuntimeException ignored) {
+                // Redis 读取失败时保守认为有待合并数据。
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

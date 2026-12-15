@@ -5,6 +5,7 @@ import { Provider } from "react-redux";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import { AuthProvider } from "./context/AuthContext";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { I18nProvider, useI18n } from "./i18n";
 import { store } from "./store";
 import { useAppSelector } from "./store/hooks";
@@ -33,15 +34,29 @@ function AntdProviders({ children }: { children: React.ReactNode }) {
   );
 }
 
+// 发版后旧页面懒加载新 chunk 失败时，自动刷新一次获取最新 index.html（防止刷新循环）。
+window.addEventListener("vite:preloadError", (event) => {
+  const key = "jobtrack.chunkReload";
+  const lastReload = Number(sessionStorage.getItem(key) ?? "0");
+  if (Date.now() - lastReload < 10_000) {
+    return;
+  }
+  event.preventDefault();
+  sessionStorage.setItem(key, String(Date.now()));
+  window.location.reload();
+});
+
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
     <Provider store={store}>
       <BrowserRouter>
         <I18nProvider>
           <AntdProviders>
-            <AuthProvider>
-              <App />
-            </AuthProvider>
+            <ErrorBoundary>
+              <AuthProvider>
+                <App />
+              </AuthProvider>
+            </ErrorBoundary>
           </AntdProviders>
         </I18nProvider>
       </BrowserRouter>

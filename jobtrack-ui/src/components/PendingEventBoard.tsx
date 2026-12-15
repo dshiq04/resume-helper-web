@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button, Empty, Segmented, Tag } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
 import type { PendingEvent, PendingEventState, PendingEventType } from "../api/types";
@@ -21,39 +21,50 @@ interface Props {
 export function PendingEventBoard({ pending, loading, onDetail, onCreate }: Props) {
   const { t } = useI18n();
   const [activeType, setActiveType] = useState<PendingEventType>("pending");
-  const timerRef = useRef<number | null>(null);
+  // 无障碍与性能：鼠标悬停 / 键盘聚焦 / 页面不可见 / 用户偏好减少动态效果时暂停自动轮播。
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [pageHidden, setPageHidden] = useState(
+    typeof document !== "undefined" && document.visibilityState === "hidden",
+  );
+  const [reducedMotion, setReducedMotion] = useState(() =>
+    typeof window !== "undefined"
+      && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
+
+  useEffect(() => {
+    const onVisibility = () => setPageHidden(document.visibilityState === "hidden");
+    document.addEventListener("visibilitychange", onVisibility);
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const onMotion = (event: MediaQueryListEvent) => setReducedMotion(event.matches);
+    media.addEventListener("change", onMotion);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      media.removeEventListener("change", onMotion);
+    };
+  }, []);
 
   const items = useMemo(
     () => pending.filter((item) => item.eventType === activeType),
     [pending, activeType],
   );
 
+  const autoPlay = !hovered && !focused && !pageHidden && !reducedMotion;
+
   useEffect(() => {
+    if (!autoPlay) return;
     // 每隔 5 秒自动轮换到下一个类型；手动切换后重置计时。
-    timerRef.current = window.setInterval(() => {
+    const timer = window.setInterval(() => {
       setActiveType((current) => {
         const index = PENDING_EVENT_TYPES.indexOf(current);
         return PENDING_EVENT_TYPES[(index + 1) % PENDING_EVENT_TYPES.length];
       });
     }, AUTO_SWITCH_MS);
-    return () => {
-      if (timerRef.current !== null) {
-        window.clearInterval(timerRef.current);
-      }
-    };
-  }, []);
+    return () => window.clearInterval(timer);
+  }, [autoPlay]);
 
   const switchTo = (value: string | number) => {
     setActiveType(value as PendingEventType);
-    if (timerRef.current !== null) {
-      window.clearInterval(timerRef.current);
-    }
-    timerRef.current = window.setInterval(() => {
-      setActiveType((current) => {
-        const index = PENDING_EVENT_TYPES.indexOf(current);
-        return PENDING_EVENT_TYPES[(index + 1) % PENDING_EVENT_TYPES.length];
-      });
-    }, AUTO_SWITCH_MS);
   };
 
   const options = PENDING_EVENT_TYPES.map((value) => ({
@@ -62,7 +73,13 @@ export function PendingEventBoard({ pending, loading, onDetail, onCreate }: Prop
   }));
 
   return (
-    <section className="board-card board-pending">
+    <section
+      className="board-card board-pending"
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+    >
       <header className="board-card-head">
         <h3>{t("board.pendingTitle")}</h3>
         <div className="board-card-head-tools">

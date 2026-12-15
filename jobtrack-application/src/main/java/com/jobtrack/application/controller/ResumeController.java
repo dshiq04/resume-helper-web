@@ -94,7 +94,7 @@ public class ResumeController {
     public Result<ResumeVO> update(
             @Parameter(description = "简历 ID", required = true)
             @PathVariable String id,
-            @RequestBody ResumeUpdateDTO request) {
+            @Valid @RequestBody ResumeUpdateDTO request) {
         return Result.success(resumeService.update(id, request));
     }
 

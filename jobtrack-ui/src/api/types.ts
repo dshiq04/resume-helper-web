@@ -69,6 +69,14 @@ export interface AdminUserPage {
   pageSize: number;
 }
 
+/** 后端统一分页结构（PageResult）。 */
+export interface PageResult<T> {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
 export interface AdminUserDetail {
   user: AdminUser;
   profile: UserProfile;

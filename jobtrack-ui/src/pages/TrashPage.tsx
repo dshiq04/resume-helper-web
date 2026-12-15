@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { App as AntdApp, Button, Empty, Popconfirm, Spin, Table, Tooltip, type TableColumnsType } from "antd";
 import { DeleteOutlined, UndoOutlined } from "@ant-design/icons";
+import { useSearchParams } from "react-router-dom";
 import { trashApi } from "../api/trash";
 import type { TrashItem } from "../api/types";
 import { PageHeader } from "../components/PageHeader";
@@ -12,20 +13,52 @@ import { formatDate, notifyDataChanged } from "../utils/format";
 export function TrashPage() {
   const { t } = useI18n();
   const { message } = AntdApp.useApp();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawPage = Number(searchParams.get("page"));
+  const page = Number.isInteger(rawPage) && rawPage > 0 ? rawPage : 1;
+  const rawPageSize = Number(searchParams.get("pageSize"));
+  const pageSize = [10, 20, 50].includes(rawPageSize) ? rawPageSize : 10;
   const [items, setItems] = useState<TrashItem[]>([]);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+
+  const updateQuery = useCallback(
+    (next: { page?: number; pageSize?: number }, replace = false) => {
+      setSearchParams(
+        (previous) => {
+          const params = new URLSearchParams(previous);
+          params.set("page", String(next.page ?? page));
+          params.set("pageSize", String(next.pageSize ?? pageSize));
+          return params;
+        },
+        { replace },
+      );
+    },
+    [page, pageSize, setSearchParams],
+  );
+
+  useEffect(() => {
+    if (!searchParams.get("page") || !searchParams.get("pageSize")) {
+      updateQuery({ page, pageSize }, true);
+    }
+  }, [page, pageSize, searchParams, updateQuery]);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const result = await trashApi.list();
+      const result = await trashApi.list({ page, pageSize });
+      if (result.items.length === 0 && result.total > 0 && page > 1) {
+        updateQuery({ page: Math.max(1, Math.ceil(result.total / pageSize)), pageSize }, true);
+        return;
+      }
       setItems(result.items);
+      setTotal(result.total);
     } catch (error) {
       message.error(errorMessage(error));
     } finally {
       setLoading(false);
     }
-  }, [message]);
+  }, [message, page, pageSize, updateQuery]);
 
   useEffect(() => {
     void load();
@@ -169,7 +202,21 @@ export function TrashPage() {
             className="ledger-table"
             columns={columns}
             dataSource={items}
-            pagination={false}
+            pagination={{
+              current: page,
+              pageSize,
+              total,
+              showSizeChanger: true,
+              showQuickJumper: true,
+              pageSizeOptions: ["10", "20", "50"],
+              onChange: (nextPage, nextPageSize) => {
+                if (nextPageSize !== pageSize) {
+                  updateQuery({ page: 1, pageSize: nextPageSize });
+                } else {
+                  updateQuery({ page: nextPage, pageSize: nextPageSize });
+                }
+              },
+            }}
             scroll={{ x: "max-content" }}
           />
         </section>

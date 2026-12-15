@@ -32,6 +32,7 @@ import {
   UserOutlined,
 } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
+import { useSearchParams } from "react-router-dom";
 import { adminApi } from "../api/admin";
 import { shareApi, sharePageUrl } from "../api/share";
 import type { ShareInfo, ShareLinkDetail, ShareLinkManage } from "../api/types";
@@ -59,7 +60,8 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
     () =>
       adminUserId
         ? {
-            listAll: () => adminApi.userShareLinks(adminUserId),
+            listAll: (params: { page: number; pageSize: number }) =>
+              adminApi.userShareLinks(adminUserId, params),
             update: (
               uuid: string,
               input: Parameters<typeof shareApi.update>[1],
@@ -67,13 +69,42 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
             ) => adminApi.updateUserShareLink(adminUserId, uuid, input, requestId),
             remove: (uuid: string, requestId?: string) =>
               adminApi.deleteUserShareLink(adminUserId, uuid, requestId),
+            batchClose: (uuids: string[], requestId?: string) =>
+              adminApi.batchCloseUserShareLinks(adminUserId, uuids, requestId),
+            batchReopen: (uuids: string[], requestId?: string) =>
+              adminApi.batchReopenUserShareLinks(adminUserId, uuids, requestId),
+            batchDelete: (uuids: string[], requestId?: string) =>
+              adminApi.batchDeleteUserShareLinks(adminUserId, uuids, requestId),
             detail: (uuid: string) => adminApi.userShareLinkDetail(adminUserId, uuid),
             info: (id: string) => adminApi.userShareLinkInfo(adminUserId, id),
           }
         : shareApi,
     [adminUserId],
   );
+  // 分页状态全部来自 URL 查询参数（?page=1&pageSize=10），刷新/分享链接可还原当前页。
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawPage = Number(searchParams.get("page"));
+  const page = Number.isInteger(rawPage) && rawPage > 0 ? rawPage : 1;
+  const rawPageSize = Number(searchParams.get("pageSize"));
+  const pageSize = [10, 20, 50].includes(rawPageSize) ? rawPageSize : 10;
+
+  const updateQuery = useCallback(
+    (next: { page?: number; pageSize?: number }, replace = false) => {
+      setSearchParams(
+        (previous) => {
+          const params = new URLSearchParams(previous);
+          params.set("page", String(next.page ?? page));
+          params.set("pageSize", String(next.pageSize ?? pageSize));
+          return params;
+        },
+        { replace },
+      );
+    },
+    [page, pageSize, setSearchParams],
+  );
+
   const [links, setLinks] = useState<ShareLinkManage[]>([]);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<ShareLinkManage | null>(null);
   const [editingCollection, setEditingCollection] = useState<ShareLinkManage | null>(null);
@@ -81,22 +112,36 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
   const [detailLoading, setDetailLoading] = useState(false);
   const [shareInfo, setShareInfo] = useState<ShareInfo | null>(null);
   const [sharingId, setSharingId] = useState<string | null>(null);
-  const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
+  const [selectedRowKeys, setSelectedRowKeys] = useState<string[]>([]);
+  const [batchLoading, setBatchLoading] = useState(false);
+
+  // URL 未带分页参数时补齐默认值，保证地址栏始终可复制还原。
+  useEffect(() => {
+    if (!searchParams.get("page") || !searchParams.get("pageSize")) {
+      updateQuery({ page, pageSize }, true);
+    }
+  }, [page, pageSize, searchParams, updateQuery]);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await shareClient.listAll();
-      setLinks(data);
+      const data = await shareClient.listAll({ page, pageSize });
+      // 当前页被删空时自动回退到最后一页。
+      if (data.items.length === 0 && data.total > 0 && page > 1) {
+        updateQuery({ page: Math.max(1, Math.ceil(data.total / pageSize)), pageSize }, true);
+        return;
+      }
+      setLinks(data.items);
+      setTotal(data.total);
       setSelectedRowKeys((current) =>
-        current.filter((key) => data.some((link) => link.id === String(key))),
+        current.filter((key) => data.items.some((link) => link.id === key)),
       );
     } catch (error) {
       message.error(errorMessage(error));
     } finally {
       setLoading(false);
     }
-  }, [message, shareClient]);
+  }, [message, page, pageSize, shareClient, updateQuery]);
 
   useEffect(() => {
     void load();
@@ -188,49 +233,73 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
     message.success(t("common.copied"));
   };
 
+  const selectedIdSet = useMemo(() => new Set(selectedRowKeys.map(String)), [selectedRowKeys]);
   const selectedLinks = useMemo(
-    () => links.filter((link) => selectedRowKeys.includes(link.id)),
-    [links, selectedRowKeys],
+    () => links.filter((link) => selectedIdSet.has(link.id)),
+    [links, selectedIdSet],
   );
   const selectedEnabledLinks = selectedLinks.filter((link) => link.enabled);
   const selectedClosedLinks = selectedLinks.filter((link) => !link.enabled);
 
-  const batchClose = () => {
-    if (selectedEnabledLinks.length === 0) return;
-    Modal.confirm({
-      title: t("share.manage.batchCloseTitle"),
-      content: t("share.manage.batchCloseConfirm", { count: selectedEnabledLinks.length }),
-      okText: t("common.confirm"),
-      cancelText: t("common.cancel"),
-      onOk: async () => {
-        try {
-          for (const link of selectedEnabledLinks) {
-            await shareClient.update(link.shareUuid, { enabled: false }, uuidv4());
-          }
-          message.success(t("share.manage.batchClosed", { count: selectedEnabledLinks.length }));
-          setSelectedRowKeys([]);
-          await load();
-        } catch (error) {
-          message.error(errorMessage(error));
-          await load();
-        }
-      },
-    });
-  };
-
-  const batchReopen = async () => {
-    if (selectedClosedLinks.length === 0) return;
+  /** 统一执行批量操作：单事务提交 + 单个 requestId，结束后刷新列表与选中状态。 */
+  const runBatch = async (
+    action: "close" | "reopen" | "delete",
+    uuids: string[],
+    successText: string,
+  ) => {
+    setBatchLoading(true);
     try {
-      for (const link of selectedClosedLinks) {
-        await shareClient.update(link.shareUuid, { enabled: true }, uuidv4());
+      const requestId = uuidv4();
+      if (action === "close") {
+        await shareClient.batchClose(uuids, requestId);
+      } else if (action === "reopen") {
+        await shareClient.batchReopen(uuids, requestId);
+      } else {
+        await shareClient.batchDelete(uuids, requestId);
       }
-      message.success(t("share.manage.batchReopened", { count: selectedClosedLinks.length }));
+      message.success(successText);
       setSelectedRowKeys([]);
       await load();
     } catch (error) {
       message.error(errorMessage(error));
       await load();
+    } finally {
+      setBatchLoading(false);
     }
+  };
+
+  const batchClose = () => {
+    if (selectedEnabledLinks.length === 0) return;
+    const uuids = selectedEnabledLinks.map((link) => link.shareUuid);
+    Modal.confirm({
+      title: t("share.manage.batchCloseTitle"),
+      content: t("share.manage.batchCloseConfirm", { count: uuids.length }),
+      okText: t("common.confirm"),
+      cancelText: t("common.cancel"),
+      onOk: () =>
+        runBatch(
+          "close",
+          uuids,
+          t("share.manage.batchClosed", { count: uuids.length }),
+        ),
+    });
+  };
+
+  const batchReopen = () => {
+    if (selectedClosedLinks.length === 0) return;
+    const uuids = selectedClosedLinks.map((link) => link.shareUuid);
+    Modal.confirm({
+      title: t("share.manage.batchReopenTitle"),
+      content: t("share.manage.batchReopenConfirm", { count: uuids.length }),
+      okText: t("common.confirm"),
+      cancelText: t("common.cancel"),
+      onOk: () =>
+        runBatch(
+          "reopen",
+          uuids,
+          t("share.manage.batchReopened", { count: uuids.length }),
+        ),
+    });
   };
 
   const batchDelete = () => {
@@ -239,25 +308,19 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
       message.warning(t("share.manage.enabledLocked"));
       return;
     }
+    const uuids = selectedLinks.map((link) => link.shareUuid);
     Modal.confirm({
       title: t("share.manage.batchDeleteTitle"),
-      content: t("share.manage.batchDeleteConfirm", { count: selectedLinks.length }),
+      content: t("share.manage.batchDeleteConfirm", { count: uuids.length }),
       okText: t("common.delete"),
       okButtonProps: { danger: true },
       cancelText: t("common.cancel"),
-      onOk: async () => {
-        try {
-          for (const link of selectedLinks) {
-            await shareClient.remove(link.shareUuid, uuidv4());
-          }
-          message.success(t("share.manage.batchDeleted", { count: selectedLinks.length }));
-          setSelectedRowKeys([]);
-          await load();
-        } catch (error) {
-          message.error(errorMessage(error));
-          await load();
-        }
-      },
+      onOk: () =>
+        runBatch(
+          "delete",
+          uuids,
+          t("share.manage.batchDeleted", { count: uuids.length }),
+        ),
     });
   };
 
@@ -288,7 +351,7 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
     if (key === "close") {
       batchClose();
     } else if (key === "reopen") {
-      void batchReopen();
+      batchReopen();
     } else if (key === "delete") {
       batchDelete();
     }
@@ -473,10 +536,10 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
           <Space>
             <Dropdown
               trigger={["click"]}
-              disabled={selectedRowKeys.length === 0}
+              disabled={selectedRowKeys.length === 0 || batchLoading}
               menu={{ items: batchMenuItems, onClick: handleBatchMenu }}
             >
-              <Button icon={<DownOutlined />}>
+              <Button icon={<DownOutlined />} loading={batchLoading}>
                 {t("share.manage.batchAction")}
                 {selectedRowKeys.length > 0 ? ` (${selectedRowKeys.length})` : ""}
               </Button>
@@ -493,12 +556,27 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
           rowKey="id"
           rowSelection={{
             selectedRowKeys,
-            onChange: (keys) => setSelectedRowKeys(keys),
+            onChange: (keys) => setSelectedRowKeys(keys.map(String)),
           }}
           columns={columns}
           dataSource={links}
           loading={loading}
-          pagination={false}
+          pagination={{
+            current: page,
+            pageSize,
+            total,
+            showSizeChanger: true,
+            showQuickJumper: true,
+            pageSizeOptions: ["10", "20", "50"],
+            showTotal: (count) => t("share.manage.totalCount", { count }),
+            onChange: (nextPage, nextPageSize) => {
+              if (nextPageSize !== pageSize) {
+                updateQuery({ page: 1, pageSize: nextPageSize });
+              } else {
+                updateQuery({ page: nextPage, pageSize: nextPageSize });
+              }
+            },
+          }}
           scroll={{ x: "max-content" }}
           locale={{
             emptyText: <Empty description={t("share.manage.empty")} />,

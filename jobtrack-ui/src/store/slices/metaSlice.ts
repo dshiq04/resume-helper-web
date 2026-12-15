@@ -1,20 +1,17 @@
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
-import { authApi } from "../../api/auth";
 import { preferencesApi } from "../../api/preferences";
 import { statsApi } from "../../api/stats";
-import type { OnlineStatus, Preferences, Stats } from "../../api/types";
+import type { Preferences, Stats } from "../../api/types";
 
 interface MetaState {
   stats: Stats | null;
   preferences: Preferences | null;
-  online: OnlineStatus | null;
   statsLoading: boolean;
 }
 
 const initialState: MetaState = {
   stats: null,
   preferences: null,
-  online: null,
   statsLoading: false,
 };
 
@@ -24,7 +21,6 @@ export const savePreferences = createAsyncThunk(
   "meta/savePreferences",
   async (input: Partial<Preferences>) => preferencesApi.update(input),
 );
-export const loadOnline = createAsyncThunk("meta/online", async () => authApi.online());
 
 const metaSlice = createSlice({
   name: "meta",
@@ -51,9 +47,6 @@ const metaSlice = createSlice({
       })
       .addCase(savePreferences.fulfilled, (state, action) => {
         state.preferences = action.payload;
-      })
-      .addCase(loadOnline.fulfilled, (state, action) => {
-        state.online = action.payload;
       });
   },
 });

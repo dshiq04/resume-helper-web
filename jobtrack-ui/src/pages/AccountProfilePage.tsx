@@ -300,7 +300,7 @@ export function AccountProfilePage() {
                 label={t("settings.newPassword")}
                 rules={[
                   { required: true, message: t("settings.newPasswordRequired") },
-                  { min: 6, max: 18, message: t("settings.newPasswordInvalid") },
+                  { min: 8, max: 64, message: t("settings.newPasswordInvalid") },
                   ({ getFieldValue }) => ({
                     validator(_, value) {
                       if (!value || value !== getFieldValue("currentPassword")) {

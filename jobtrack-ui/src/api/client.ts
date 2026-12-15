@@ -26,11 +26,11 @@ http.interceptors.request.use((config) => {
   if (lang) {
     config.headers.set("Accept-Language", lang);
   }
-  // 写请求统一携带 UUID 请求标识，后端从 X-Request-Id 读取并配合唯一索引防止重复提交。
+  // 所有请求统一携带 UUID 请求标识：
+  // 写请求用于后端幂等去重；读/删请求写入 Redis 做 10 分钟频次统计，
+  // 同一标识连续出现 5 次及以上会被判定为请求过于频繁（429）。
   // 调用方可在 headers 中显式传入同一个 UUID（例如表单打开时生成），此处不覆盖。
-  const method = (config.method ?? "get").toUpperCase();
-  if (["POST", "PUT", "PATCH", "DELETE"].includes(method)
-      && !config.headers.has(REQUEST_ID_HEADER)) {
+  if (!config.headers.has(REQUEST_ID_HEADER)) {
     config.headers.set(REQUEST_ID_HEADER, uuidv4());
   }
   return config;

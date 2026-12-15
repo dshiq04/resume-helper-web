@@ -6,6 +6,7 @@ import com.jobtrack.application.pojo.vo.ApplicationChangeVO;
 import com.jobtrack.application.pojo.vo.ApplicationSuggestVO;
 import com.jobtrack.application.pojo.vo.DuplicateGroupVO;
 import com.jobtrack.application.pojo.dto.ApplicationDTO;
+import com.jobtrack.application.pojo.dto.ApplicationHistoryAppendDTO;
 import com.jobtrack.application.pojo.dto.ApplicationUpdateDTO;
 import com.jobtrack.application.pojo.dto.BatchCategoryDTO;
 import com.jobtrack.application.pojo.dto.BatchStatusDTO;
@@ -346,9 +347,9 @@ public class ApplicationController {
             @Parameter(description = "投递记录 ID", required = true)
             @PathVariable String id,
             @Parameter(description = "补录内容：status 目标状态，changedAt 到达时间（可留空）", required = true)
-            @RequestBody Map<String, String> body) {
+            @Valid @RequestBody ApplicationHistoryAppendDTO body) {
         List<ApplicationChangeVO> items = applicationService.appendHistory(
-                id, body.get("status"), body.get("changedAt"));
+                id, body.getStatus(), body.getChangedAt());
         return Result.success(Map.of("items", items));
     }
 }

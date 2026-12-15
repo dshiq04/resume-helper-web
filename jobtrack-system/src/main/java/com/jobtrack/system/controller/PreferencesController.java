@@ -8,6 +8,7 @@ import com.jobtrack.system.service.SettingService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -42,7 +43,7 @@ public class PreferencesController {
             局部更新：字段为 null 表示不改动该项。闲置时长必须在 1-240 分钟之间，否则返回 400。
             保存后立即失效该租户的配置缓存，并回传规范化后的最新值。""")
     @PutMapping
-    public Result<PreferencesVO> update(@RequestBody PreferencesDTO request) {
+    public Result<PreferencesVO> update(@Valid @RequestBody PreferencesDTO request) {
         return Result.success(settingService.update(request));
     }
 }
