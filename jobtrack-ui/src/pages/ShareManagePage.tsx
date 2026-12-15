@@ -5,6 +5,7 @@ import {
   Button,
   Checkbox,
   DatePicker,
+  Dropdown,
   Empty,
   Input,
   Modal,
@@ -15,11 +16,13 @@ import {
   Tooltip,
   Typography,
 } from "antd";
+import type { MenuProps } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import {
   CheckCircleOutlined,
   CopyOutlined,
   DeleteOutlined,
+  DownOutlined,
   EditOutlined,
   EyeOutlined,
   MessageOutlined,
@@ -78,11 +81,16 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
   const [detailLoading, setDetailLoading] = useState(false);
   const [shareInfo, setShareInfo] = useState<ShareInfo | null>(null);
   const [sharingId, setSharingId] = useState<string | null>(null);
+  const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      setLinks(await shareClient.listAll());
+      const data = await shareClient.listAll();
+      setLinks(data);
+      setSelectedRowKeys((current) =>
+        current.filter((key) => data.some((link) => link.id === String(key))),
+      );
     } catch (error) {
       message.error(errorMessage(error));
     } finally {
@@ -178,6 +186,112 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
   const copyLink = (link: ShareLinkManage) => {
     void copyText(sharePageUrl(link.shareUuid));
     message.success(t("common.copied"));
+  };
+
+  const selectedLinks = useMemo(
+    () => links.filter((link) => selectedRowKeys.includes(link.id)),
+    [links, selectedRowKeys],
+  );
+  const selectedEnabledLinks = selectedLinks.filter((link) => link.enabled);
+  const selectedClosedLinks = selectedLinks.filter((link) => !link.enabled);
+
+  const batchClose = () => {
+    if (selectedEnabledLinks.length === 0) return;
+    Modal.confirm({
+      title: t("share.manage.batchCloseTitle"),
+      content: t("share.manage.batchCloseConfirm", { count: selectedEnabledLinks.length }),
+      okText: t("common.confirm"),
+      cancelText: t("common.cancel"),
+      onOk: async () => {
+        try {
+          for (const link of selectedEnabledLinks) {
+            await shareClient.update(link.shareUuid, { enabled: false }, uuidv4());
+          }
+          message.success(t("share.manage.batchClosed", { count: selectedEnabledLinks.length }));
+          setSelectedRowKeys([]);
+          await load();
+        } catch (error) {
+          message.error(errorMessage(error));
+          await load();
+        }
+      },
+    });
+  };
+
+  const batchReopen = async () => {
+    if (selectedClosedLinks.length === 0) return;
+    try {
+      for (const link of selectedClosedLinks) {
+        await shareClient.update(link.shareUuid, { enabled: true }, uuidv4());
+      }
+      message.success(t("share.manage.batchReopened", { count: selectedClosedLinks.length }));
+      setSelectedRowKeys([]);
+      await load();
+    } catch (error) {
+      message.error(errorMessage(error));
+      await load();
+    }
+  };
+
+  const batchDelete = () => {
+    if (selectedLinks.length === 0) return;
+    if (selectedEnabledLinks.length > 0) {
+      message.warning(t("share.manage.enabledLocked"));
+      return;
+    }
+    Modal.confirm({
+      title: t("share.manage.batchDeleteTitle"),
+      content: t("share.manage.batchDeleteConfirm", { count: selectedLinks.length }),
+      okText: t("common.delete"),
+      okButtonProps: { danger: true },
+      cancelText: t("common.cancel"),
+      onOk: async () => {
+        try {
+          for (const link of selectedLinks) {
+            await shareClient.remove(link.shareUuid, uuidv4());
+          }
+          message.success(t("share.manage.batchDeleted", { count: selectedLinks.length }));
+          setSelectedRowKeys([]);
+          await load();
+        } catch (error) {
+          message.error(errorMessage(error));
+          await load();
+        }
+      },
+    });
+  };
+
+  const batchMenuItems: MenuProps["items"] = [
+    {
+      key: "close",
+      icon: <StopOutlined />,
+      label: t("share.manage.batchClose"),
+      disabled: selectedEnabledLinks.length === 0,
+    },
+    {
+      key: "reopen",
+      icon: <CheckCircleOutlined />,
+      label: t("share.manage.batchReopen"),
+      disabled: selectedClosedLinks.length === 0,
+    },
+    { type: "divider" },
+    {
+      key: "delete",
+      icon: <DeleteOutlined />,
+      label: t("share.manage.batchDelete"),
+      danger: true,
+      disabled: selectedLinks.length === 0 || selectedEnabledLinks.length > 0,
+    },
+  ];
+
+  const handleBatchMenu: MenuProps["onClick"] = ({ key }) => {
+    if (key === "close") {
+      batchClose();
+    } else if (key === "reopen") {
+      void batchReopen();
+    } else if (key === "delete") {
+      batchDelete();
+    }
   };
 
   const columns: ColumnsType<ShareLinkManage> = [
@@ -356,15 +470,31 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
         title={t("share.manage.title")}
         subtitle={t("share.manage.subtitle")}
         actions={
-          <Button icon={<ReloadOutlined />} onClick={() => void load()}>
-            {t("common.refresh")}
-          </Button>
+          <Space>
+            <Dropdown
+              trigger={["click"]}
+              disabled={selectedRowKeys.length === 0}
+              menu={{ items: batchMenuItems, onClick: handleBatchMenu }}
+            >
+              <Button icon={<DownOutlined />}>
+                {t("share.manage.batchAction")}
+                {selectedRowKeys.length > 0 ? ` (${selectedRowKeys.length})` : ""}
+              </Button>
+            </Dropdown>
+            <Button icon={<ReloadOutlined />} onClick={() => void load()}>
+              {t("common.refresh")}
+            </Button>
+          </Space>
         }
       />
 
       <section className="ledger-panel">
         <Table
           rowKey="id"
+          rowSelection={{
+            selectedRowKeys,
+            onChange: (keys) => setSelectedRowKeys(keys),
+          }}
           columns={columns}
           dataSource={links}
           loading={loading}
