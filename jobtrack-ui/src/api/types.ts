@@ -852,6 +852,8 @@ export interface PendingEvent {
   applicationSynced?: boolean;
   /** 事项关联的投递记录编号，纯手工输入的事项为空。 */
   applicationId?: string;
+  /** 事项关联的投递记录（application_changes）编号。 */
+  applicationChangeId?: string;
 }
 
 export interface PendingEventInput {

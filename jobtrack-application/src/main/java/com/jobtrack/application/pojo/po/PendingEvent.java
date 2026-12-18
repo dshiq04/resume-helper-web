@@ -65,8 +65,14 @@ public class PendingEvent {
     /** 关联的投递记录编号：公司搜索选中投递时写入，纯手工输入为空。 */
     @Schema(description = "关联的投递记录 ID：通过公司联想选中已有投递时写入，纯手工输入为空",
             example = "1853216789901234567")
-    @TableField("application_id")
+    @TableField(value = "application_id", updateStrategy = FieldStrategy.ALWAYS)
     private String applicationId;
+
+    /** 关联的投递记录（application_changes）编号：新增事项时写入，修改同步修改该记录，删除时删除该记录。 */
+    @Schema(description = "关联的状态记录 ID（application_changes.id）：新增 / 修改事项同步状态时写入，"
+            + "修改事项时同步修改该记录，删除事项时删除该记录", example = "1853216789901234568")
+    @TableField(value = "application_change_id", updateStrategy = FieldStrategy.ALWAYS)
+    private String applicationChangeId;
 
     @Schema(description = "创建时间，由 MyBatis-Plus 在插入时自动填充",
             accessMode = Schema.AccessMode.READ_ONLY, example = "2026-12-01T09:30:00")

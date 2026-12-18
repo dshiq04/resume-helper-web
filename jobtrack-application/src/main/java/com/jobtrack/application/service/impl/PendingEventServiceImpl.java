@@ -7,6 +7,7 @@ import com.jobtrack.application.pojo.dto.PendingEventDTO;
 import com.jobtrack.application.pojo.dto.PendingEventUpdateDTO;
 import com.jobtrack.application.pojo.po.PendingEvent;
 import com.jobtrack.application.pojo.vo.PendingEventVO;
+import com.jobtrack.application.service.ApplicationEventSyncResult;
 import com.jobtrack.application.service.ApplicationService;
 import com.jobtrack.application.service.PendingEventService;
 import com.jobtrack.common.api.PageResult;
@@ -16,6 +17,7 @@ import com.jobtrack.common.exception.BusinessException;
 import com.jobtrack.common.exception.ErrorCodes;
 import com.jobtrack.common.util.FlexibleTimes;
 import com.jobtrack.system.messaging.ApplicationRecordMessage;
+import com.jobtrack.system.messaging.ApplicationRecordSyncResult;
 import com.jobtrack.system.messaging.AsyncTaskPublisher;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.RequiredArgsConstructor;
@@ -83,27 +85,38 @@ public class PendingEventServiceImpl implements PendingEventService {
             throw BusinessException.internal(ErrorCodes.INSERT_FAILED, "新增失败，请稍后重试");
         }
 
+        boolean synced = false;
         if (DomainConstants.EVENT_PENDING.equals(eventType) && event.getApplicationId() == null) {
             // 「待定」事项仅在未关联投递时自动新建一条正式投递；
             // 用户通过联想选中了已有投递（applicationId 非空）时直接复用该投递，
             // 禁止再经 RabbitMQ 新建同名记录，避免产生重复投递。
-            syncToApplication(requestId, event);
+            ApplicationRecordSyncResult created = syncToApplication(requestId, event);
+            if (created != null && created.applicationId() != null) {
+                // 回写新建投递编号与新建投递记录编号：之后修改 / 删除该事项时
+                // 直接修改 / 删除对应的投递记录（application_changes 行）。
+                event.setApplicationId(created.applicationId());
+                event.setApplicationChangeId(created.applicationChangeId());
+                if (pendingEventMapper.updateById(event) != 1) {
+                    throw BusinessException.internal(ErrorCodes.UPDATE_FAILED, "关联投递记录失败，请稍后重试");
+                }
+            }
+        } else if (event.getApplicationId() != null
+                && !DomainConstants.EVENT_PENDING.equals(eventType)) {
+            // 笔试 / 面试关联投递：同步提升投递状态并记录对应的投递记录编号。
+            ApplicationEventSyncResult sync = applicationService
+                    .syncEventStatusWithResult(event.getApplicationId(), eventType);
+            synced = sync.synced();
+            if (sync.changeId() != null && !sync.changeId().equals(event.getApplicationChangeId())) {
+                event.setApplicationChangeId(sync.changeId());
+                if (pendingEventMapper.updateById(event) != 1) {
+                    throw BusinessException.internal(ErrorCodes.UPDATE_FAILED, "关联投递记录失败，请稍后重试");
+                }
+            }
         }
         PendingEventVO vo = PendingEventVO.of(event, LocalDateTime.now());
-        vo.setApplicationSynced(syncEventStatus(request.getApplicationId(), eventType));
+        vo.setApplicationSynced(synced);
         requestGuard.record(requestId, "pending_event", event.getId(), "pending_event.create");
         return vo;
-    }
-
-    /**
-     * 新增事项时的状态同步：仅笔试/面试且携带投递编号时触发，
-     * 事项状态优先级高于投递当前状态才提升（见 ApplicationService.syncEventStatus）。
-     */
-    private boolean syncEventStatus(String applicationId, String eventType) {
-        if (applicationId == null || DomainConstants.EVENT_PENDING.equals(eventType)) {
-            return false;
-        }
-        return applicationService.syncEventStatus(applicationId, eventType);
     }
 
     /**
@@ -111,7 +124,7 @@ public class PendingEventServiceImpl implements PendingEventService {
      * 通过 RabbitMQ 让消费者同时向投递表（applications）与投递记录表
      * （application_changes）插入；结果不返回或条数不足即抛错，事务回滚。
      */
-    private void syncToApplication(String requestId, PendingEvent event) {
+    private ApplicationRecordSyncResult syncToApplication(String requestId, PendingEvent event) {
         ApplicationRecordMessage message = new ApplicationRecordMessage();
         message.setRequestId(requestId);
         // 插入由租户拦截器改写 SQL 完成，实体上不会回填 tenant_id，这里显式携带。
@@ -124,13 +137,15 @@ public class PendingEventServiceImpl implements PendingEventService {
         message.setAppliedAt(event.getStartAt().toString());
         message.setNextActionAt(event.getEndAt().toString());
         message.setNotes(event.getNotes());
-        Integer reply = asyncTaskPublisher.publishApplicationRecord(message);
+        ApplicationRecordSyncResult reply = asyncTaskPublisher.publishApplicationRecordWithResult(message);
         // 投递表 + 投递记录表 同时插入成功应返回 2。
-        if (reply == null || reply < 2) {
-            log.warn("待定事项同步正式投递失败，事务回滚: requestId={}, reply={}", requestId, reply);
+        if (reply == null || reply.affected() < 2) {
+            log.warn("待定事项同步正式投递失败，事务回滚: requestId={}, reply={}", requestId,
+                    reply == null ? null : reply.affected());
             throw BusinessException.internal(ErrorCodes.APPLICATION_SYNC_FAILED,
                     "同步正式投递记录失败，本次新增已回滚");
         }
+        return reply;
     }
 
     @Override
@@ -155,8 +170,17 @@ public class PendingEventServiceImpl implements PendingEventService {
         // 字段缺失（null）时保持原关联不变，兼容旧客户端。
         String previousApplicationId = event.getApplicationId();
         String previousEventType = event.getEventType();
-        if (request.getApplicationId() != null) {
-            event.setApplicationId(request.getApplicationId().orElse(null));
+        String previousChangeId = event.getApplicationChangeId();
+        String nextApplicationId = request.getApplicationId() != null
+                ? request.getApplicationId().orElse(null)
+                : previousApplicationId;
+        boolean applicationChanged =
+                !java.util.Objects.equals(previousApplicationId, nextApplicationId);
+        event.setApplicationId(nextApplicationId);
+        // 换绑 / 解除关联时旧投递记录不再属于本事项，稍后精确删除；
+        // 同投递修改保留原投递记录编号，由同步方法原地修改。
+        if (applicationChanged) {
+            event.setApplicationChangeId(null);
         }
         event.setCompanyName(companyName);
         event.setEventType(eventType);
@@ -168,29 +192,33 @@ public class PendingEventServiceImpl implements PendingEventService {
         if (affected != 1) {
             throw BusinessException.internal(ErrorCodes.UPDATE_FAILED, "修改失败，请稍后重试");
         }
-        // 关联对象发生变化（换投递或清空）：先按修改前的类型回退原投递的状态，
-        // 再同步新关联投递，避免名称与关联对象不一致。
-        if (previousApplicationId != null
-                && !previousApplicationId.equals(event.getApplicationId())) {
-            applicationService.detachEventStatus(previousApplicationId, previousEventType);
+        // 关联对象发生变化（换投递或清空）：先按修改前的类型与投递记录编号
+        // 回退原投递，再同步新关联投递，避免名称与关联对象不一致。
+        if (applicationChanged && previousApplicationId != null) {
+            applicationService.detachEventStatus(
+                    previousApplicationId, previousEventType, previousChangeId);
+        }
+        ApplicationEventSyncResult sync = ApplicationEventSyncResult.none();
+        if (nextApplicationId != null) {
+            if (!applicationChanged) {
+                sync = applicationService.syncEventStatusOnUpdateWithResult(
+                        nextApplicationId, eventType, previousEventType, previousChangeId);
+            } else {
+                sync = applicationService.syncEventStatusOnUpdateWithResult(
+                        nextApplicationId, eventType, null, null);
+            }
+            if (!java.util.Objects.equals(sync.changeId(), event.getApplicationChangeId())) {
+                event.setApplicationChangeId(sync.changeId());
+                if (pendingEventMapper.updateById(event) != 1) {
+                    throw BusinessException.internal(ErrorCodes.UPDATE_FAILED,
+                            "关联投递记录失败，请稍后重试");
+                }
+            }
         }
         PendingEventVO vo = PendingEventVO.of(event, LocalDateTime.now());
-        vo.setApplicationSynced(syncEventStatusOnUpdate(event.getApplicationId(), eventType));
+        vo.setApplicationSynced(sync.synced());
         requestGuard.record(requestId, "pending_event", event.getId(), "pending_event.update");
         return vo;
-    }
-
-    /**
-     * 修改事项时的状态同步：事项状态优先级高于投递当前状态时提升并记录；
-     * 低于时仅当该投递只被这一个事项关联才回退到事项对应的状态，
-     * 否则不操作，防止误回退其他事项支撑的状态（见
-     * ApplicationService.syncEventStatusOnUpdate）。
-     */
-    private boolean syncEventStatusOnUpdate(String applicationId, String eventType) {
-        if (applicationId == null) {
-            return false;
-        }
-        return applicationService.syncEventStatusOnUpdate(applicationId, eventType);
     }
 
     @Override
@@ -254,7 +282,8 @@ public class PendingEventServiceImpl implements PendingEventService {
         if (event.getApplicationId() == null) {
             return;
         }
-        applicationService.detachEventStatus(event.getApplicationId(), event.getEventType());
+        applicationService.detachEventStatus(
+                event.getApplicationId(), event.getEventType(), event.getApplicationChangeId());
     }
 
     @Override

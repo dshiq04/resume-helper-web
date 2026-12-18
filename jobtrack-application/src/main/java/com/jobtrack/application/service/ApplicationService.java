@@ -86,6 +86,36 @@ public interface ApplicationService {
     boolean syncEventStatusOnUpdate(String applicationId, String status);
 
     /**
+     * 同 {@link #syncEventStatusOnUpdate(String, String)}，额外携带修改前的事项类型：
+     * 类型变化时清理旧类型不再被剩余事项支撑的 event 来源时间线记录；
+     * 仅当本次修改确实把事项类型从较高阶段调低、且当前投递状态仍停留在
+     * 原事项阶段时才允许回退，避免仅修改时间 / 备注时把人工推进的投递状态拖回。
+     */
+    boolean syncEventStatusOnUpdate(String applicationId, String status, String previousEventType);
+
+    /**
+     * 新增事项同步状态并返回对应投递记录（application_changes 行）编号：
+     * 仅当事项状态优先级高于投递当前状态时提升状态，并创建 / 复用 event 来源记录。
+     */
+    ApplicationEventSyncResult syncEventStatusWithResult(String applicationId, String status);
+
+    /**
+     * 修改事项同步状态并返回对应投递记录编号：
+     * 事项类型变化时优先原地修改已有的记录；目标状态记录冲突时删除本事项旧记录。
+     */
+    ApplicationEventSyncResult syncEventStatusOnUpdateWithResult(String applicationId,
+                                                                 String status,
+                                                                 String previousEventType,
+                                                                 String existingChangeId);
+
+    /**
+     * 事项删除且不再有其他事项关联该投递时回退：按 applicationChangeId
+     * 删除对应的投递记录（application_changes 行），并在当前投递状态优先级
+     * 不高于该状态时，把投递状态调整为剩余事项 / 手动记录中仍存在的最高状态。
+     */
+    void detachEventStatus(String applicationId, String status, String applicationChangeId);
+
+    /**
      * 事项删除且不再有其他事项关联该投递时回退：删除投递记录表中该事项类型
      * 对应的状态记录，并在当前投递状态优先级不高于该状态时，把投递状态调整为
      * application_changes 中仍存在的上一级状态（待定 → 初筛 → 笔试 → 面试 → offer/淘汰）。

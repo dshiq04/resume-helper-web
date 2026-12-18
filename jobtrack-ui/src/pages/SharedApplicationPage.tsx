@@ -462,6 +462,9 @@ export function SharedApplicationPage() {
     {
       title: t("collection.timeline"),
       key: "timeline",
+      width: 92,
+      align: "center",
+      fixed: "right",
       render: (_value, item) => (
         <Typography.Link
           className="share-timeline-link"

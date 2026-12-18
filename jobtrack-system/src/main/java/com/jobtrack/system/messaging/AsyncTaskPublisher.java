@@ -108,6 +108,16 @@ public class AsyncTaskPublisher {
      * 调用方据此抛出业务异常并回滚事务。</p>
      */
     public Integer publishApplicationRecord(ApplicationRecordMessage message) {
+        ApplicationRecordSyncResult result = publishApplicationRecordWithResult(message);
+        return result == null ? null : result.affected();
+    }
+
+    /**
+     * 同 {@link #publishApplicationRecord}，但额外带回消费者新建的投递记录编号。
+     * 回复兼容旧的纯数字格式与新格式 {@code 条数:投递编号}。
+     */
+    public ApplicationRecordSyncResult publishApplicationRecordWithResult(
+            ApplicationRecordMessage message) {
         if (message == null || message.getTenantId() == null || !enabled()) {
             return null;
         }
@@ -115,10 +125,16 @@ public class AsyncTaskPublisher {
             Object reply = rabbitTemplate.convertSendAndReceive(
                     "", MessagingQueues.APPLICATION_RECORD, JsonUtils.toJson(message));
             if (reply instanceof Number number) {
-                return number.intValue();
+                return new ApplicationRecordSyncResult(number.intValue(), null, null);
             }
             if (reply instanceof String text && !text.isBlank()) {
-                return Integer.valueOf(text.trim());
+                String[] parts = text.trim().split(":", -1);
+                int affected = Integer.parseInt(parts[0].trim());
+                String applicationId = parts.length > 1 && !parts[1].isBlank()
+                        ? parts[1].trim() : null;
+                String changeId = parts.length > 2 && !parts[2].isBlank()
+                        ? parts[2].trim() : null;
+                return new ApplicationRecordSyncResult(affected, applicationId, changeId);
             }
             return null;
         } catch (Exception exception) {

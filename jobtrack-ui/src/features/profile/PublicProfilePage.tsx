@@ -451,7 +451,7 @@ function CollectionsTab() {
   return (
     <div className="public-card-grid">
       {profile.collections.map((item) => (
-        <Link key={item.id} to={`/resume-detail/${item.shareUuid}`} className="public-share-card">
+        <Link key={item.id} to={`/resume-detail/${item.shareUuid}`} target="_blank" rel="noopener noreferrer" className="public-share-card">
           <div className="public-share-card-head">
             <BankOutlined />
             <span>{pt("{count} 条投递", { count: item.itemCount })}</span>
@@ -474,7 +474,7 @@ function SharesTab() {
   return (
     <div className="public-card-grid">
       {profile.shares.map((item) => (
-        <Link key={item.shareUuid} to={`/resume-detail/${item.shareUuid}`} className="public-share-card">
+        <Link key={item.shareUuid} to={`/resume-detail/${item.shareUuid}`} target="_blank" rel="noopener noreferrer" className="public-share-card">
           <div className="public-share-card-head">
             <FileTextOutlined />
             <span>{pt(CATEGORY_LABELS[item.category ?? ""] ?? item.category ?? "投递")}</span>
@@ -503,7 +503,7 @@ function JobFairsTab() {
   return (
     <div className="public-card-grid">
       {profile.jobFairs.map((item) => (
-        <Link key={item.id} to={`/job-fair-share/${item.shareUuid}`} className="public-share-card">
+        <Link key={item.id} to={`/job-fair-share/${item.shareUuid}`} target="_blank" rel="noopener noreferrer" className="public-share-card">
           <div className="public-share-card-head">
             <ShopOutlined />
             <span>{pt("{count} 家意向企业", { count: item.companyCount ?? 0 })}</span>

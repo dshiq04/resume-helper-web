@@ -1,6 +1,7 @@
 package com.jobtrack.application.service.impl;
 
 import com.jobtrack.application.config.CacheNames;
+import com.jobtrack.application.service.ApplicationEventSyncResult;
 import com.jobtrack.application.service.ApplicationService;
 import com.jobtrack.application.service.TrashService;
 import com.jobtrack.application.service.ApplicationHistoryService;
@@ -544,109 +545,267 @@ public class ApplicationServiceImpl implements ApplicationService {
      * 传播级别 REQUIRED：被事项新增调用时与外层共用同一事务，
      * 任意一步失败整体回滚。
      */
+    @Override
     @Transactional(propagation = Propagation.REQUIRED)
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
             CacheNames.DAILY_STATS, CacheNames.FUNNEL,
             CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
     public boolean syncEventStatus(String applicationId, String status) {
-        ApplicationRecord record = applicationMapper.selectById(applicationId);
-        if (record == null) {
-            throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "关联的投递记录不存在");
-        }
-        return applyEventStatus(record, status, false);
+        return syncEventStatusWithResult(applicationId, status).synced();
     }
 
-    /**
-     * 待处理事项关联投递时同步状态（修改事项场景）：事项状态优先级高于
-     * 投递当前状态时直接提升并记录；低于时先确认 pending_events 中该投递
-     * 只被当前这一个事项关联——条数不为 1 说明还有其他事项（例如面试事项）
-     * 支撑更高状态，不操作，防止误回退；确认后才把状态调整到事项对应的状态。
-     * 传播级别 REQUIRED：被事项修改调用时与外层共用同一事务，失败整体回滚。
-     */
+    @Override
     @Transactional(propagation = Propagation.REQUIRED)
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
             CacheNames.DAILY_STATS, CacheNames.FUNNEL,
             CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
-    public boolean syncEventStatusOnUpdate(String applicationId, String status) {
+    public ApplicationEventSyncResult syncEventStatusWithResult(String applicationId, String status) {
         ApplicationRecord record = applicationMapper.selectById(applicationId);
         if (record == null) {
             throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "关联的投递记录不存在");
         }
         int currentRank = ApplicationHistoryServiceImpl.timelineStatusRank(record.getStatus());
         int targetRank = ApplicationHistoryServiceImpl.timelineStatusRank(status);
-        if (targetRank < currentRank) {
-            // 当前事务里事项的关联列已更新完成，条数包含本事项。
-            Long linked = pendingEventMapper.selectCount(new QueryWrapper<PendingEvent>()
-                    .eq("application_id", applicationId));
-            if (linked == null || linked != 1) {
-                return false; // 还有其他事项关联这条投递，状态保持不变。
-            }
-        }
-        return applyEventStatus(record, status, true);
-    }
-
-    /**
-     * 落地状态变更：更新投递表状态并把变更写入投递记录表。
-     * allowDowngrade=false 时事项状态低于当前投递状态直接跳过。
-     */
-    private boolean applyEventStatus(ApplicationRecord record, String status, boolean allowDowngrade) {
-        String previous = record.getStatus();
-        int currentRank = ApplicationHistoryServiceImpl.timelineStatusRank(previous);
-        int targetRank = ApplicationHistoryServiceImpl.timelineStatusRank(status);
-        if (targetRank == currentRank) {
-            return false; // 状态一致，无需同步。
-        }
-        if (targetRank < currentRank && !allowDowngrade) {
-            return false; // 事项状态低于当前投递状态：不回退。
+        if (targetRank <= currentRank) {
+            return ApplicationEventSyncResult.none();
         }
         record.setStatus(status);
         applicationMapper.updateById(record);
-        // 事项同步产生的状态记录标记为 event 来源，事项删除时可随之清理。
-        historyService.updateStatusChange(record.getId(), previous, status, LocalDateTime.now(),
-                ApplicationHistoryServiceImpl.SOURCE_EVENT);
+        LocalDateTime now = LocalDateTime.now();
+        String changeId = ensureEventChangeForStatus(applicationId, status, now);
         evictListCache();
-        return true;
+        return new ApplicationEventSyncResult(true, changeId);
+    }
+
+    /**
+     * 待处理事项关联投递时同步状态（修改事项场景）：事项状态优先级高于
+     * 投递当前状态时直接提升并记录；低于时仅当本次修改确实把事项类型调低、
+     * 投递状态仍停留在原事项阶段且没有其他事项关联时才回退。
+     * 对应投递记录（application_changes 行）优先原地修改，保留编号；
+     * 目标状态记录已存在（唯一键冲突）时删除本事项旧记录。
+     * 传播级别 REQUIRED：被事项修改调用时与外层共用同一事务，失败整体回滚。
+     */
+    @Override
+    @Transactional(propagation = Propagation.REQUIRED)
+    @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
+            CacheNames.DAILY_STATS, CacheNames.FUNNEL,
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
+    public boolean syncEventStatusOnUpdate(String applicationId, String status) {
+        return syncEventStatusOnUpdate(applicationId, status, null);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRED)
+    @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
+            CacheNames.DAILY_STATS, CacheNames.FUNNEL,
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
+    public boolean syncEventStatusOnUpdate(String applicationId, String status,
+                                           String previousEventType) {
+        return syncEventStatusOnUpdateWithResult(applicationId, status, previousEventType, null)
+                .synced();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRED)
+    @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
+            CacheNames.DAILY_STATS, CacheNames.FUNNEL,
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
+    public ApplicationEventSyncResult syncEventStatusOnUpdateWithResult(
+            String applicationId, String status, String previousEventType,
+            String existingChangeId) {
+        ApplicationRecord record = applicationMapper.selectById(applicationId);
+        if (record == null) {
+            throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "关联的投递记录不存在");
+        }
+        boolean typeChanged = previousEventType != null && !previousEventType.equals(status);
+        LocalDateTime now = LocalDateTime.now();
+        String ownedChangeId = null;
+        ApplicationChange linked = findChangeById(existingChangeId);
+        if (linked != null && !applicationId.equals(linked.getApplicationId())) {
+            linked = null;
+        }
+        if (linked != null) {
+            if (status.equals(linked.getStatus())) {
+                ownedChangeId = isEventOwned(linked) ? linked.getId() : null;
+            } else if (typeChanged) {
+                ApplicationChange conflict = findChangeByStatus(applicationId, status);
+                if (conflict == null || conflict.getId().equals(linked.getId())) {
+                    // 原地修改对应投递记录的状态，保留记录编号。
+                    linked.setStatus(status);
+                    linked.setChangedAt(now);
+                    changeMapper.updateById(linked);
+                    ownedChangeId = isEventOwned(linked) ? linked.getId() : null;
+                } else {
+                    // 目标状态已有记录（手动记录或其他事项记录），删除本事项旧记录。
+                    if (isEventOwned(linked)) {
+                        changeMapper.deleteById(linked.getId());
+                    }
+                    ownedChangeId = null;
+                }
+            } else {
+                ownedChangeId = isEventOwned(linked) ? linked.getId() : null;
+            }
+        }
+        if (typeChanged) {
+            // 当前事务里 pending_events 已更新为新类型，清理不再被剩余事项支撑的旧 event 记录。
+            Set<String> supportedStatuses = pendingEventMapper.selectList(
+                            Wrappers.<PendingEvent>lambdaQuery()
+                                    .eq(PendingEvent::getApplicationId, applicationId))
+                    .stream()
+                    .map(PendingEvent::getEventType)
+                    .collect(java.util.stream.Collectors.toSet());
+            for (ApplicationChange change : historyService.loadChanges(applicationId)) {
+                boolean eventSourced = ApplicationHistoryServiceImpl.SOURCE_EVENT.equals(change.getSource());
+                if (eventSourced && !supportedStatuses.contains(change.getStatus())) {
+                    changeMapper.deleteById(change.getId());
+                }
+            }
+        }
+        int currentRank = ApplicationHistoryServiceImpl.timelineStatusRank(record.getStatus());
+        int targetRank = ApplicationHistoryServiceImpl.timelineStatusRank(status);
+        boolean synced = false;
+        boolean canApply = targetRank > currentRank;
+        if (targetRank < currentRank) {
+            // 只有本次修改确实把事项类型从较高阶段调低，且投递状态仍停留在
+            // 原事项阶段（未被人工推进到更高阶段）时才允许回退；
+            // 仅修改时间 / 备注或投递已推进到 Offer 等更高状态时保持不变。
+            if (!typeChanged) {
+                return new ApplicationEventSyncResult(false, ownedChangeId);
+            }
+            int previousRank = ApplicationHistoryServiceImpl.timelineStatusRank(previousEventType);
+            if (currentRank > previousRank) {
+                return new ApplicationEventSyncResult(false, ownedChangeId);
+            }
+            // 当前事务里事项的关联列已更新完成，条数包含本事项。
+            Long linkedCount = pendingEventMapper.selectCount(new QueryWrapper<PendingEvent>()
+                    .eq("application_id", applicationId));
+            if (linkedCount == null || linkedCount != 1) {
+                return new ApplicationEventSyncResult(false, ownedChangeId);
+            }
+            canApply = true;
+        }
+        if (canApply) {
+            record.setStatus(status);
+            applicationMapper.updateById(record);
+            synced = true;
+            if (ownedChangeId == null) {
+                ownedChangeId = ensureEventChangeForStatus(applicationId, status, now);
+            }
+            evictListCache();
+        } else if (typeChanged || ownedChangeId != null) {
+            evictListCache();
+        }
+        return new ApplicationEventSyncResult(synced, ownedChangeId);
+    }
+
+    private ApplicationChange findChangeById(String changeId) {
+        if (changeId == null || changeId.isBlank()) {
+            return null;
+        }
+        return changeMapper.selectById(changeId);
+    }
+
+    private ApplicationChange findChangeByStatus(String applicationId, String status) {
+        return changeMapper.selectOne(Wrappers.<ApplicationChange>lambdaQuery()
+                .eq(ApplicationChange::getApplicationId, applicationId)
+                .eq(ApplicationChange::getStatus, status));
+    }
+
+    private boolean isEventOwned(ApplicationChange change) {
+        return change != null
+                && ApplicationHistoryServiceImpl.SOURCE_EVENT.equals(change.getSource());
+    }
+
+    private ApplicationChange createEventChange(String applicationId, String status,
+                                                LocalDateTime when) {
+        ApplicationChange change = new ApplicationChange();
+        change.setApplicationId(applicationId);
+        change.setStatus(status);
+        change.setSource(ApplicationHistoryServiceImpl.SOURCE_EVENT);
+        change.setChangedAt(when);
+        changeMapper.insert(change);
+        return change;
+    }
+
+    /** 确保目标状态存在一条记录；不存在则创建 event 来源记录，已存在 manual 记录时不占用。 */
+    private String ensureEventChangeForStatus(String applicationId, String status,
+                                              LocalDateTime when) {
+        ApplicationChange existing = findChangeByStatus(applicationId, status);
+        if (existing != null) {
+            if (isEventOwned(existing)) {
+                existing.setChangedAt(when);
+                changeMapper.updateById(existing);
+                return existing.getId();
+            }
+            return null;
+        }
+        return createEventChange(applicationId, status, when).getId();
     }
 
     /**
      * 事项删除后的状态回退（数据模型见 ApplicationChange.source）：
      * <ol>
-     *   <li>投递表状态已推进到更高阶段时保持不变；</li>
+     *   <li>按 applicationChangeId 删除对应的投递记录（application_changes 行）；</li>
      *   <li>清理已不被任何剩余事项支撑的 event 来源状态记录
      *       （用户手动补全的 manual 记录永不自动删除）；</li>
+     *   <li>投递表状态已推进到更高阶段时保持不变；</li>
      *   <li>按「剩余关联事项的最高状态优先级」与「手动时间线记录」重新计算目标状态，
      *       而不是扫描残留历史记录，无任何事项支撑时回到基线。</li>
      * </ol>
      * 传播级别 REQUIRED：被事项删除调用时与外层共用同一事务，
      * 状态回退失败时事项删除一并回滚。
      */
+    @Override
     @Transactional(propagation = Propagation.REQUIRED)
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
             CacheNames.DAILY_STATS, CacheNames.FUNNEL,
             CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
     public void detachEventStatus(String applicationId, String eventType) {
+        detachEventStatus(applicationId, eventType, null);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRED)
+    @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
+            CacheNames.DAILY_STATS, CacheNames.FUNNEL,
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
+    public void detachEventStatus(String applicationId, String eventType,
+                                  String applicationChangeId) {
         ApplicationRecord record = applicationMapper.selectById(applicationId);
         if (record == null) {
             return; // 投递已被删除或属于其他租户，无事可做。
         }
         int removedRank = ApplicationHistoryServiceImpl.timelineStatusRank(eventType);
-        // 当前状态已推进到更高阶段（如 offer）时保持不变。
-        if (ApplicationHistoryServiceImpl.timelineStatusRank(record.getStatus()) > removedRank) {
-            return;
-        }
         // 删除后仍关联这条投递的剩余事项：事项行已在同一事务中删除，这里查到的即剩余关联。
         List<PendingEvent> remaining = pendingEventMapper.selectList(
                 Wrappers.<PendingEvent>lambdaQuery()
                         .eq(PendingEvent::getApplicationId, applicationId));
-        // 清理不再被剩余事项支撑的 event 来源记录（同一状态可能残留早前同步的旧阶段）。
         Set<String> supportedStatuses = remaining.stream()
                 .map(PendingEvent::getEventType)
                 .collect(java.util.stream.Collectors.toSet());
+        // 优先按事项保存的投递记录编号精确删除对应 application_changes 行。
+        if (applicationChangeId != null && !applicationChangeId.isBlank()) {
+            ApplicationChange linked = findChangeById(applicationChangeId);
+            if (linked != null && applicationId.equals(linked.getApplicationId())) {
+                Long stillReferenced = pendingEventMapper.selectCount(new QueryWrapper<PendingEvent>()
+                        .eq("application_change_id", applicationChangeId));
+                boolean stillSupported = supportedStatuses.contains(linked.getStatus());
+                if ((stillReferenced == null || stillReferenced == 0) && !stillSupported) {
+                    changeMapper.deleteById(linked.getId());
+                }
+            }
+        }
+        // 清理不再被剩余事项支撑的 event 来源记录（同一状态可能残留早前同步的旧阶段）。
         for (ApplicationChange change : historyService.loadChanges(applicationId)) {
             boolean eventSourced = ApplicationHistoryServiceImpl.SOURCE_EVENT.equals(change.getSource());
             if (eventSourced && !supportedStatuses.contains(change.getStatus())) {
                 changeMapper.deleteById(change.getId());
             }
+        }
+        // 当前状态已推进到更高阶段（如 offer）时保持不变。
+        if (ApplicationHistoryServiceImpl.timelineStatusRank(record.getStatus()) > removedRank) {
+            evictListCache();
+            return;
         }
         // 目标状态 = max(剩余事项对应的状态, 手动时间线记录中不高于被删事项的状态)，基线为待定。
         String rollback = DomainConstants.STATUS_PENDING;
@@ -669,6 +828,7 @@ public class ApplicationServiceImpl implements ApplicationService {
             }
         }
         if (rollback.equals(record.getStatus())) {
+            evictListCache();
             return;
         }
         record.setStatus(rollback);

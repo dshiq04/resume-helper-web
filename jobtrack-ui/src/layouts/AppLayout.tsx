@@ -392,11 +392,6 @@ export function AppLayout() {
                 label: t("account.profileTab"),
               },
               {
-                key: "/account/resume",
-                icon: <FileTextOutlined />,
-                label: pt("个人简历"),
-              },
-              {
                 key: "/account/two-factor",
                 icon: <SafetyCertificateOutlined />,
                 label: t("account.twoFactorTab"),
