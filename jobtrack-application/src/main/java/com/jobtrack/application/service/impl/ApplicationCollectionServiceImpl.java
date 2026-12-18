@@ -1,6 +1,7 @@
 package com.jobtrack.application.service.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.jobtrack.application.config.CacheNames;
 import com.jobtrack.application.mapper.ApplicationCollectionItemMapper;
 import com.jobtrack.application.mapper.ApplicationRecordMapper;
 import com.jobtrack.application.mapper.ShareLinkMapper;
@@ -19,6 +20,8 @@ import com.jobtrack.common.context.TenantContext;
 import com.jobtrack.common.exception.BusinessException;
 import com.jobtrack.common.exception.ErrorCodes;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,6 +58,7 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
 
     @Override
     @Transactional
+    @CacheEvict(cacheNames = CacheNames.SHARE_LINKS, allEntries = true)
     public ApplicationCollectionVO create(ApplicationCollectionCreateDTO request, String headerRequestId) {
         String requestId = requestGuard.normalizeRequired(headerRequestId);
         requestGuard.checkUnused(requestId);
@@ -142,6 +146,7 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
     }
 
     @Override
+    @Cacheable(cacheNames = CacheNames.SHARE_LINKS)
     public List<ApplicationCollectionVO> list() {
         List<ShareLink> collections = shareLinkMapper.selectList(
                 Wrappers.<ShareLink>lambdaQuery()
@@ -156,6 +161,7 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
     }
 
     @Override
+    @Cacheable(cacheNames = CacheNames.SHARE_LINKS)
     public ApplicationCollectionVO get(String id) {
         ShareLink collection = requireCollection(id);
         return ApplicationCollectionVO.of(collection, countItems(collection.getId()));
@@ -163,6 +169,7 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
 
     @Override
     @Transactional
+    @CacheEvict(cacheNames = CacheNames.SHARE_LINKS, allEntries = true)
     public ApplicationCollectionVO update(String id, ApplicationCollectionUpdateDTO request,
                                           String headerRequestId) {
         String requestId = requestGuard.normalizeRequired(headerRequestId);
@@ -221,6 +228,7 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
     }
 
     @Override
+    @Cacheable(cacheNames = CacheNames.SHARE_LINKS)
     public PageResult<ApplicationCollectionItemVO> items(String id, String search, String category,
                                                          int page, int pageSize) {
         ShareLink collection = requireCollection(id);
@@ -274,6 +282,7 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
 
     @Override
     @Transactional
+    @CacheEvict(cacheNames = CacheNames.SHARE_LINKS, allEntries = true)
     public int addItems(String id, ApplicationCollectionItemAddDTO request, String headerRequestId) {
         String requestId = requestGuard.normalizeOptional(headerRequestId);
         requestGuard.checkUnused(requestId);
@@ -349,6 +358,7 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
 
     @Override
     @Transactional
+    @CacheEvict(cacheNames = CacheNames.SHARE_LINKS, allEntries = true)
     public void removeItem(String id, String itemId, String headerRequestId) {
         String requestId = requestGuard.normalizeOptional(headerRequestId);
         requestGuard.checkUnused(requestId);

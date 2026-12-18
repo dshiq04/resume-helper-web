@@ -2,6 +2,7 @@ package com.jobtrack.application.service.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.jobtrack.application.config.CacheNames;
 import com.jobtrack.application.mapper.ApplicationCollectionItemMapper;
 import com.jobtrack.application.mapper.ApplicationRecordMapper;
 import com.jobtrack.application.mapper.CommentRecordMapper;
@@ -25,6 +26,8 @@ import com.jobtrack.common.context.TenantContext;
 import com.jobtrack.common.exception.BusinessException;
 import com.jobtrack.common.exception.ErrorCodes;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -63,6 +66,7 @@ public class ShareLinkServiceImpl implements ShareLinkService {
 
     @Override
     @Transactional
+    @CacheEvict(cacheNames = CacheNames.SHARE_LINKS, allEntries = true)
     public ShareLinkVO create(String applicationId, ShareLinkCreateDTO request, String headerRequestId) {
         String requestId = requestGuard.normalizeRequired(headerRequestId);
         requestGuard.checkUnused(requestId);
@@ -120,6 +124,7 @@ public class ShareLinkServiceImpl implements ShareLinkService {
     }
 
     @Override
+    @Cacheable(cacheNames = CacheNames.SHARE_LINKS)
     public List<ShareLinkVO> list(String applicationId) {
         List<ShareLink> links = linkMapper.selectList(Wrappers.<ShareLink>lambdaQuery()
                 .eq(ShareLink::getTenantId, TenantContext.require())
@@ -137,6 +142,7 @@ public class ShareLinkServiceImpl implements ShareLinkService {
      * 附投递摘要与合并后的赞/踩计数、评论条数；支持分页。
      */
     @Override
+    @Cacheable(cacheNames = CacheNames.SHARE_LINKS)
     public PageResult<ShareLinkManageVO> listAll(int page, int pageSize) {
         int currentPage = Math.max(1, page);
         int currentSize = Math.min(Math.max(1, pageSize), 100);
@@ -231,6 +237,7 @@ public class ShareLinkServiceImpl implements ShareLinkService {
      */
     @Override
     @Transactional
+    @CacheEvict(cacheNames = CacheNames.SHARE_LINKS, allEntries = true)
     public ShareLinkVO update(String shareUuid, ShareLinkUpdateDTO request, String headerRequestId) {
         String requestId = requestGuard.normalizeRequired(headerRequestId);
         requestGuard.checkUnused(requestId);
@@ -291,6 +298,7 @@ public class ShareLinkServiceImpl implements ShareLinkService {
 
     @Override
     @Transactional
+    @CacheEvict(cacheNames = CacheNames.SHARE_LINKS, allEntries = true)
     public void revoke(String shareUuid, String headerRequestId) {
         String requestId = requestGuard.normalizeOptional(headerRequestId);
         requestGuard.checkUnused(requestId);
@@ -309,6 +317,7 @@ public class ShareLinkServiceImpl implements ShareLinkService {
 
     @Override
     @Transactional
+    @CacheEvict(cacheNames = CacheNames.SHARE_LINKS, allEntries = true)
     public Map<String, Object> batchRevoke(List<String> uuids, String headerRequestId) {
         String requestId = requestGuard.normalizeOptional(headerRequestId);
         requestGuard.checkUnused(requestId);
@@ -339,6 +348,7 @@ public class ShareLinkServiceImpl implements ShareLinkService {
 
     @Override
     @Transactional
+    @CacheEvict(cacheNames = CacheNames.SHARE_LINKS, allEntries = true)
     public Map<String, Object> batchReopen(List<String> uuids, String headerRequestId) {
         String requestId = requestGuard.normalizeOptional(headerRequestId);
         requestGuard.checkUnused(requestId);
@@ -373,6 +383,7 @@ public class ShareLinkServiceImpl implements ShareLinkService {
 
     @Override
     @Transactional
+    @CacheEvict(cacheNames = CacheNames.SHARE_LINKS, allEntries = true)
     public Map<String, Object> batchDelete(List<String> uuids, String headerRequestId) {
         String requestId = requestGuard.normalizeOptional(headerRequestId);
         requestGuard.checkUnused(requestId);
@@ -412,6 +423,7 @@ public class ShareLinkServiceImpl implements ShareLinkService {
      */
     @Override
     @Transactional
+    @CacheEvict(cacheNames = CacheNames.SHARE_LINKS, allEntries = true)
     public void delete(String shareUuid, String headerRequestId) {
         String requestId = requestGuard.normalizeOptional(headerRequestId);
         requestGuard.checkUnused(requestId);
@@ -492,6 +504,7 @@ public class ShareLinkServiceImpl implements ShareLinkService {
     }
 
     @Override
+    @Cacheable(cacheNames = CacheNames.SHARE_LINKS)
     public ShareLinkDetailVO detail(String shareUuid) {
         ShareLink link = requireOwnedLink(shareUuid);
         ShareLinkDetailVO vo = new ShareLinkDetailVO();
@@ -542,6 +555,7 @@ public class ShareLinkServiceImpl implements ShareLinkService {
      * 任一步不通过立即抛异常，由前端提示对应原因。
      */
     @Override
+    @Cacheable(cacheNames = CacheNames.SHARE_LINKS)
     public ShareLinkInfoVO info(String id) {
         // ① 分享记录存在且属于当前租户。
         ShareLink link = linkMapper.selectById(id);

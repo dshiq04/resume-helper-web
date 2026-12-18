@@ -74,6 +74,7 @@ public class ResumeServiceImpl implements ResumeService {
         return new ResumeListVO(items, items.size());
     }
 
+    @Cacheable(cacheNames = CacheNames.RESUMES)
     public ResumeVO get(String id) {
         return view(entity(id));
     }

@@ -1,6 +1,7 @@
 package com.jobtrack.application.service.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.jobtrack.application.config.CacheNames;
 import com.jobtrack.application.mapper.CommentRecordMapper;
 import com.jobtrack.application.mapper.JobFairCompanyMapper;
 import com.jobtrack.application.mapper.JobFairCompanyPositionMapper;
@@ -27,6 +28,8 @@ import com.jobtrack.system.security.AuthPrincipal;
 import com.jobtrack.system.security.SecurityUtils;
 import com.jobtrack.system.service.AvatarService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -64,6 +67,8 @@ public class JobFairShareServiceImpl implements JobFairShareService {
 
     @Override
     @Transactional
+    @CacheEvict(cacheNames = {CacheNames.JOB_FAIR_SHARE, CacheNames.JOB_FAIRS,
+            CacheNames.JOB_FAIR_DETAIL}, allEntries = true)
     public JobFairShareVO save(String jobFairId, JobFairShareSettingsDTO request,
                                String headerRequestId) {
         String requestId = requestGuard.normalizeRequired(headerRequestId);
@@ -115,6 +120,7 @@ public class JobFairShareServiceImpl implements JobFairShareService {
     }
 
     @Override
+    @Cacheable(cacheNames = CacheNames.JOB_FAIR_SHARE, unless = "#result == null")
     public JobFairShareVO get(String jobFairId) {
         JobFair fair = requireFair(jobFairId);
         JobFairShare share = shareMapper.selectOne(Wrappers.<JobFairShare>lambdaQuery()
@@ -125,6 +131,8 @@ public class JobFairShareServiceImpl implements JobFairShareService {
 
     @Override
     @Transactional
+    @CacheEvict(cacheNames = {CacheNames.JOB_FAIR_SHARE, CacheNames.JOB_FAIRS,
+            CacheNames.JOB_FAIR_DETAIL}, allEntries = true)
     public JobFairShareVO setEnabled(String jobFairId, boolean enabled, String headerRequestId) {
         String requestId = requestGuard.normalizeRequired(headerRequestId);
         requestGuard.checkUnused(requestId);

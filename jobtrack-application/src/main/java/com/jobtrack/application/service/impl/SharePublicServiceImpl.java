@@ -1,6 +1,7 @@
 package com.jobtrack.application.service.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.jobtrack.application.config.CacheNames;
 import com.jobtrack.application.mapper.ApplicationCollectionItemMapper;
 import com.jobtrack.application.mapper.ApplicationRecordMapper;
 import com.jobtrack.application.mapper.CommentRecordMapper;
@@ -27,6 +28,7 @@ import com.jobtrack.system.security.SecurityUtils;
 import com.jobtrack.system.service.AvatarService;
 import com.jobtrack.system.service.CaptchaService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -174,6 +176,7 @@ public class SharePublicServiceImpl implements SharePublicService {
 
     @Override
     @Transactional
+    @CacheEvict(cacheNames = CacheNames.SHARE_LINKS, allEntries = true)
     public SharedCommentVO addComment(String shareUuid, ShareCommentDTO request, String password) {
         ShareLink link = requireValidLink(shareUuid, password);
         if (!Boolean.TRUE.equals(link.getAllowComment())) {
@@ -263,6 +266,7 @@ public class SharePublicServiceImpl implements SharePublicService {
     }
 
     @Override
+    @CacheEvict(cacheNames = CacheNames.SHARE_LINKS, allEntries = true)
     public Map<String, Object> react(String shareUuid, ShareReactionDTO request, String password) {
         ShareLink link = requireValidLink(shareUuid, password);
         String targetType = ShareReactionStore.TARGET_LINK.equals(request.getTargetType())

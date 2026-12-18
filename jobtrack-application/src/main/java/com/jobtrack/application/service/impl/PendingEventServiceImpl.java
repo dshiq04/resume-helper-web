@@ -24,6 +24,8 @@ import com.jobtrack.system.messaging.AsyncTaskPublisher;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -56,11 +58,12 @@ public class PendingEventServiceImpl implements PendingEventService {
     private final ApplicationService applicationService;
     private final AsyncTaskPublisher asyncTaskPublisher;
     private final RequestRecordGuard requestGuard;
+    private final CacheManager cacheManager;
 
     @Override
     @Transactional
-    @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY},
-            allEntries = true)
+    @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY,
+            CacheNames.PENDING_EVENTS}, allEntries = true)
     public PendingEventVO create(PendingEventDTO request, String headerRequestId) {
         String requestId = requestGuard.normalizeRequired(headerRequestId);
         requestGuard.checkUnused(requestId);
@@ -194,8 +197,8 @@ public class PendingEventServiceImpl implements PendingEventService {
 
     @Override
     @Transactional
-    @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY},
-            allEntries = true)
+    @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY,
+            CacheNames.PENDING_EVENTS}, allEntries = true)
     public PendingEventVO update(String id, PendingEventUpdateDTO request, String headerRequestId) {
         String requestId = requestGuard.normalizeOptional(headerRequestId);
         requestGuard.checkUnused(requestId);
@@ -269,42 +272,92 @@ public class PendingEventServiceImpl implements PendingEventService {
     public PageResult<PendingEventVO> list(String search, String eventType, int page, int pageSize) {
         int currentPage = Math.max(page, 1);
         int currentSize = Math.min(Math.max(pageSize, 1), 100);
-        QueryWrapper<PendingEvent> query = new QueryWrapper<>();
-        if (search != null && !search.isBlank()) {
-            String keyword = search.trim();
-            query.and(wrapper -> wrapper
-                    .like("company_name", keyword)
-                    .or().like("link", keyword)
-                    .or().like("notes", keyword));
-        }
+        String normalizedType = null;
         if (eventType != null && !eventType.isBlank()) {
-            String normalized = DomainConstants.normalize(eventType);
-            if (!DomainConstants.isValidEventType(normalized)) {
+            normalizedType = DomainConstants.normalize(eventType);
+            if (!DomainConstants.isValidEventType(normalizedType)) {
                 throw BusinessException.badRequest(ErrorCodes.INVALID_EVENT_TYPE,
                         "事项类型不存在，请选择待定、笔试或面试");
             }
-            query.eq("event_type", normalized);
         }
-        query.orderByDesc("start_at").orderByDesc("id");
-        Page<PendingEvent> result = pendingEventMapper.selectPage(
-                new Page<>(currentPage, currentSize), query);
+        String keyword = search == null ? "" : search.trim();
+        String key = "list:v1:" + keyword.length() + ":" + keyword + "|"
+                + (normalizedType == null ? "" : normalizedType) + "|" + currentPage + "|" + currentSize;
+        Cache cache = cacheManager.getCache(CacheNames.PENDING_EVENTS);
+        PageResult<PendingEvent> cached = null;
+        if (cache != null) {
+            try {
+                @SuppressWarnings("unchecked")
+                PageResult<PendingEvent> value = cache.get(key, PageResult.class);
+                cached = value;
+            } catch (RuntimeException ignored) {
+                // 缓存损坏时回退数据库。
+            }
+        }
+        if (cached == null) {
+            QueryWrapper<PendingEvent> query = new QueryWrapper<>();
+            if (!keyword.isEmpty()) {
+                query.and(wrapper -> wrapper
+                        .like("company_name", keyword)
+                        .or().like("link", keyword)
+                        .or().like("notes", keyword));
+            }
+            if (normalizedType != null) {
+                query.eq("event_type", normalizedType);
+            }
+            query.orderByDesc("start_at").orderByDesc("id");
+            Page<PendingEvent> result = pendingEventMapper.selectPage(
+                    new Page<>(currentPage, currentSize), query);
+            cached = PageResult.of(result.getRecords(), result.getTotal(),
+                    currentPage, currentSize);
+            if (cache != null) {
+                try {
+                    cache.put(key, cached);
+                } catch (RuntimeException ignored) {
+                    // 缓存写入失败不影响本次查询。
+                }
+            }
+        }
         LocalDateTime now = LocalDateTime.now();
         List<PendingEventVO> items = new ArrayList<>();
-        for (PendingEvent event : result.getRecords()) {
-            items.add(PendingEventVO.of(event, now));
+        if (cached.getItems() != null) {
+            for (PendingEvent event : cached.getItems()) {
+                items.add(PendingEventVO.of(event, now));
+            }
         }
-        return PageResult.of(items, result.getTotal(), currentPage, currentSize);
+        return PageResult.of(items, cached.getTotal(), cached.getPage(), cached.getPageSize());
     }
 
     @Override
     public PendingEventVO get(String id) {
-        return PendingEventVO.of(load(id), LocalDateTime.now());
+        Cache cache = cacheManager.getCache(CacheNames.PENDING_EVENTS);
+        String key = "detail:v1:" + id;
+        PendingEvent event = null;
+        if (cache != null) {
+            try {
+                event = cache.get(key, PendingEvent.class);
+            } catch (RuntimeException ignored) {
+                // 缓存损坏时回退数据库。
+            }
+        }
+        if (event == null) {
+            event = load(id);
+            if (cache != null) {
+                try {
+                    cache.put(key, event);
+                } catch (RuntimeException ignored) {
+                    // 缓存写入失败不影响本次查询。
+                }
+            }
+        }
+        // 状态按当前时间实时推导，缓存只保存原始记录。
+        return PendingEventVO.of(event, LocalDateTime.now());
     }
 
     @Override
     @Transactional
-    @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY},
-            allEntries = true)
+    @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY,
+            CacheNames.PENDING_EVENTS}, allEntries = true)
     public void delete(String id, String headerRequestId) {
         String requestId = requestGuard.normalizeOptional(headerRequestId);
         requestGuard.checkUnused(requestId);

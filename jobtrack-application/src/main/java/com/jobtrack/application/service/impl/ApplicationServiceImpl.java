@@ -217,7 +217,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     @Transactional
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.APPLICATION_YEARS,
             CacheNames.STATS, CacheNames.DAILY_STATS, CacheNames.FUNNEL,
-            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY, CacheNames.SHARE_LINKS}, allEntries = true)
     public ApplicationRecord create(ApplicationDTO request, String requestId) {
         String normalizedRequestId = requestGuard.normalizeOptional(requestId);
         requestGuard.checkUnused(normalizedRequestId);
@@ -264,18 +264,40 @@ public class ApplicationServiceImpl implements ApplicationService {
     }
 
     public ApplicationRecord get(String id) {
-        ApplicationRecord record = applicationMapper.selectById(id);
-        if (record == null) {
-            throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "投递记录不存在");
+        Cache cache = cacheManager.getCache(CacheNames.APPLICATIONS);
+        String key = "detail:v1:" + id;
+        ApplicationRecord cached = null;
+        if (cache != null) {
+            try {
+                cached = cache.get(key, ApplicationRecord.class);
+            } catch (RuntimeException ignored) {
+                // 缓存损坏时回退数据库。
+            }
         }
-        historyService.attachStatusDays(List.of(record));
-        return record;
+        if (cached == null) {
+            ApplicationRecord record = applicationMapper.selectById(id);
+            if (record == null) {
+                throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "投递记录不存在");
+            }
+            if (cache != null) {
+                try {
+                    cache.put(key, copyRecord(record));
+                } catch (RuntimeException ignored) {
+                    // 缓存写入失败不影响本次查询。
+                }
+            }
+            cached = record;
+        }
+        // 复制后再补算派生天数，保证缓存中的原始记录不被修改。
+        ApplicationRecord result = copyRecord(cached);
+        historyService.attachStatusDays(java.util.List.of(result));
+        return result;
     }
 
     @Transactional
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.APPLICATION_YEARS,
             CacheNames.STATS, CacheNames.DAILY_STATS, CacheNames.FUNNEL,
-            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY, CacheNames.SHARE_LINKS}, allEntries = true)
     public ApplicationRecord update(String id, ApplicationUpdateDTO request, String requestId) {
         String normalizedRequestId = requestGuard.normalizeOptional(requestId);
         requestGuard.checkUnused(normalizedRequestId);
@@ -336,7 +358,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.APPLICATION_YEARS,
             CacheNames.STATS, CacheNames.DAILY_STATS, CacheNames.FUNNEL,
             CacheNames.TRASH, CacheNames.DASHBOARD, CacheNames.CALENDAR,
-            CacheNames.DASHBOARD_DAY}, allEntries = true)
+            CacheNames.DASHBOARD_DAY, CacheNames.SHARE_LINKS}, allEntries = true)
     public void delete(String id, String requestId) {
         String normalizedRequestId = requestGuard.normalizeOptional(requestId);
         requestGuard.checkUnused(normalizedRequestId);
@@ -356,7 +378,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.APPLICATION_YEARS,
             CacheNames.STATS, CacheNames.DAILY_STATS, CacheNames.FUNNEL,
             CacheNames.TRASH, CacheNames.DASHBOARD, CacheNames.CALENDAR,
-            CacheNames.DASHBOARD_DAY}, allEntries = true)
+            CacheNames.DASHBOARD_DAY, CacheNames.SHARE_LINKS}, allEntries = true)
     public int batchDelete(List<String> ids) {
         List<String> unique = uniqueIds(ids);
         if (unique.isEmpty()) {
@@ -409,7 +431,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     @Transactional
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
             CacheNames.DAILY_STATS, CacheNames.FUNNEL,
-            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY, CacheNames.SHARE_LINKS}, allEntries = true)
     public int batchStatus(List<String> ids, String status) {
         List<String> unique = uniqueIds(ids);
         if (unique.isEmpty()) {
@@ -435,7 +457,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     @Transactional
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
             CacheNames.DAILY_STATS, CacheNames.FUNNEL,
-            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY, CacheNames.SHARE_LINKS}, allEntries = true)
     public int batchCategory(List<String> ids, String category) {
         List<String> unique = uniqueIds(ids);
         if (unique.isEmpty()) {
@@ -457,6 +479,7 @@ public class ApplicationServiceImpl implements ApplicationService {
      * 其他同企业且岗位为空的记录合并成组。结果按组内条数降序、企业名称升序，
      * 供台账顶部提示用户合并或清理重复投递。</p>
      */
+    @Cacheable(cacheNames = CacheNames.APPLICATIONS)
     public List<DuplicateGroupVO> duplicates() {
         QueryWrapper<ApplicationRecord> query = new QueryWrapper<>();
         query.select("id", "company_name", "job_title", "status", "category", "apply_year", "applied_at")
@@ -501,6 +524,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         return result;
     }
 
+    @Cacheable(cacheNames = CacheNames.APPLICATIONS)
     public List<String> companySuggestions(String search) {
         QueryWrapper<ApplicationRecord> query = new QueryWrapper<>();
         query.select("DISTINCT company_name");
@@ -519,6 +543,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     }
 
     /** 公司搜索联想：匹配企业名称，按年度降序分页返回下拉展示所需字段（只读事务）。 */
+    @Cacheable(cacheNames = CacheNames.APPLICATIONS)
     @Transactional(readOnly = true)
     public PageResult<ApplicationSuggestVO> suggest(String search, int page, int pageSize) {
         int currentPage = Math.max(page, 1);
@@ -550,7 +575,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     @Transactional(propagation = Propagation.REQUIRED)
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
             CacheNames.DAILY_STATS, CacheNames.FUNNEL,
-            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY, CacheNames.SHARE_LINKS}, allEntries = true)
     public boolean syncEventStatus(String applicationId, String status) {
         return syncEventStatusWithResult(applicationId, status).synced();
     }
@@ -559,7 +584,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     @Transactional(propagation = Propagation.REQUIRED)
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
             CacheNames.DAILY_STATS, CacheNames.FUNNEL,
-            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY, CacheNames.SHARE_LINKS}, allEntries = true)
     public ApplicationEventSyncResult syncEventStatusWithResult(String applicationId, String status) {
         ApplicationRecord record = applicationMapper.selectById(applicationId);
         if (record == null) {
@@ -597,7 +622,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     @Transactional(propagation = Propagation.REQUIRED)
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
             CacheNames.DAILY_STATS, CacheNames.FUNNEL,
-            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY, CacheNames.SHARE_LINKS}, allEntries = true)
     public boolean syncEventStatusOnUpdate(String applicationId, String status) {
         return syncEventStatusOnUpdate(applicationId, status, null);
     }
@@ -606,7 +631,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     @Transactional(propagation = Propagation.REQUIRED)
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
             CacheNames.DAILY_STATS, CacheNames.FUNNEL,
-            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY, CacheNames.SHARE_LINKS}, allEntries = true)
     public boolean syncEventStatusOnUpdate(String applicationId, String status,
                                            String previousEventType) {
         return syncEventStatusOnUpdateWithResult(applicationId, status, previousEventType, null)
@@ -617,7 +642,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     @Transactional(propagation = Propagation.REQUIRED)
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
             CacheNames.DAILY_STATS, CacheNames.FUNNEL,
-            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY, CacheNames.SHARE_LINKS}, allEntries = true)
     public ApplicationEventSyncResult syncEventStatusOnUpdateWithResult(
             String applicationId, String status, String previousEventType,
             String existingChangeId) {
@@ -672,28 +697,30 @@ public class ApplicationServiceImpl implements ApplicationService {
                 }
             }
         }
+        int previousRank = previousEventType == null
+                ? -1 : ApplicationHistoryServiceImpl.timelineStatusRank(previousEventType);
         int currentRank = ApplicationHistoryServiceImpl.timelineStatusRank(record.getStatus());
         int targetRank = ApplicationHistoryServiceImpl.timelineStatusRank(status);
+        boolean levelRaised = previousEventType != null && targetRank > previousRank;
+        boolean levelLowered = previousEventType != null && targetRank < previousRank;
         boolean synced = false;
-        boolean canApply = targetRank > currentRank;
-        if (targetRank < currentRank) {
-            // 只有本次修改确实把事项类型从较高阶段调低，且投递状态仍停留在
-            // 原事项阶段（未被人工推进到更高阶段）时才允许回退；
-            // 仅修改时间 / 备注或投递已推进到 Offer 等更高状态时保持不变。
-            if (!typeChanged) {
-                return new ApplicationEventSyncResult(false, ownedChangeId);
+        boolean canApply = false;
+        if (levelRaised) {
+            // 修改后的事项级别高于原事项级别：投递状态低于新级别时更新为对应状态；
+            // 投递已处于更高阶段时保持不回退。
+            canApply = targetRank > currentRank;
+        } else if (levelLowered) {
+            // 事项级别调低：仅当投递状态仍停留在原事项阶段（未被人工推进到更高阶段），
+            // 且该投递只关联本事项时才回退到新事项对应的状态。
+            if (typeChanged && targetRank < currentRank && currentRank <= previousRank) {
+                // 当前事务里事项的关联列已更新完成，条数包含本事项。
+                Long linkedCount = pendingEventMapper.selectCount(new QueryWrapper<PendingEvent>()
+                        .eq("application_id", applicationId));
+                canApply = linkedCount != null && linkedCount == 1;
             }
-            int previousRank = ApplicationHistoryServiceImpl.timelineStatusRank(previousEventType);
-            if (currentRank > previousRank) {
-                return new ApplicationEventSyncResult(false, ownedChangeId);
-            }
-            // 当前事务里事项的关联列已更新完成，条数包含本事项。
-            Long linkedCount = pendingEventMapper.selectCount(new QueryWrapper<PendingEvent>()
-                    .eq("application_id", applicationId));
-            if (linkedCount == null || linkedCount != 1) {
-                return new ApplicationEventSyncResult(false, ownedChangeId);
-            }
-            canApply = true;
+        } else {
+            // 类型未变化或首次关联投递：允许把低于事项状态的投递补齐到对应状态。
+            canApply = targetRank > currentRank;
         }
         if (canApply) {
             record.setStatus(status);
@@ -774,7 +801,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     @Transactional(propagation = Propagation.REQUIRED)
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
             CacheNames.DAILY_STATS, CacheNames.FUNNEL,
-            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY, CacheNames.SHARE_LINKS}, allEntries = true)
     public void detachEventStatus(String applicationId, String eventType) {
         detachEventStatus(applicationId, eventType, null);
     }
@@ -783,7 +810,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     @Transactional(propagation = Propagation.REQUIRED)
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
             CacheNames.DAILY_STATS, CacheNames.FUNNEL,
-            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY, CacheNames.SHARE_LINKS}, allEntries = true)
     public void detachEventStatus(String applicationId, String eventType,
                                   String applicationChangeId) {
         ApplicationRecord record = applicationMapper.selectById(applicationId);
@@ -853,17 +880,47 @@ public class ApplicationServiceImpl implements ApplicationService {
     }
 
     public HistoryVO history(String id) {
-        ApplicationRecord record = applicationMapper.selectById(id);
-        if (record == null) {
-            throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "投递记录不存在");
+        Cache cache = cacheManager.getCache(CacheNames.APPLICATIONS);
+        String key = "history:v1:" + id;
+        HistorySnapshot snapshot = null;
+        if (cache != null) {
+            try {
+                snapshot = cache.get(key, HistorySnapshot.class);
+            } catch (RuntimeException ignored) {
+                // 缓存损坏时回退数据库。
+            }
         }
-        return historyService.history(record);
+        if (snapshot == null) {
+            ApplicationRecord record = applicationMapper.selectById(id);
+            if (record == null) {
+                throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "投递记录不存在");
+            }
+            snapshot = new HistorySnapshot(record, historyService.loadChanges(id));
+            if (cache != null) {
+                try {
+                    cache.put(key, snapshot);
+                } catch (RuntimeException ignored) {
+                    // 缓存写入失败不影响本次查询。
+                }
+            }
+        }
+        // 停留天数按当前时间实时计算，缓存只保存原始记录与时间线。
+        return historyService.history(snapshot.getRecord(), snapshot.getChanges());
+    }
+
+    /** 投递详情与时间线的缓存快照：只保留原始数据，派生天数在读取时重算。 */
+    @lombok.Data
+    @lombok.NoArgsConstructor
+    @lombok.AllArgsConstructor
+    public static class HistorySnapshot implements java.io.Serializable {
+        private ApplicationRecord record;
+        private List<ApplicationChange> changes;
     }
 
     @Transactional
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
             CacheNames.DAILY_STATS, CacheNames.FUNNEL,
-            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY, CacheNames.SHARE_LINKS}, allEntries = true)
     public List<ApplicationChangeVO> appendHistory(String id, String status, String changedAt) {
         ApplicationRecord record = applicationMapper.selectById(id);
         if (record == null) {
@@ -892,7 +949,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     @Transactional
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.APPLICATION_YEARS,
             CacheNames.STATS, CacheNames.DAILY_STATS, CacheNames.FUNNEL,
-            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY, CacheNames.SHARE_LINKS}, allEntries = true)
     public HistoryVO deleteHistory(String id, String changeId) {
         ApplicationRecord record = applicationMapper.selectById(id);
         if (record == null) {

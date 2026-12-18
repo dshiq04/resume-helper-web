@@ -129,11 +129,16 @@ public class ApplicationHistoryServiceImpl implements ApplicationHistoryService 
     }
 
     public HistoryVO history(ApplicationRecord record) {
-        List<ApplicationChange> changes = reconcile(record, loadChanges(record.getId()));
-        sortForTimeline(changes);
+        return history(record, loadChanges(record.getId()));
+    }
+
+    @Override
+    public HistoryVO history(ApplicationRecord record, List<ApplicationChange> changes) {
+        List<ApplicationChange> reconciled = reconcile(record, changes);
+        sortForTimeline(reconciled);
 
         Set<String> present = new HashSet<>();
-        for (ApplicationChange change : changes) {
+        for (ApplicationChange change : reconciled) {
             present.add(change.getStatus());
         }
 
@@ -162,23 +167,24 @@ public class ApplicationHistoryServiceImpl implements ApplicationHistoryService 
         List<ApplicationChangeVO> views = new ArrayList<>();
         LocalDateTime previous = null;
         LocalDateTime now = LocalDateTime.now();
-        for (int index = 0; index < changes.size(); index++) {
-            ApplicationChange change = changes.get(index);
+        for (int index = 0; index < reconciled.size(); index++) {
+            ApplicationChange change = reconciled.get(index);
             ApplicationChangeVO view = ApplicationChangeVO.of(change);
             if (previous != null) {
                 view.setDaysSincePrevious(daysBetween(previous, change.getChangedAt()));
             }
-            LocalDateTime next = index + 1 < changes.size() ? changes.get(index + 1).getChangedAt() : now;
+            LocalDateTime next = index + 1 < reconciled.size()
+                    ? reconciled.get(index + 1).getChangedAt() : now;
             view.setDaysInStatus(daysBetween(change.getChangedAt(), next));
             views.add(view);
             previous = change.getChangedAt();
         }
-        assignRounds(changes, views);
+        assignRounds(reconciled, views);
 
         int screeningDays = 0;
         if (DomainConstants.STATUS_SCREENING.equals(record.getStatus())) {
             LocalDateTime since = record.getAppliedAt();
-            for (ApplicationChange change : changes) {
+            for (ApplicationChange change : reconciled) {
                 if (DomainConstants.STATUS_SCREENING.equals(change.getStatus())) {
                     since = change.getChangedAt();
                 }
