@@ -1,0 +1,17 @@
+{
+  "extensionName": {
+    "message": "履途 ResumeTrail · 快速錄入"
+  },
+  "extensionDescription": {
+    "message": "從招募頁面一鍵將公司、職位與投遞連結加入履途 ResumeTrail。"
+  },
+  "actionTitle": {
+    "message": "加入投遞台帳"
+  },
+  "quickEntryTitle": {
+    "message": "履途 ResumeTrail · 快速錄入"
+  },
+  "contextMenuTitle": {
+    "message": "加入投遞台帳"
+  }
+}

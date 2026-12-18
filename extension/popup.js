@@ -3,8 +3,14 @@ const DEFAULT_PORT = "18080";
 const SERVER_KEY = "jobtrack.serverUrl";
 const CODE_KEY = "jobtrack.accessCode";
 const CATEGORY_KEY = "jobtrack.defaultCategory";
-const OFFLINE_MESSAGE = "暂时无法连接到服务器";
+const DRAFT_KEY = "jobtrack.entryDraft";
+const ENVS_KEY = "jobtrack.serverProfiles";
+const ACTIVE_ENV_KEY = "jobtrack.activeProfileId";
 const REQUEST_ID_HEADER = "X-Request-Id";
+const PAGE_PARAMS = new URLSearchParams(window.location.search);
+const IS_EMBEDDED = PAGE_PARAMS.get("embedded") === "1";
+const JT = window.JobTrackI18n;
+const t = (key, vars) => JT.t(key, vars);
 
 /** 生成防重复提交的 UUID；扩展页面属于安全上下文，优先使用原生实现。 */
 function newRequestId() {
@@ -23,6 +29,8 @@ function newRequestId() {
 const state = {
   serverUrl: `${DEFAULT_HOST}:${DEFAULT_PORT}`,
   accessCode: "",
+  activeEnvId: "",
+  activeEnvName: "",
   info: null,
   defaults: null,
   category: "spring",
@@ -32,24 +40,22 @@ const state = {
 const $ = (id) => document.getElementById(id);
 
 function normalizeServer(host, port) {
-  let base = (host || DEFAULT_HOST).trim();
-  if (!/^https?:\/\//i.test(base)) {
-    base = `http://${base}`;
-  }
-  base = base.replace(/\/+$/, "").replace(/:\d+$/, "");
+  let base = String(host || "").trim();
+  base = base.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").replace(/\/.*$/, "").replace(/:\d+$/, "");
+  if (!base) base = "127.0.0.1";
   const value = (port || DEFAULT_PORT).toString().trim() || DEFAULT_PORT;
-  return `${base}:${value}`;
+  return `http://${base}:${value}`;
 }
 
 function parseServer(url) {
   try {
     const parsed = new URL(url);
     return {
-      host: `${parsed.protocol}//${parsed.hostname}`,
+      host: parsed.hostname,
       port: parsed.port || DEFAULT_PORT,
     };
   } catch {
-    return { host: DEFAULT_HOST, port: DEFAULT_PORT };
+    return { host: "127.0.0.1", port: DEFAULT_PORT };
   }
 }
 
@@ -70,7 +76,7 @@ function showError(element, message) {
 function setOffline(offline) {
   const banner = $("offline-banner");
   if (!banner) return;
-  banner.textContent = offline ? OFFLINE_MESSAGE : "";
+  banner.textContent = offline ? t("common.msgOffline") : "";
   banner.hidden = !offline;
 }
 
@@ -120,13 +126,59 @@ function setToast(message, isError = false) {
   }, 2600);
 }
 
+function newEnvId() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `env-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
 async function loadSettings() {
-  const stored = await chrome.storage.local.get([SERVER_KEY, CODE_KEY, CATEGORY_KEY]);
+  const stored = await chrome.storage.local.get([
+    SERVER_KEY,
+    CODE_KEY,
+    CATEGORY_KEY,
+    ENVS_KEY,
+    ACTIVE_ENV_KEY,
+  ]);
   state.serverUrl = stored[SERVER_KEY] || state.serverUrl;
   state.accessCode = stored[CODE_KEY] || "";
-  const { host, port } = parseServer(state.serverUrl);
-  $("server-host").value = host;
-  $("server-port").value = port;
+  state.activeEnvId = stored[ACTIVE_ENV_KEY] || "";
+  state.activeEnvName = "";
+
+  const hasEnvStore = Array.isArray(stored[ENVS_KEY]);
+  const envs = (hasEnvStore ? stored[ENVS_KEY] : [])
+    .map((item) => {
+      if (!item || typeof item !== "object") return null;
+      const name = String(item.name || "").trim();
+      const host = String(item.host || "").trim();
+      const port = String(item.port || "").trim();
+      if (!name || !host || !port) return null;
+      return { id: String(item.id || newEnvId()), name, host, port };
+    })
+    .filter(Boolean);
+
+  let active = envs.find((env) => env.id === state.activeEnvId);
+  if (!hasEnvStore) {
+    const { host, port } = parseServer(state.serverUrl);
+    const env = { id: newEnvId(), name: t("options.defaultEnv"), host, port };
+    active = env;
+    await chrome.storage.local.set({
+      [ENVS_KEY]: [env],
+      [ACTIVE_ENV_KEY]: env.id,
+    });
+  }
+
+  if (active) {
+    state.activeEnvId = active.id;
+    state.activeEnvName = active.name;
+    state.serverUrl = normalizeServer(active.host, active.port);
+    $("current-env").value = active.name;
+  } else {
+    state.activeEnvId = "";
+    state.activeEnvName = "";
+    $("current-env").value = "";
+  }
   $("access-code").value = state.accessCode;
   return stored;
 }
@@ -196,31 +248,29 @@ async function validateCode(code) {
 }
 
 function validateMessage(result) {
-  if (result.message) {
-    return result.message;
+  const reason = result.data && result.data.reason;
+  if (reason === "banned") {
+    return t("common.msgBanned");
   }
-  if (result.data && result.data.reason === "banned") {
-    return result.data.message || "该账号已被封禁";
+  if (result.status === 410 || reason === "expired") {
+    return t("common.msgExpired");
   }
-  if (result.status === 410 || (result.data && result.data.reason === "expired")) {
-    return "授权码已过期，请重新生成";
+  if (result.status === 403 || reason === "disabled") {
+    return t("common.msgDisabled");
   }
-  if (result.status === 403 || (result.data && result.data.reason === "disabled")) {
-    return "授权码已停用或账号状态异常";
-  }
-  if (result.status === 401 || (result.data && result.data.reason === "invalid")) {
-    return "授权码不存在或已被删除";
+  if (result.status === 401 || reason === "invalid") {
+    return t("common.msgInvalidCode");
   }
   if (result.status === 400) {
-    return "请输入正确的授权码";
+    return t("common.msgInvalidShort");
   }
-  return "授权码校验失败，请稍后重试";
+  return t("common.msgValidateFailed");
 }
 
 function scopeLabel(scope) {
-  if (scope === "read") return "只读";
-  if (scope === "write") return "只写";
-  return "读写";
+  if (scope === "read") return t("popup.scopeRead");
+  if (scope === "write") return t("popup.scopeWrite");
+  return t("popup.scopeReadwrite");
 }
 
 function applyScope() {
@@ -238,8 +288,81 @@ function applyCategory() {
   }
 }
 
-function selectCategory(value) {
+function selectCategory(value, persist = true) {
   state.category = value || "spring";
+  applyCategory();
+  if (persist) {
+    saveDraft();
+  }
+}
+
+function normalizeDraft(value) {
+  if (!value || typeof value !== "object") return null;
+  return {
+    company: typeof value.company === "string" ? value.company : "",
+    link: typeof value.link === "string" ? value.link : "",
+    category: typeof value.category === "string" ? value.category : "",
+  };
+}
+
+function readLocalDraft() {
+  try {
+    const raw = window.localStorage.getItem(DRAFT_KEY);
+    if (!raw) return null;
+    return normalizeDraft(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+async function readDraft() {
+  const local = readLocalDraft();
+  if (local) return local;
+  try {
+    const stored = await chrome.storage.local.get(DRAFT_KEY);
+    const mirrored = normalizeDraft(stored[DRAFT_KEY]);
+    if (mirrored) {
+      try {
+        window.localStorage.setItem(DRAFT_KEY, JSON.stringify(mirrored));
+      } catch {
+        // 忽略 localStorage 不可用的情况，仍可从扩展存储恢复。
+      }
+    }
+    return mirrored;
+  } catch {
+    return null;
+  }
+}
+
+function saveDraft() {
+  const draft = {
+    company: $("company").value,
+    link: $("link").value,
+    category: state.category,
+  };
+  try {
+    window.localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+  } catch {
+    // 忽略 localStorage 不可用的情况。
+  }
+  try {
+    void chrome.storage.local.set({ [DRAFT_KEY]: draft });
+  } catch {
+    // 忽略存储异常。
+  }
+}
+
+async function applyDraft() {
+  const draft = await readDraft();
+  if (!draft) {
+    applyCategory();
+    return;
+  }
+  $("company").value = draft.company;
+  $("link").value = draft.link;
+  if (draft.category) {
+    state.category = draft.category;
+  }
   applyCategory();
 }
 
@@ -248,7 +371,7 @@ async function loadDefaults() {
     const result = await api("/system/quick-entry/defaults");
     if (result.ok && result.data) {
       state.defaults = result.data;
-      selectCategory(result.data.defaultCategory);
+      selectCategory(result.data.defaultCategory, false);
       const year = serverYearFrom(result.data.serverTime);
       if (year) {
         state.serverYear = year;
@@ -285,9 +408,8 @@ function isAppUrl(url) {
 }
 
 function fillFromQuery() {
-  const params = new URLSearchParams(window.location.search);
-  const link = params.get("link");
-  const title = params.get("title");
+  const link = PAGE_PARAMS.get("link");
+  const title = PAGE_PARAMS.get("title");
   if (link && !isAppUrl(link)) {
     $("link").value = link;
   }
@@ -318,10 +440,11 @@ async function startEntry() {
   const info = state.info || {};
   $("account-name").textContent = info.displayName
     ? `${info.displayName} · @${info.username}`
-    : info.username || "已连接";
+    : info.username || t("popup.connected");
   applyScope();
   showView("entry");
   await loadDefaults();
+  await applyDraft();
   await suggestCompanies("");
   const focusTarget = state.info && state.info.scope === "read" ? $("link") : $("company");
   focusTarget.focus();
@@ -331,13 +454,16 @@ async function handleConnect(event) {
   event.preventDefault();
   const error = $("connect-error");
   showError(error, "");
+  if (!state.activeEnvId) {
+    showError(error, t("options.needEnv"));
+    return;
+  }
   const button = $("connect-submit");
   button.disabled = true;
   try {
-    state.serverUrl = normalizeServer($("server-host").value, $("server-port").value);
     const code = $("access-code").value.trim();
     if (!code) {
-      showError(error, "请填写授权码");
+      showError(error, t("common.msgCodeRequired"));
       return;
     }
     const result = await validateCode(code);
@@ -346,7 +472,7 @@ async function handleConnect(event) {
       return;
     }
     if (result.data.scope !== "read" && result.data.scope !== "readwrite") {
-      showError(error, "该授权码为只写权限，无法读取数据；请使用读或读写权限");
+      showError(error, t("common.msgWriteOnlyConnect"));
       return;
     }
     state.accessCode = code;
@@ -358,7 +484,7 @@ async function handleConnect(event) {
     await startEntry();
   } catch {
     setOffline(true);
-    showError(error, OFFLINE_MESSAGE);
+    showError(error, t("common.msgOffline"));
   } finally {
     button.disabled = false;
   }
@@ -367,13 +493,13 @@ async function handleConnect(event) {
 async function handleSubmit(event) {
   event.preventDefault();
   if (state.info && state.info.scope === "read") {
-    setToast("只读授权码无法录入，请更换读写授权码", true);
+    setToast(t("popup.msgReadOnlySubmit"), true);
     return;
   }
   const company = $("company").value.trim();
   const link = $("link").value.trim();
   if (!company || !link) {
-    setToast("公司名称与投递链接都是必填项", true);
+    setToast(t("popup.msgRequired"), true);
     return;
   }
   const button = $("submit");
@@ -382,12 +508,13 @@ async function handleSubmit(event) {
     // 每次录入前重新校验：存在、未过期、用户可用、状态正常。
     const checked = await validateCode(state.accessCode);
     if (!checked.data || !checked.data.valid) {
-      setToast(validateMessage(checked), true);
-      showConnectView(validateMessage(checked));
+      const message = validateMessage(checked);
+      setToast(message, true);
+      showConnectView(message);
       return;
     }
     if (checked.data.scope === "read") {
-      setToast("只读授权码无法录入，请更换读写授权码", true);
+      setToast(t("popup.msgReadOnlySubmit"), true);
       return;
     }
     state.info = checked.data;
@@ -396,7 +523,7 @@ async function handleSubmit(event) {
     await refreshServerClock();
     if (!state.serverYear) {
       setOffline(true);
-      setToast(OFFLINE_MESSAGE, true);
+      setToast(t("common.msgOffline"), true);
       return;
     }
     const payload = {
@@ -413,22 +540,22 @@ async function handleSubmit(event) {
     });
     if (!result.ok) {
       if (result.status === 401) {
-        setToast("授权码已失效，请重新校验", true);
-        showConnectView("授权码已失效，请重新校验");
-      } else if (result.status === 403) {
-        setToast(result.message || (result.data && result.data.error) || "授权码权限不足，无法录入", true);
+        const message = t("popup.msgRevalidate");
+        setToast(message, true);
+        showConnectView(message);
       } else {
-        setToast(result.message || (result.data && result.data.error) || "提交失败", true);
+        setToast(t("popup.msgSubmitFailed"), true);
       }
       return;
     }
-    setToast("已加入投递台账");
+    setToast(t("popup.msgJoined"));
     $("company").value = "";
     $("link").value = "";
+    saveDraft();
     $("company").focus();
   } catch {
     setOffline(true);
-    setToast(OFFLINE_MESSAGE, true);
+    setToast(t("common.msgOffline"), true);
   } finally {
     button.disabled = false;
   }
@@ -441,20 +568,23 @@ function showConnectView(message) {
 }
 
 async function init() {
+  await JT.init();
   try {
     await loadSettings();
     fillFromQuery();
   } catch {
     fillFromQuery();
     setOffline(true);
-    showConnectView(OFFLINE_MESSAGE);
+    showConnectView(t("common.msgOffline"));
     return;
   }
 
   if (!state.accessCode) {
     showView("connect");
     // 打开弹窗时先探测服务器，无法连接时明确提示，而不是留下空白内容。
-    await refreshServerClock();
+    if (state.activeEnvId) {
+      await refreshServerClock();
+    }
     return;
   }
   try {
@@ -468,26 +598,52 @@ async function init() {
     showConnectView(validateMessage(result));
   } catch {
     setOffline(true);
-    showConnectView(OFFLINE_MESSAGE);
+    showConnectView(t("common.msgOffline"));
   }
+}
+
+function notifyPanelHeight() {
+  if (!IS_EMBEDDED) return;
+  const height = Math.ceil(document.body.getBoundingClientRect().height);
+  window.parent.postMessage({ type: "jobtrack:panel-height", height }, "*");
 }
 
 $("connect-form").addEventListener("submit", handleConnect);
 $("entry-form").addEventListener("submit", handleSubmit);
 $("open-connect").addEventListener("click", () => showConnectView(""));
 $("open-options").addEventListener("click", () => chrome.runtime.openOptionsPage());
-$("close-popup").addEventListener("click", () => window.close());
+$("close-popup").addEventListener("click", () => {
+  if (!$("entry-view").hidden) {
+    saveDraft();
+  }
+  if (IS_EMBEDDED) {
+    window.parent.postMessage({ type: "jobtrack:close-panel" }, "*");
+    return;
+  }
+  window.close();
+});
 $("clear").addEventListener("click", () => {
   $("company").value = "";
   $("link").value = "";
+  saveDraft();
   $("company").focus();
 });
 for (const button of document.querySelectorAll("#category-pills button")) {
   button.addEventListener("click", () => selectCategory(button.dataset.value));
 }
 $("company").addEventListener("input", (event) => {
+  saveDraft();
   window.clearTimeout(suggestCompanies.timer);
   suggestCompanies.timer = window.setTimeout(() => void suggestCompanies(event.target.value), 250);
 });
+$("link").addEventListener("input", saveDraft);
+
+if (IS_EMBEDDED) {
+  const observer = new ResizeObserver(() => notifyPanelHeight());
+  observer.observe(document.body);
+  window.addEventListener("resize", notifyPanelHeight);
+  window.addEventListener("load", notifyPanelHeight);
+  notifyPanelHeight();
+}
 
 void init();

@@ -1,0 +1,17 @@
+{
+  "extensionName": {
+    "message": "ResumeTrail · Быстрый ввод"
+  },
+  "extensionDescription": {
+    "message": "Добавляйте компании, вакансии и ссылки на отклик в ResumeTrail со страниц вакансий в один клик."
+  },
+  "actionTitle": {
+    "message": "Добавить в трекер откликов"
+  },
+  "quickEntryTitle": {
+    "message": "ResumeTrail · Быстрый ввод"
+  },
+  "contextMenuTitle": {
+    "message": "Добавить в трекер откликов"
+  }
+}

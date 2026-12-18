@@ -1,0 +1,17 @@
+{
+  "extensionName": {
+    "message": "ResumeTrail · Quick Entry"
+  },
+  "extensionDescription": {
+    "message": "Add companies, positions and application links to ResumeTrail from job pages in one click."
+  },
+  "actionTitle": {
+    "message": "Add to application tracker"
+  },
+  "quickEntryTitle": {
+    "message": "ResumeTrail · Quick Entry"
+  },
+  "contextMenuTitle": {
+    "message": "Add to application tracker"
+  }
+}

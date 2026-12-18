@@ -3,7 +3,7 @@ const DEFAULT_SERVER = "http://127.0.0.1:18080";
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.create({
     id: "jobtrack-add",
-    title: "加入投递台账",
+    title: chrome.i18n.getMessage("contextMenuTitle") || "加入投递台账",
     contexts: ["page", "link", "selection"]
   });
 });
