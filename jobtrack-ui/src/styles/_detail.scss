@@ -145,6 +145,22 @@
   justify-content: space-between;
   gap: 10px;
 }
+.timeline-top-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.timeline-delete.ant-btn {
+  height: 22px;
+  width: 22px;
+  min-width: 22px;
+  padding: 0;
+  color: var(--danger) !important;
+  font-size: 12px;
+}
+.timeline-delete.ant-btn:hover {
+  background: color-mix(in srgb, var(--danger) 12%, transparent) !important;
+}
 .timeline-date {
   color: var(--muted);
   font-size: 10.5px;

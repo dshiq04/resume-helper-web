@@ -29,7 +29,8 @@ public class PendingEventDTO {
 
     @Schema(description = "事项类型，必填：pending 待定 / written 笔试 / interview 面试。"
             + "pending 且未关联投递时服务端自动补建一条正式投递（招聘季按起始时间推断）；"
-            + "written 与 interview 且已关联投递时按阶段优先级提升该投递状态",
+            + "若该企业已存在待定投递或待定事项则拒绝新增；"
+            + "written 与 interview 且已关联投递时按阶段优先级提升该投递状态，并逐轮记录时间线",
             allowableValues = {"pending", "written", "interview"},
             requiredMode = Schema.RequiredMode.REQUIRED, example = "interview")
     @NotBlank(message = "请选择事项类型")
@@ -47,7 +48,7 @@ public class PendingEventDTO {
     @NotBlank(message = "请选择终止时间")
     private String endAt;
 
-    @Schema(description = "投递链接，必填，最长 2048 字符；补建正式投递时一并写入",
+    @Schema(description = "投递/笔试链接；类型为面试时作为面试地点（链接）。必填，最长 2048 字符；补建正式投递时一并写入",
             requiredMode = Schema.RequiredMode.REQUIRED,
             example = "https://talent.alibaba.com/off-campus/position-detail?positionId=100000000000")
     @NotBlank(message = "请输入投递链接")

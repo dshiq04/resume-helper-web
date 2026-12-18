@@ -427,7 +427,7 @@ server {
 | `sys_user_ban` | 封禁记录：类型、原因、封禁时间、解封时间与解除时间 |
 | `tenant_setting` | 账号偏好，如闲置锁定 |
 | `applications` | 投递记录，含年度 `apply_year` 与扩展字段 |
-| `application_changes` | 状态时间线，唯一键 `(tenant_id, application_id, status)` |
+| `application_changes` | 状态时间线；笔试 / 面试支持多轮，同一投递同一状态可保留多行 |
 | `pending_events` | 仪表盘待处理事项（待定 / 笔试 / 面试） |
 | `deleted_applications` | 回收站快照 |
 | `resumes` | 简历元数据，文件加密落盘 |

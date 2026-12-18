@@ -539,9 +539,10 @@ public class ApplicationServiceImpl implements ApplicationService {
     }
 
     /**
-     * 待处理事项关联投递时同步状态（新增事项场景）：仅当事项状态优先级
-     * 高于投递表当前状态时提升状态，并把变更写入投递记录表（时间线）；
-     * 低于或相同时不操作，防止新事项把已推进的投递状态拖回去。
+     * 待处理事项关联投递时同步状态（新增事项场景）：
+     * 事项状态优先级高于投递表当前状态时提升状态；低于或相同时不改动投递状态。
+     * 笔试 / 面试无论是否提升状态，都为本次事项新建一条独立的时间线记录
+     * （支持同一投递多轮笔试 / 面试），并返回该记录编号供事项回写。
      * 传播级别 REQUIRED：被事项新增调用时与外层共用同一事务，
      * 任意一步失败整体回滚。
      */
@@ -566,23 +567,30 @@ public class ApplicationServiceImpl implements ApplicationService {
         }
         int currentRank = ApplicationHistoryServiceImpl.timelineStatusRank(record.getStatus());
         int targetRank = ApplicationHistoryServiceImpl.timelineStatusRank(status);
-        if (targetRank <= currentRank) {
-            return ApplicationEventSyncResult.none();
+        boolean synced = false;
+        if (targetRank > currentRank) {
+            record.setStatus(status);
+            applicationMapper.updateById(record);
+            synced = true;
         }
-        record.setStatus(status);
-        applicationMapper.updateById(record);
         LocalDateTime now = LocalDateTime.now();
-        String changeId = ensureEventChangeForStatus(applicationId, status, now);
+        String changeId;
+        if (ApplicationHistoryServiceImpl.isRepeatableStatus(status)) {
+            // 每一轮笔试 / 面试都对应独立的时间线节点，即使投递已处于更高阶段也保留本轮记录。
+            changeId = createEventChange(applicationId, status, now).getId();
+        } else {
+            changeId = ensureEventChangeForStatus(applicationId, status, now);
+        }
         evictListCache();
-        return new ApplicationEventSyncResult(true, changeId);
+        return new ApplicationEventSyncResult(synced, changeId);
     }
 
     /**
      * 待处理事项关联投递时同步状态（修改事项场景）：事项状态优先级高于
      * 投递当前状态时直接提升并记录；低于时仅当本次修改确实把事项类型调低、
      * 投递状态仍停留在原事项阶段且没有其他事项关联时才回退。
-     * 对应投递记录（application_changes 行）优先原地修改，保留编号；
-     * 目标状态记录已存在（唯一键冲突）时删除本事项旧记录。
+     * 对应投递记录（application_changes 行）原地修改类型与时间，保留编号；
+     * 笔试 / 面试支持多轮，同一状态允许多条记录，不再因状态相同而删除本轮记录。
      * 传播级别 REQUIRED：被事项修改调用时与外层共用同一事务，失败整体回滚。
      */
     @Override
@@ -628,23 +636,21 @@ public class ApplicationServiceImpl implements ApplicationService {
             if (status.equals(linked.getStatus())) {
                 ownedChangeId = isEventOwned(linked) ? linked.getId() : null;
             } else if (typeChanged) {
-                ApplicationChange conflict = findChangeByStatus(applicationId, status);
-                if (conflict == null || conflict.getId().equals(linked.getId())) {
-                    // 原地修改对应投递记录的状态，保留记录编号。
+                if (isEventOwned(linked)) {
+                    // 原地修改对应投递记录的状态，保留记录编号；同状态多轮互不影响。
                     linked.setStatus(status);
                     linked.setChangedAt(now);
                     changeMapper.updateById(linked);
-                    ownedChangeId = isEventOwned(linked) ? linked.getId() : null;
-                } else {
-                    // 目标状态已有记录（手动记录或其他事项记录），删除本事项旧记录。
-                    if (isEventOwned(linked)) {
-                        changeMapper.deleteById(linked.getId());
-                    }
-                    ownedChangeId = null;
+                    ownedChangeId = linked.getId();
                 }
             } else {
                 ownedChangeId = isEventOwned(linked) ? linked.getId() : null;
             }
+        }
+        if (ownedChangeId == null
+                && ApplicationHistoryServiceImpl.isRepeatableStatus(status)) {
+            // 旧数据或类型切换后没有关联记录的笔试 / 面试事项：补建独立的时间线节点。
+            ownedChangeId = createEventChange(applicationId, status, now).getId();
         }
         if (typeChanged) {
             // 当前事务里 pending_events 已更新为新类型，清理不再被剩余事项支撑的旧 event 记录。
@@ -656,7 +662,12 @@ public class ApplicationServiceImpl implements ApplicationService {
                     .collect(java.util.stream.Collectors.toSet());
             for (ApplicationChange change : historyService.loadChanges(applicationId)) {
                 boolean eventSourced = ApplicationHistoryServiceImpl.SOURCE_EVENT.equals(change.getSource());
-                if (eventSourced && !supportedStatuses.contains(change.getStatus())) {
+                if (!eventSourced || supportedStatuses.contains(change.getStatus())) {
+                    continue;
+                }
+                Long referenced = pendingEventMapper.selectCount(new QueryWrapper<PendingEvent>()
+                        .eq("application_change_id", change.getId()));
+                if (referenced == null || referenced == 0) {
                     changeMapper.deleteById(change.getId());
                 }
             }
@@ -706,9 +717,13 @@ public class ApplicationServiceImpl implements ApplicationService {
     }
 
     private ApplicationChange findChangeByStatus(String applicationId, String status) {
-        return changeMapper.selectOne(Wrappers.<ApplicationChange>lambdaQuery()
-                .eq(ApplicationChange::getApplicationId, applicationId)
-                .eq(ApplicationChange::getStatus, status));
+        List<ApplicationChange> existing = changeMapper.selectList(
+                Wrappers.<ApplicationChange>lambdaQuery()
+                        .eq(ApplicationChange::getApplicationId, applicationId)
+                        .eq(ApplicationChange::getStatus, status)
+                        .orderByDesc(ApplicationChange::getChangedAt)
+                        .orderByDesc(ApplicationChange::getId));
+        return existing.isEmpty() ? null : existing.get(0);
     }
 
     private boolean isEventOwned(ApplicationChange change) {
@@ -789,8 +804,9 @@ public class ApplicationServiceImpl implements ApplicationService {
             if (linked != null && applicationId.equals(linked.getApplicationId())) {
                 Long stillReferenced = pendingEventMapper.selectCount(new QueryWrapper<PendingEvent>()
                         .eq("application_change_id", applicationChangeId));
-                boolean stillSupported = supportedStatuses.contains(linked.getStatus());
-                if ((stillReferenced == null || stillReferenced == 0) && !stillSupported) {
+                if (stillReferenced == null || stillReferenced == 0) {
+                    // 每条笔试 / 面试事项拥有独立记录：只移除被删事项自己的节点，
+                    // 同状态的其他轮次保留在时间线中。
                     changeMapper.deleteById(linked.getId());
                 }
             }
@@ -869,7 +885,57 @@ public class ApplicationServiceImpl implements ApplicationService {
         for (ApplicationChange change : changes) {
             views.add(ApplicationChangeVO.of(change));
         }
+        ApplicationHistoryServiceImpl.assignRounds(changes, views);
         return views;
+    }
+
+    @Transactional
+    @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.APPLICATION_YEARS,
+            CacheNames.STATS, CacheNames.DAILY_STATS, CacheNames.FUNNEL,
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
+    public HistoryVO deleteHistory(String id, String changeId) {
+        ApplicationRecord record = applicationMapper.selectById(id);
+        if (record == null) {
+            throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "投递记录不存在");
+        }
+        if (changeId == null || changeId.isBlank()) {
+            throw BusinessException.badRequest(ErrorCodes.INVALID_ID, "时间线记录编号不正确");
+        }
+        ApplicationChange change = changeMapper.selectById(changeId);
+        if (change == null || !id.equals(change.getApplicationId())) {
+            throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "时间线记录不存在");
+        }
+        // 以当前展示的时间线顺序判断是否删的是最后/最新一条，删除后回退到它的上一条状态。
+        List<ApplicationChange> timeline = historyService.reconcile(
+                record, historyService.loadChanges(id));
+        int deleteIndex = -1;
+        for (int index = 0; index < timeline.size(); index++) {
+            if (id.equals(timeline.get(index).getApplicationId())
+                    && change.getId().equals(timeline.get(index).getId())) {
+                deleteIndex = index;
+                break;
+            }
+        }
+        boolean deletingLatest = deleteIndex >= 0 && deleteIndex == timeline.size() - 1;
+        String previousStatus = DomainConstants.STATUS_PENDING;
+        if (deletingLatest && deleteIndex > 0 && timeline.get(deleteIndex - 1).getStatus() != null) {
+            previousStatus = timeline.get(deleteIndex - 1).getStatus();
+        }
+        int affected = changeMapper.deleteById(change.getId());
+        if (affected != 1) {
+            throw BusinessException.internal(ErrorCodes.DELETE_FAILED, "删除失败，请稍后重试");
+        }
+        // 解除待处理事项对已删除时间线记录的引用，避免悬空关联。
+        pendingEventMapper.update(null, Wrappers.<PendingEvent>lambdaUpdate()
+                .eq(PendingEvent::getApplicationChangeId, change.getId())
+                .set(PendingEvent::getApplicationChangeId, null));
+        if (deletingLatest && !previousStatus.equals(record.getStatus())) {
+            record.setStatus(previousStatus);
+            applicationMapper.updateById(record);
+        }
+        evictListCache();
+        ApplicationRecord refreshed = applicationMapper.selectById(id);
+        return historyService.history(refreshed == null ? record : refreshed);
     }
 
     private Integer normalizeYear(Integer year) {

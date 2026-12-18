@@ -110,6 +110,7 @@ public interface ErrorCodes {
     public static final String LINK_REQUIRED = "link_required";
     public static final String LINK_TOO_LONG = "link_too_long";
     public static final String INVALID_EVENT_TYPE = "invalid_event_type";
+    public static final String PENDING_EVENT_DUPLICATE = "pending_event_duplicate";
     public static final String INVALID_APPLIED_AT = "invalid_applied_at";
     public static final String INVALID_NEXT_ACTION = "invalid_next_action";
     public static final String INVALID_WEEKLY_GOAL = "invalid_weekly_goal";

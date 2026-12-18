@@ -89,4 +89,9 @@ export const applicationApi = {
       data: { status, changedAt },
     });
   },
+  deleteHistory(id: string, changeId: string) {
+    return request<HistoryResponse>(`/application/${id}/history/${changeId}`, {
+      method: "DELETE",
+    });
+  },
 };

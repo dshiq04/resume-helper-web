@@ -11,7 +11,7 @@ import dayjs, { type Dayjs } from "dayjs";
 import { useNavigate, useParams } from "react-router-dom";
 import { applicationApi } from "../api/applications";
 import { adminApi } from "../api/admin";
-import type { Application, HistoryResponse, Status } from "../api/types";
+import type { Application, HistoryItem, HistoryResponse, Status } from "../api/types";
 import { ApplicationFormDrawer } from "../components/ApplicationFormDrawer";
 import { PageHeader } from "../components/PageHeader";
 import { ShareLinkModal } from "../components/ShareLinkModal";
@@ -100,6 +100,22 @@ export function ApplicationDetailPage({ adminUserId }: { adminUserId?: string } 
       setFillOpen(false);
       fillForm.resetFields();
       message.success(t("detail.fillSuccess"));
+      await load();
+    } catch (error) {
+      message.error(errorMessage(error));
+    }
+  };
+
+  const handleDeleteHistory = async (item: HistoryItem) => {
+    if (!record) return;
+    try {
+      if (adminUserId) {
+        await adminApi.deleteApplicationHistory(adminUserId, record.id, item.id);
+      } else {
+        await applicationApi.deleteHistory(record.id, item.id);
+        notifyDataChanged();
+      }
+      message.success(t("detail.deleteHistorySuccess"));
       await load();
     } catch (error) {
       message.error(errorMessage(error));
@@ -221,6 +237,7 @@ export function ApplicationDetailPage({ adminUserId }: { adminUserId?: string } 
           current={record.status}
           missingStatuses={history?.missingStatuses ?? []}
           onFill={() => setFillOpen(true)}
+          onDelete={(item) => void handleDeleteHistory(item)}
         />
       </div>
 

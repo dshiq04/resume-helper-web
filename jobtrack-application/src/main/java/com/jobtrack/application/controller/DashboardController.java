@@ -136,9 +136,10 @@ public class DashboardController {
             eventType 取 pending 待定 / written 笔试 / interview 面试；终止时间必须晚于起始时间。
 
             联动规则：类型为「待定」且未通过联想选择已有投递时，会通过消息队列自动新建一条
-            正式投递（类型按起始月份推断、状态 pending、年度取起始年）；
-            已关联投递时直接复用，绝不重复建记录。类型为「笔试 / 面试」且携带 applicationId 时，
-            按状态优先级提升投递状态，响应中 applicationSynced=true 供前端提示。
+            正式投递（类型按起始月份推断、状态 pending、年度取起始年）；若检测到该企业已存在
+            待定投递或待定事项则拒绝插入，避免重复待定。已关联投递时直接复用，绝不重复建记录。
+            类型为「笔试 / 面试」且携带 applicationId 时，按状态优先级提升投递状态并为每一轮
+            写入独立时间线节点（多轮笔试 / 面试按时间顺序展示），响应中 applicationSynced=true 供前端提示。
             投递同步失败会整体回滚本次新增。""")
     @PostMapping("/pending-events")
     public Result<PendingEventVO> createPendingEvent(

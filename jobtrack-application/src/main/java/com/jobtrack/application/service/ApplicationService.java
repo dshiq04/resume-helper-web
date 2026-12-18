@@ -125,4 +125,7 @@ public interface ApplicationService {
     HistoryVO history(String id);
 
     List<ApplicationChangeVO> appendHistory(String id, String status, String changedAt);
+
+    /** 删除指定时间线记录；若删的是当前状态节点则按剩余节点回退投递状态。 */
+    HistoryVO deleteHistory(String id, String changeId);
 }

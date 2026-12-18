@@ -188,6 +188,12 @@ export const adminApi = {
       { method: "POST", data: input },
     );
   },
+  deleteApplicationHistory(id: string, applicationId: string, changeId: string) {
+    return request<HistoryResponse>(
+      `/admin/users/${id}/applications/${applicationId}/history/${changeId}`,
+      { method: "DELETE" },
+    );
+  },
   updateApplication(id: string, applicationId: string, input: ApplicationUpdate) {
     return request<Application>(`/admin/users/${id}/applications/${applicationId}`, {
       method: "PUT",

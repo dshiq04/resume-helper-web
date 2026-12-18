@@ -28,6 +28,10 @@ public class ApplicationChangeVO {
             example = "2026-09-15T10:00:00")
     private String changedAt;
 
+    @Schema(description = "同一投递的笔试 / 面试出现多轮时，当前节点是第几轮（从 1 开始按时间顺序编号）；"
+            + "单轮或其他状态为空", example = "2")
+    private Integer round;
+
     @Schema(description = "与上一节点的时间差天数（向下取整，负值按 0 计）；首个节点不计算，补录历史接口返回的"
             + "时间线也不计算此字段，均为空",
             example = "5", accessMode = Schema.AccessMode.READ_ONLY)

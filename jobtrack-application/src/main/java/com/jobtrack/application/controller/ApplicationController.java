@@ -352,4 +352,17 @@ public class ApplicationController {
                 id, body.getStatus(), body.getChangedAt());
         return Result.success(Map.of("items", items));
     }
+
+    @Operation(summary = "删除状态时间线记录", operationId = "deleteApplicationHistory", description = """
+            删除指定的一条时间线记录。删除当前状态节点且剩余记录中不再有该状态时，
+            按剩余时间线中的最高阶段回退投递状态；若没有剩余记录则回退为待定。
+            同时解除待处理事项对该时间线记录的关联。""")
+    @DeleteMapping("/application/{id}/history/{changeId}")
+    public Result<HistoryVO> deleteHistory(
+            @Parameter(description = "投递记录 ID", required = true)
+            @PathVariable String id,
+            @Parameter(description = "时间线记录 ID", required = true)
+            @PathVariable String changeId) {
+        return Result.success(applicationService.deleteHistory(id, changeId));
+    }
 }

@@ -61,6 +61,7 @@ public final class ErrorMessage {
     public static final String DELETE_FAILED = "DELETE_FAILED";
     public static final String APPLICATION_SYNC_FAILED = "APPLICATION_SYNC_FAILED";
     public static final String INVALID_EVENT_TYPE = "INVALID_EVENT_TYPE";
+    public static final String PENDING_EVENT_DUPLICATE = "PENDING_EVENT_DUPLICATE";
     public static final String INVALID_ID = "INVALID_ID";
     public static final String TEXT_TOO_LONG = "TEXT_TOO_LONG";
     public static final String INVALID_TIME = "INVALID_TIME";

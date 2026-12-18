@@ -43,17 +43,25 @@ public class ApplicationHistoryServiceImpl implements ApplicationHistoryService 
         recordStatusChange(applicationId, status, changedAt, SOURCE_MANUAL);
     }
 
+    /** 笔试与面试支持多轮，同一状态允许保留多条时间线记录；其他状态只保留一条。 */
+    public static boolean isRepeatableStatus(String status) {
+        return DomainConstants.STATUS_WRITTEN.equals(status)
+                || DomainConstants.STATUS_INTERVIEW.equals(status);
+    }
+
     @Transactional
     public void recordStatusChange(String applicationId, String status, LocalDateTime changedAt,
                                    String source) {
         if (applicationId == null || status == null || status.isBlank()) {
             return;
         }
-        Long existing = changeMapper.selectCount(Wrappers.<ApplicationChange>lambdaQuery()
-                .eq(ApplicationChange::getApplicationId, applicationId)
-                .eq(ApplicationChange::getStatus, status));
-        if (existing != null && existing > 0) {
-            return;
+        if (!isRepeatableStatus(status)) {
+            Long existing = changeMapper.selectCount(Wrappers.<ApplicationChange>lambdaQuery()
+                    .eq(ApplicationChange::getApplicationId, applicationId)
+                    .eq(ApplicationChange::getStatus, status));
+            if (existing != null && existing > 0) {
+                return;
+            }
         }
         ApplicationChange change = new ApplicationChange();
         change.setApplicationId(applicationId);
@@ -80,9 +88,13 @@ public class ApplicationHistoryServiceImpl implements ApplicationHistoryService 
             return;
         }
         LocalDateTime when = changedAt == null ? LocalDateTime.now() : changedAt;
-        ApplicationChange existing = changeMapper.selectOne(Wrappers.<ApplicationChange>lambdaQuery()
-                .eq(ApplicationChange::getApplicationId, applicationId)
-                .eq(ApplicationChange::getStatus, status));
+        List<ApplicationChange> existingList = changeMapper.selectList(
+                Wrappers.<ApplicationChange>lambdaQuery()
+                        .eq(ApplicationChange::getApplicationId, applicationId)
+                        .eq(ApplicationChange::getStatus, status)
+                        .orderByDesc(ApplicationChange::getChangedAt)
+                        .orderByDesc(ApplicationChange::getId));
+        ApplicationChange existing = existingList.isEmpty() ? null : existingList.get(0);
         if (existing == null) {
             recordStatusChange(applicationId, status, when, source);
             return;
@@ -161,6 +173,7 @@ public class ApplicationHistoryServiceImpl implements ApplicationHistoryService 
             views.add(view);
             previous = change.getChangedAt();
         }
+        assignRounds(changes, views);
 
         int screeningDays = 0;
         if (DomainConstants.STATUS_SCREENING.equals(record.getStatus())) {
@@ -253,10 +266,39 @@ public class ApplicationHistoryServiceImpl implements ApplicationHistoryService 
                 || DomainConstants.STATUS_REJECTED.equals(status);
     }
 
+    /**
+     * 为笔试 / 面试节点标记轮次：同一状态出现多条记录时按时间线顺序编号 1、2…；
+     * 只有单轮时不标记，前端保持原有的「笔试」「面试」文案。
+     */
+    public static void assignRounds(List<ApplicationChange> changes, List<ApplicationChangeVO> views) {
+        if (changes == null || views == null || changes.size() != views.size()) {
+            return;
+        }
+        Map<String, Integer> totals = new HashMap<>();
+        for (ApplicationChange change : changes) {
+            if (isRepeatableStatus(change.getStatus())) {
+                totals.merge(change.getStatus(), 1, Integer::sum);
+            }
+        }
+        Map<String, Integer> seen = new HashMap<>();
+        for (int index = 0; index < changes.size(); index++) {
+            String status = changes.get(index).getStatus();
+            if (!isRepeatableStatus(status)) {
+                continue;
+            }
+            int round = seen.merge(status, 1, Integer::sum);
+            if (totals.getOrDefault(status, 0) > 1) {
+                views.get(index).setRound(round);
+            }
+        }
+    }
+
     public static void sortForTimeline(List<ApplicationChange> changes) {
         changes.sort(Comparator
                 .comparingInt((ApplicationChange change) -> timelineStatusRank(change.getStatus()))
                 .thenComparing(ApplicationChange::getChangedAt,
+                        Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(ApplicationChange::getId,
                         Comparator.nullsLast(Comparator.naturalOrder())));
     }
 

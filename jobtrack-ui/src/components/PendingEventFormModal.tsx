@@ -59,6 +59,9 @@ export function PendingEventFormModal({
   const { message } = AntdApp.useApp();
   const [form] = Form.useForm<FormValues>();
   const [saving, setSaving] = useState(false);
+  // 类型为面试时，链接字段作为面试地点（链接）展示。
+  const eventType = Form.useWatch("eventType", open ? form : undefined);
+  const isInterview = eventType === "interview";
   // 公司搜索选中的投递记录：提交时携带编号，纯手工输入时为 null。
   const [linkedApplication, setLinkedApplication] = useState<SelectedApplication | null>(null);
   // 新增窗口每次打开都生成新的 UUID，关闭作废（置回 null）。
@@ -202,10 +205,18 @@ export function PendingEventFormModal({
           </Form.Item>
           <Form.Item
             name="link"
-            label={t("board.link")}
-            rules={[{ required: true, whitespace: true, message: t("board.linkRequired") }]}
+            label={isInterview ? t("board.interviewLocationLink") : t("board.link")}
+            rules={[{
+              required: true,
+              whitespace: true,
+              message: isInterview ? t("board.interviewLinkRequired") : t("board.linkRequired"),
+            }]}
           >
-            <Input placeholder={t("form.linkPlaceholder")} />
+            <Input
+              placeholder={isInterview
+                ? t("board.interviewLocationPlaceholder")
+                : t("form.linkPlaceholder")}
+            />
           </Form.Item>
         </div>
         <Form.Item

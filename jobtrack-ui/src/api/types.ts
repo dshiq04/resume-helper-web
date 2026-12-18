@@ -448,6 +448,8 @@ export interface HistoryItem {
   applicationId: string;
   status: Status;
   changedAt: string;
+  /** 笔试 / 面试出现多轮时由后端返回的轮次编号（从 1 开始）；单轮为空。 */
+  round?: number;
   daysSincePrevious?: number;
   daysInStatus?: number;
 }

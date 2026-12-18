@@ -207,6 +207,22 @@ public class AdminUserDataController {
         }));
     }
 
+    /** 管理员代目标用户删除一条时间线记录。 */
+    @Operation(summary = "代用户删除时间线记录", operationId = "deleteUserApplicationHistory", description = """
+            管理员代目标用户删除指定时间线记录；删除当前状态节点时按剩余时间线回退投递状态。""")
+    @DeleteMapping("/applications/{applicationId}/history/{changeId}")
+    public Result<HistoryVO> deleteApplicationHistory(
+            @Parameter(description = "目标用户 ID", required = true)
+            @PathVariable String userId,
+            @Parameter(description = "投递记录 ID", required = true)
+            @PathVariable String applicationId,
+            @Parameter(description = "时间线记录 ID", required = true)
+            @PathVariable String changeId) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> applicationService.deleteHistory(applicationId, changeId)));
+    }
+
     /** 管理员代目标用户修改投递。 */
     @Operation(summary = "代用户修改投递", operationId = "updateUserApplication", description = """
             管理员代目标用户修改投递。选填字段传 null 或空串同样会被写回 NULL，

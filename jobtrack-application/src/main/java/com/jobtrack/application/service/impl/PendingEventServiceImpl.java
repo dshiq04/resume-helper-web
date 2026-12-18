@@ -2,9 +2,11 @@ package com.jobtrack.application.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.jobtrack.application.config.CacheNames;
+import com.jobtrack.application.mapper.ApplicationRecordMapper;
 import com.jobtrack.application.mapper.PendingEventMapper;
 import com.jobtrack.application.pojo.dto.PendingEventDTO;
 import com.jobtrack.application.pojo.dto.PendingEventUpdateDTO;
+import com.jobtrack.application.pojo.po.ApplicationRecord;
 import com.jobtrack.application.pojo.po.PendingEvent;
 import com.jobtrack.application.pojo.vo.PendingEventVO;
 import com.jobtrack.application.service.ApplicationEventSyncResult;
@@ -50,6 +52,7 @@ import java.util.List;
 public class PendingEventServiceImpl implements PendingEventService {
 
     private final PendingEventMapper pendingEventMapper;
+    private final ApplicationRecordMapper applicationMapper;
     private final ApplicationService applicationService;
     private final AsyncTaskPublisher asyncTaskPublisher;
     private final RequestRecordGuard requestGuard;
@@ -69,6 +72,10 @@ public class PendingEventServiceImpl implements PendingEventService {
         }
         String companyName = requireText(request.getCompanyName(), ErrorCodes.COMPANY_REQUIRED, "请输入公司名称");
         String link = requireLink(request.getLink());
+        if (DomainConstants.EVENT_PENDING.equals(eventType)) {
+            // 「待定」事项插入前校验：该企业已存在待定投递 / 待定事项时拒绝重复插入。
+            rejectDuplicatePendingEvent(companyName, request.getApplicationId());
+        }
 
         PendingEvent event = new PendingEvent();
         event.setCompanyName(companyName);
@@ -117,6 +124,43 @@ public class PendingEventServiceImpl implements PendingEventService {
         vo.setApplicationSynced(synced);
         requestGuard.record(requestId, "pending_event", event.getId(), "pending_event.create");
         return vo;
+    }
+
+    /**
+     * 新增「待定」事项时拒绝重复插入：
+     * <ol>
+     *   <li>关联的投递记录本身已处于待定状态；</li>
+     *   <li>已投企业中已存在同名且状态为待定的投递；</li>
+     *   <li>待处理事项中已存在同名的待定事项。</li>
+     * </ol>
+     */
+    private void rejectDuplicatePendingEvent(String companyName, String applicationId) {
+        if (applicationId != null && !applicationId.isBlank()) {
+            ApplicationRecord linked = applicationMapper.selectById(applicationId);
+            if (linked == null) {
+                throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "关联的投递记录不存在");
+            }
+            if (DomainConstants.STATUS_PENDING.equals(linked.getStatus())) {
+                throw duplicatePendingEvent();
+            }
+        }
+        Long pendingApplications = applicationMapper.selectCount(new QueryWrapper<ApplicationRecord>()
+                .apply("LOWER(company_name) = LOWER({0})", companyName)
+                .eq("status", DomainConstants.STATUS_PENDING));
+        if (pendingApplications != null && pendingApplications > 0) {
+            throw duplicatePendingEvent();
+        }
+        Long pendingEvents = pendingEventMapper.selectCount(new QueryWrapper<PendingEvent>()
+                .apply("LOWER(company_name) = LOWER({0})", companyName)
+                .eq("event_type", DomainConstants.EVENT_PENDING));
+        if (pendingEvents != null && pendingEvents > 0) {
+            throw duplicatePendingEvent();
+        }
+    }
+
+    private BusinessException duplicatePendingEvent() {
+        return BusinessException.conflict(ErrorCodes.PENDING_EVENT_DUPLICATE,
+                "该企业已存在待定记录，不能重复添加");
     }
 
     /**
