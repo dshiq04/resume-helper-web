@@ -1,5 +1,7 @@
 import { REQUEST_ID_HEADER, request } from "./client";
 import { encryptedRequest } from "../utils/secureForm";
+import type { ResumeContent } from "../features/profile/resumeTypes";
+import type { UserResumeResponse, UserResumeSummary } from "./profile";
 import type {
   AccessToken,
   AccessTokenInput,
@@ -341,6 +343,36 @@ export const adminApi = {
     return request<Blob>(`/admin/users/${id}/resumes/${resumeId}/file`, {
       responseType: "blob",
     });
+  },
+  userResumeSets(id: string) {
+    return request<UserResumeSummary[]>(`/admin/users/${id}/resume-sets`);
+  },
+  userResumeSet(id: string, resumeId: string) {
+    return request<UserResumeResponse>(
+      `/admin/users/${id}/resume-sets/${encodeURIComponent(resumeId)}`,
+    );
+  },
+  createUserResumeSet(id: string, input: { name: string; content?: ResumeContent }) {
+    return request<UserResumeResponse>(`/admin/users/${id}/resume-sets`, {
+      method: "POST",
+      data: input,
+    });
+  },
+  updateUserResumeSet(
+    id: string,
+    resumeId: string,
+    input: { name?: string; visible?: boolean; content?: ResumeContent },
+  ) {
+    return request<UserResumeResponse>(
+      `/admin/users/${id}/resume-sets/${encodeURIComponent(resumeId)}`,
+      { method: "PUT", data: input },
+    );
+  },
+  deleteUserResumeSet(id: string, resumeId: string) {
+    return request<{ deleted: boolean }>(
+      `/admin/users/${id}/resume-sets/${encodeURIComponent(resumeId)}`,
+      { method: "DELETE" },
+    );
   },
   online() {
     return request<OnlineUser[]>("/admin/online");

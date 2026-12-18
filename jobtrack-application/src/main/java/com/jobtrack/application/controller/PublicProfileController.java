@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 公开个人主页（无需登录）：/api/public-profiles/{userId}。
  *
- * <p>返回题头资料、已公开的结构化简历，以及公开的投递集 / 投递链接 / 招聘会。
+ * <p>返回题头资料、所有已公开的结构化简历（可同时展示多份），以及公开的投递集 / 投递链接 / 招聘会。
  * 只暴露主页展示所需的公开字段，联系方式与未公开内容一律不下发。</p>
  */
 @Tag(name = "公开个人主页", description = """
@@ -32,8 +32,8 @@ public class PublicProfileController {
 
     @Operation(summary = "查询公开个人主页", operationId = "getPublicProfile", description = """
             按用户 ID 返回公开个人主页数据。用户不存在、已注销或已停用返回 404。
-            结构化简历未勾选展示时只对本人返回内容；投递集 / 投递链接 / 招聘会
-            仅返回公开且处于有效期内的条目。""")
+            resumes 返回全部已开启展示开关的结构化简历；本人访问时额外返回未展示的简历用于预览。
+            投递集 / 投递链接 / 招聘会仅返回公开且处于有效期内的条目。""")
     @GetMapping("/{userId}")
     public Result<PublicProfileVO> get(
             @Parameter(description = "用户 ID", required = true)

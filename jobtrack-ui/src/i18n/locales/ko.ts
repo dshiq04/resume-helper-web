@@ -373,6 +373,7 @@ const dictionary: Record<string, string> = {
   "admin.tabOperations": "작업 기록",
   "admin.tabProfile": "프로필",
   "admin.tabResumes": "이력서 라이브러리",
+  "admin.tabResumeSets": "이력서 세트",
   "admin.tabSecurity": "계정 보안",
   "admin.tabTokens": "액세스 코드 및 사용 현황",
   "admin.temporary": "일시 차단",

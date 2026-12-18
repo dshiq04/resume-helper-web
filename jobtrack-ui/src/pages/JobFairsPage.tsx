@@ -273,47 +273,53 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
     !adminUserId &&
     items.some((item) => selectedRowKeys.includes(item.id) && item.publicLinkEnabled);
 
+  const jobFairActions = (
+    <>
+      <Button
+        type="primary"
+        icon={<PlusOutlined />}
+        onClick={() => {
+          setEditingFair(null);
+          setDrawerOpen(true);
+        }}
+      >
+        {t("jobFair.add")}
+      </Button>
+      <Popconfirm
+        title={t("jobFair.batchDeleteConfirm", { count: selectedRowKeys.length })}
+        onConfirm={() => void batchRemove()}
+        okText={t("common.confirm")}
+        cancelText={t("common.cancel")}
+        disabled={selectedRowKeys.length === 0 || selectedHasEnabledLink}
+      >
+        <Button
+          danger
+          icon={<DeleteOutlined />}
+          disabled={selectedRowKeys.length === 0 || selectedHasEnabledLink}
+          title={selectedHasEnabledLink ? t("jobFair.deleteLinkEnabledHint") : undefined}
+        >
+          {t("jobFair.batchDelete")}
+          {selectedRowKeys.length > 0 ? ` (${selectedRowKeys.length})` : ""}
+        </Button>
+      </Popconfirm>
+      <Button icon={<ReloadOutlined />} onClick={refresh}>
+        {t("jobFair.refresh")}
+      </Button>
+    </>
+  );
+
   return (
     <>
-      <PageHeader
-        eyebrow={t("nav.jobFairs")}
-        title={t("jobFair.title")}
-        subtitle={t("jobFair.subtitle")}
-        actions={
-          <>
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={() => {
-                setEditingFair(null);
-                setDrawerOpen(true);
-              }}
-            >
-              {t("jobFair.add")}
-            </Button>
-            <Popconfirm
-              title={t("jobFair.batchDeleteConfirm", { count: selectedRowKeys.length })}
-              onConfirm={() => void batchRemove()}
-              okText={t("common.confirm")}
-              cancelText={t("common.cancel")}
-              disabled={selectedRowKeys.length === 0 || selectedHasEnabledLink}
-            >
-              <Button
-                danger
-                icon={<DeleteOutlined />}
-                disabled={selectedRowKeys.length === 0 || selectedHasEnabledLink}
-                title={selectedHasEnabledLink ? t("jobFair.deleteLinkEnabledHint") : undefined}
-              >
-                {t("jobFair.batchDelete")}
-                {selectedRowKeys.length > 0 ? ` (${selectedRowKeys.length})` : ""}
-              </Button>
-            </Popconfirm>
-            <Button icon={<ReloadOutlined />} onClick={refresh}>
-              {t("jobFair.refresh")}
-            </Button>
-          </>
-        }
-      />
+      {adminUserId ? (
+        <div className="admin-embedded-actions">{jobFairActions}</div>
+      ) : (
+        <PageHeader
+          eyebrow={t("nav.jobFairs")}
+          title={t("jobFair.title")}
+          subtitle={t("jobFair.subtitle")}
+          actions={jobFairActions}
+        />
+      )}
 
       <div className="ledger-toolbar compact-toolbar">
         <Input.Search

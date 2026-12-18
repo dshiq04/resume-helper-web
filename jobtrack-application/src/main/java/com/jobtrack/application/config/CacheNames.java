@@ -26,6 +26,9 @@ public final class CacheNames {
     /** 简历列表。 */
     public static final String RESUMES = "resumes";
 
+    /** 结构化个人简历（简历库列表、详情与公开主页读取）。 */
+    public static final String USER_RESUMES = "userResumes";
+
     /** 回收站列表。 */
     public static final String TRASH = "trash";
 
@@ -58,7 +61,7 @@ public final class CacheNames {
 
     /** 所有业务缓存，用于演示数据初始化等需要全量失效的场景。 */
     public static final String[] ALL = {
-            APPLICATIONS, APPLICATION_YEARS, STATS, DAILY_STATS, FUNNEL, RESUMES, TRASH,
+            APPLICATIONS, APPLICATION_YEARS, STATS, DAILY_STATS, FUNNEL, RESUMES, USER_RESUMES, TRASH,
             DASHBOARD, CALENDAR, DASHBOARD_DAY, PENDING_EVENTS,
             JOB_FAIRS, JOB_FAIR_DETAIL, JOB_FAIR_COMPANIES, JOB_FAIR_SHARE, SHARE_LINKS
     };

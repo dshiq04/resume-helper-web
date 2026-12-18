@@ -373,6 +373,7 @@ const dictionary: Record<string, string> = {
   "admin.tabOperations": "操作履歴",
   "admin.tabProfile": "プロフィール",
   "admin.tabResumes": "履歴書ライブラリ",
+  "admin.tabResumeSets": "履歴書セット",
   "admin.tabSecurity": "アカウントセキュリティ",
   "admin.tabTokens": "アクセスコードと使用状況",
   "admin.temporary": "一時停止",

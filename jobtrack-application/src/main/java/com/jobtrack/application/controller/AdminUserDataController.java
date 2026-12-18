@@ -18,6 +18,12 @@ import com.jobtrack.application.pojo.dto.PendingEventDTO;
 import com.jobtrack.application.pojo.dto.PendingEventUpdateDTO;
 import com.jobtrack.application.pojo.dto.ResumeUpdateDTO;
 import com.jobtrack.application.pojo.dto.ShareLinkUpdateDTO;
+import com.jobtrack.system.pojo.dto.UserResumeCreateDTO;
+import com.jobtrack.system.pojo.dto.UserResumeUpdateDTO;
+import com.jobtrack.system.pojo.vo.UserResumeSummaryVO;
+import com.jobtrack.system.pojo.vo.UserResumeVO;
+import com.jobtrack.system.security.AuthPrincipal;
+import com.jobtrack.system.service.UserResumeService;
 import com.jobtrack.application.pojo.vo.ApplicationSuggestVO;
 import com.jobtrack.application.pojo.vo.HistoryVO;
 import com.jobtrack.application.pojo.vo.JobFairCompanyVO;
@@ -78,7 +84,7 @@ import java.util.function.Supplier;
  * 复用现有的投递 / 简历 / 招聘会查询逻辑，返回结果不会串到管理员自己的工作区。</p>
  */
 @Tag(name = "管理后台-用户数据代管", description = """
-        管理员以目标用户身份访问其业务数据：投递台账、状态时间线、分享链接、待处理事项、简历库与招聘会，
+        管理员以目标用户身份访问其业务数据：投递台账、状态时间线、分享链接、待处理事项、简历库、简历集与招聘会，
         路径统一以 /api/admin/users/{userId} 开头。
 
         实现方式：请求默认携带管理员自己的租户上下文，这里临时切换到目标用户的租户，
@@ -100,6 +106,7 @@ public class AdminUserDataController {
     private final PendingEventService pendingEventService;
     private final JobFairService jobFairService;
     private final JobFairShareService jobFairShareService;
+    private final UserResumeService userResumeService;
 
     @Operation(summary = "查询用户投递列表", operationId = "listUserApplications", description = """
             管理员分页查看指定用户的投递台账，筛选与排序规则与本人端完全一致
@@ -605,6 +612,76 @@ public class AdminUserDataController {
         response.getOutputStream().write(file.content());
     }
 
+    /** 管理员查看目标用户的结构化简历（简历集）列表。 */
+    @Operation(summary = "查询用户简历集列表", operationId = "listUserResumeSets", description = """
+            管理员查看目标用户的简历集摘要列表（结构化个人简历），规则与本人端「个人简历」完全一致：
+            同一账号可保存多份命名简历，每份独立维护内容与公开主页展示开关。""")
+    @GetMapping("/resume-sets")
+    public Result<List<UserResumeSummaryVO>> resumeSets(
+            @Parameter(description = "目标用户 ID", required = true)
+            @PathVariable String userId) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> userResumeService.list(asUserPrincipal(user))));
+    }
+
+    @Operation(summary = "代用户新建简历集简历", operationId = "createUserResumeSet", description = """
+            管理员代目标用户在简历集中新建一份命名简历，可携带初始内容；
+            新简历默认不展示在公开个人主页，需要再打开对应简历的展示开关。""")
+    @PostMapping("/resume-sets")
+    public Result<UserResumeVO> createResumeSet(
+            @Parameter(description = "目标用户 ID", required = true)
+            @PathVariable String userId,
+            @Valid @RequestBody UserResumeCreateDTO request) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> userResumeService.create(asUserPrincipal(user), request)));
+    }
+
+    @Operation(summary = "查询用户简历集详情", operationId = "getUserResumeSet", description = """
+            管理员读取目标用户简历集中指定简历的完整表单内容与展示状态。""")
+    @GetMapping("/resume-sets/{resumeId}")
+    public Result<UserResumeVO> resumeSet(
+            @Parameter(description = "目标用户 ID", required = true)
+            @PathVariable String userId,
+            @Parameter(description = "简历记录 ID", required = true)
+            @PathVariable String resumeId) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> userResumeService.detail(asUserPrincipal(user), resumeId)));
+    }
+
+    @Operation(summary = "代用户修改简历集简历", operationId = "updateUserResumeSet", description = """
+            管理员按需修改目标用户简历集中的指定简历：修改名称、切换公开主页展示开关或保存完整表单内容；
+            同一账号可同时展示多份简历，变更后会清理目标用户租户下的结构化简历缓存。""")
+    @PutMapping("/resume-sets/{resumeId}")
+    public Result<UserResumeVO> updateResumeSet(
+            @Parameter(description = "目标用户 ID", required = true)
+            @PathVariable String userId,
+            @Parameter(description = "简历记录 ID", required = true)
+            @PathVariable String resumeId,
+            @Valid @RequestBody UserResumeUpdateDTO request) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> userResumeService.update(asUserPrincipal(user), resumeId, request)));
+    }
+
+    @Operation(summary = "代用户删除简历集简历", operationId = "deleteUserResumeSet", description = """
+            管理员删除目标用户简历集中的指定简历及其内容，并清理目标用户租户下的结构化简历缓存；
+            删除后不可恢复。""")
+    @DeleteMapping("/resume-sets/{resumeId}")
+    public Result<Map<String, Object>> deleteResumeSet(
+            @Parameter(description = "目标用户 ID", required = true)
+            @PathVariable String userId,
+            @Parameter(description = "简历记录 ID", required = true)
+            @PathVariable String resumeId) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(), () -> {
+            userResumeService.delete(asUserPrincipal(user), resumeId);
+            return Map.of("deleted", true);
+        }));
+    }
+
     @Operation(summary = "查询用户招聘会列表", operationId = "listUserJobFairs", description = """
             管理员分页查看目标用户创建的招聘会，筛选与排序规则与本人端完全一致。
             每条记录附带意向企业数量、实时状态与公开链接启用状态。""")
@@ -833,6 +910,12 @@ public class AdminUserDataController {
             throw BusinessException.notFound(ErrorCodes.USER_NOT_FOUND, "用户不存在");
         }
         return user;
+    }
+
+    /** 以目标用户身份调用业务服务，确保归属校验与缓存 key 都落在目标用户名下。 */
+    private AuthPrincipal asUserPrincipal(SysUser user) {
+        return new AuthPrincipal(user.getId(), user.getTenantId(), user.getUsername(),
+                user.getDisplayName(), user.getRole(), null);
     }
 
     private <T> T inTenant(String tenantId, Supplier<T> action) {

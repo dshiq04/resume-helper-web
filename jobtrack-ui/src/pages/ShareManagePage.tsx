@@ -526,30 +526,36 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
     },
   ];
 
+  const shareActions = (
+    <Space>
+      <Dropdown
+        trigger={["click"]}
+        disabled={selectedRowKeys.length === 0 || batchLoading}
+        menu={{ items: batchMenuItems, onClick: handleBatchMenu }}
+      >
+        <Button icon={<DownOutlined />} loading={batchLoading}>
+          {t("share.manage.batchAction")}
+          {selectedRowKeys.length > 0 ? ` (${selectedRowKeys.length})` : ""}
+        </Button>
+      </Dropdown>
+      <Button icon={<ReloadOutlined />} onClick={() => void load()}>
+        {t("common.refresh")}
+      </Button>
+    </Space>
+  );
+
   return (
     <>
-      <PageHeader
-        eyebrow={t("nav.shares")}
-        title={t("share.manage.title")}
-        subtitle={t("share.manage.subtitle")}
-        actions={
-          <Space>
-            <Dropdown
-              trigger={["click"]}
-              disabled={selectedRowKeys.length === 0 || batchLoading}
-              menu={{ items: batchMenuItems, onClick: handleBatchMenu }}
-            >
-              <Button icon={<DownOutlined />} loading={batchLoading}>
-                {t("share.manage.batchAction")}
-                {selectedRowKeys.length > 0 ? ` (${selectedRowKeys.length})` : ""}
-              </Button>
-            </Dropdown>
-            <Button icon={<ReloadOutlined />} onClick={() => void load()}>
-              {t("common.refresh")}
-            </Button>
-          </Space>
-        }
-      />
+      {adminUserId ? (
+        <div className="admin-embedded-actions">{shareActions}</div>
+      ) : (
+        <PageHeader
+          eyebrow={t("nav.shares")}
+          title={t("share.manage.title")}
+          subtitle={t("share.manage.subtitle")}
+          actions={shareActions}
+        />
+      )}
 
       <section className="ledger-panel">
         <Table

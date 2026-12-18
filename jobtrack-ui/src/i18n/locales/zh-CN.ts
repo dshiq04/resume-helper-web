@@ -374,6 +374,7 @@ const dictionary: Record<string, string> = {
   "admin.tabPendingEvents": "待处理事项",
   "admin.tabProfile": "个人资料",
   "admin.tabResumes": "简历库内容",
+  "admin.tabResumeSets": "简历集",
   "admin.tabSecurity": "账号安全",
   "admin.tabShares": "投递分享",
   "admin.tabTokens": "授权码与使用情况",

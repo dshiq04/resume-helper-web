@@ -64,11 +64,21 @@ public class PublicProfileVO {
     @Schema(description = "技能", accessMode = Schema.AccessMode.READ_ONLY)
     private String skills;
 
-    @Schema(description = "结构化简历是否展示在个人主页上", accessMode = Schema.AccessMode.READ_ONLY)
+    @Schema(description = "结构化简历是否展示在个人主页上（兼容字段，表示首份简历的展示状态）",
+            accessMode = Schema.AccessMode.READ_ONLY)
     private Boolean resumeVisible;
 
-    @Schema(description = "结构化简历 JSON；未展示且访问者不是本人时为空对象", accessMode = Schema.AccessMode.READ_ONLY)
+    @Schema(description = "当前展示的结构化简历名称（兼容字段，取首份简历）",
+            accessMode = Schema.AccessMode.READ_ONLY)
+    private String resumeName;
+
+    @Schema(description = "结构化简历 JSON（兼容字段，取首份简历）；未展示且访问者不是本人时为空对象",
+            accessMode = Schema.AccessMode.READ_ONLY)
     private Object resume;
+
+    @Schema(description = "公开个人主页展示的简历列表：访客仅拿到展示中的简历，本人预览返回全部简历",
+            accessMode = Schema.AccessMode.READ_ONLY)
+    private List<PublicResumeVO> resumes = new ArrayList<>();
 
     @Schema(description = "访问者是否为本人（本人预览时可见未公开的简历）", accessMode = Schema.AccessMode.READ_ONLY)
     private Boolean owner;
@@ -81,6 +91,15 @@ public class PublicProfileVO {
 
     @Schema(description = "公开的招聘会", accessMode = Schema.AccessMode.READ_ONLY)
     private List<PublicJobFairVO> jobFairs = new ArrayList<>();
+
+    @Data
+    @Schema(description = "公开个人主页上的结构化简历")
+    public static class PublicResumeVO {
+        private String id;
+        private String name;
+        private Boolean visible;
+        private Object content;
+    }
 
     @Data
     @Schema(description = "公开投递集摘要")

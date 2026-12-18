@@ -65,6 +65,180 @@ $ease-fast: v.$ease-fast;
   white-space: nowrap;
 }
 
+// ── 简历库 ──────────────────────────────────────────────────────────
+.resume-library {
+  padding: 16px 0 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.resume-library-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 12px;
+
+  h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 4px;
+    font-family: var(--serif);
+    font-size: 15px;
+    font-weight: 600;
+
+    em {
+      display: inline-grid;
+      place-items: center;
+      min-width: 20px;
+      height: 18px;
+      padding: 0 6px;
+      border-radius: 999px;
+      background: var(--bg-sunken);
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 10.5px;
+      font-style: normal;
+      font-weight: 500;
+    }
+  }
+
+  .setting-hint {
+    margin: 0;
+    max-width: 640px;
+  }
+
+  @include m.respond-down(v.$bp-md) {
+    flex-direction: column;
+  }
+}
+
+.resume-library-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 10px;
+
+  @include m.respond-down(v.$bp-sm) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.resume-library-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  cursor: pointer;
+  transition: border-color $ease-fast, background $ease-fast, box-shadow $ease-fast;
+
+  &:hover {
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+    background: var(--bg-elev);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  &.is-active {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent-soft) 55%, var(--bg-elev));
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+}
+
+.resume-library-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 15px;
+}
+
+.resume-library-info {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+
+  strong {
+    overflow: hidden;
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  span {
+    color: var(--muted);
+    font-size: 10.5px;
+  }
+}
+
+.resume-library-actions {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 2px;
+}
+
+.resume-library-show {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 2px;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.resume-library-empty {
+  padding: 20px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.resume-name-label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.resume-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 56px 20px;
+  color: var(--muted);
+  font-size: 12.5px;
+  text-align: center;
+
+  .anticon {
+    font-size: 28px;
+    opacity: 0.45;
+  }
+
+  p {
+    margin: 0;
+  }
+}
+
 .resume-editor-layout {
   display: grid;
   grid-template-columns: 200px minmax(0, 1fr);
@@ -683,6 +857,63 @@ $ease-fast: v.$ease-fast;
 
 .public-resume-body {
   min-width: 0;
+}
+
+.public-resume-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 14px;
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.public-resume-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.public-resume-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: color $ease-fast, border-color $ease-fast, background $ease-fast;
+
+  &:hover {
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+    color: var(--ink);
+  }
+
+  &.is-active {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    font-weight: 500;
+  }
+
+  em {
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--bg-sunken);
+    color: var(--muted);
+    font-size: 10px;
+    font-style: normal;
+    font-weight: 400;
+  }
 }
 
 .public-resume-section {

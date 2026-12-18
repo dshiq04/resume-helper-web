@@ -196,6 +196,15 @@
   gap: 14px;
 }
 
+.admin-embedded-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
 .admin-detail-card {
   padding: 16px;
   border: 1px solid var(--line);

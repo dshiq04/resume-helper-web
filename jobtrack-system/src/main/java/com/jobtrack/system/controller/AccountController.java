@@ -8,8 +8,11 @@ import com.jobtrack.system.pojo.vo.AccessTokenVO;
 import com.jobtrack.system.pojo.dto.ContactUpdateDTO;
 import com.jobtrack.system.pojo.dto.TokenStatusDTO;
 import com.jobtrack.system.pojo.dto.UserProfileDTO;
+import com.jobtrack.system.pojo.dto.UserResumeCreateDTO;
 import com.jobtrack.system.pojo.dto.UserResumeDTO;
+import com.jobtrack.system.pojo.dto.UserResumeUpdateDTO;
 import com.jobtrack.system.pojo.vo.UserProfileVO;
+import com.jobtrack.system.pojo.vo.UserResumeSummaryVO;
 import com.jobtrack.system.pojo.vo.UserResumeVO;
 import com.jobtrack.system.security.AuthPrincipal;
 import com.jobtrack.system.security.SecurityUtils;
@@ -104,6 +107,51 @@ public class AccountController {
     @PutMapping("/resume")
     public Result<UserResumeVO> saveResume(@Valid @RequestBody UserResumeDTO request) {
         return Result.success(userResumeService.save(SecurityUtils.current(), request));
+    }
+
+    @Operation(summary = "查询简历库列表", operationId = "listAccountResumes", description = """
+            列出当前账号简历库中的全部结构化简历摘要（名称、展示开关、更新时间），
+            不返回简历正文；列表中的每一份简历对应下方个人简历编辑区的独立详情。""")
+    @GetMapping("/resumes")
+    public Result<List<UserResumeSummaryVO>> resumes() {
+        return Result.success(userResumeService.list(SecurityUtils.current()));
+    }
+
+    @Operation(summary = "新建简历库简历", operationId = "createAccountResume", description = """
+            在简历库中新建一份命名简历，可携带初始内容；新简历默认不展示在公开个人主页，
+            需要再打开对应简历的展示开关。""")
+    @PostMapping("/resumes")
+    public Result<UserResumeVO> createResume(@Valid @RequestBody UserResumeCreateDTO request) {
+        return Result.success(userResumeService.create(SecurityUtils.current(), request));
+    }
+
+    @Operation(summary = "查询简历库简历详情", operationId = "getAccountResumeDetail", description = """
+            读取简历库中指定简历的完整表单内容与展示状态；只能访问本人名下的简历。""")
+    @GetMapping("/resumes/{id}")
+    public Result<UserResumeVO> resumeDetail(
+            @Parameter(description = "简历记录 ID", required = true) @PathVariable String id) {
+        return Result.success(userResumeService.detail(SecurityUtils.current(), id));
+    }
+
+    @Operation(summary = "修改简历库简历", operationId = "updateAccountResume", description = """
+            按需修改指定简历：name 修改简历名称，visible 切换是否展示在公开个人主页
+            （同一账号可同时展示多份简历），content 保存完整表单 JSON。
+            未传字段保持原值；变更后会清理结构化简历 / 公开主页相关缓存。""")
+    @PutMapping("/resumes/{id}")
+    public Result<UserResumeVO> updateResume(
+            @Parameter(description = "简历记录 ID", required = true) @PathVariable String id,
+            @Valid @RequestBody UserResumeUpdateDTO request) {
+        return Result.success(userResumeService.update(SecurityUtils.current(), id, request));
+    }
+
+    @Operation(summary = "删除简历库简历", operationId = "deleteAccountResume", description = """
+            删除简历库中指定简历及其内容，并清理结构化简历 / 公开主页相关缓存；
+            只能删除本人名下的简历，删除后不可恢复。""")
+    @DeleteMapping("/resumes/{id}")
+    public Result<Map<String, Object>> deleteResume(
+            @Parameter(description = "简历记录 ID", required = true) @PathVariable String id) {
+        userResumeService.delete(SecurityUtils.current(), id);
+        return Result.success(Map.of("deleted", true));
     }
 
     @Operation(summary = "查询授权码列表", operationId = "listAccessTokens", description = """

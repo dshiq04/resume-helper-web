@@ -84,7 +84,7 @@ public class OpenApiConfig {
                                 - 投递、简历、统计、资料接口受授权码数据范围（applications / resumes /
                                   statistics / profile）约束。
                                 - 授权码管理接口只接受网页登录态，扩展授权码无法自行扩权。""")
-                        .version("v1.3")
+                        .version("v1.3.1")
                         .license(new License().name("MIT")))
                 .components(new Components()
                         // 登录后的 JWT：Swagger UI 右上角 Authorize 填入 Bearer Token。

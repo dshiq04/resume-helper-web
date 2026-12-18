@@ -374,6 +374,7 @@ const dictionary: Record<string, string> = {
   "admin.tabPendingEvents": "Pending events",
   "admin.tabProfile": "Profile",
   "admin.tabResumes": "Resume library",
+  "admin.tabResumeSets": "Resume sets",
   "admin.tabSecurity": "Account security",
   "admin.tabShares": "Shared links",
   "admin.tabTokens": "Access codes & usage",

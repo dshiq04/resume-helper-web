@@ -12,15 +12,16 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 /**
- * 结构化个人简历：与 sys_user 一对一。
+ * 结构化个人简历：与 sys_user 一对多，构成账号下的简历库。
  *
- * <p>表单内容以 JSON 文本整体保存，便于教育、工作、项目等多条目列表自由扩展；
- * visible 控制是否在公开个人主页上展示。</p>
+ * <p>每份简历有独立名称与表单内容，表单内容以 JSON 文本整体保存，便于教育、工作、
+ * 项目等多条目列表自由扩展；visible 控制该份简历是否在公开个人主页上展示，
+ * 同一用户最多只有一份处于展示状态。</p>
  */
 @Data
 @TableName("user_resume")
-@Schema(description = "结构化个人简历：对应 user_resume 表，content_json 保存完整表单结构，"
-        + "visible 控制是否展示在公开个人主页")
+@Schema(description = "结构化个人简历：对应 user_resume 表，内容保存在 content_json，"
+        + "visible 控制是否展示在公开个人主页；同一用户可保存多份")
 public class UserResume {
 
     @Schema(description = "简历记录 ID（雪花算法字符串）", example = "1853216789901234599")
@@ -30,8 +31,11 @@ public class UserResume {
     @JsonIgnore
     private String tenantId;
 
-    @Schema(description = "所属用户 ID，关联 sys_user.id，唯一索引保证一人一份", example = "1853216789901234501")
+    @Schema(description = "所属用户 ID，关联 sys_user.id", example = "1853216789901234501")
     private String userId;
+
+    @Schema(description = "简历名称", example = "前端开发简历")
+    private String name;
 
     @Schema(description = "是否展示在公开个人主页上", example = "true")
     private Boolean visible;

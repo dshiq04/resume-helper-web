@@ -373,6 +373,7 @@ const dictionary: Record<string, string> = {
   "admin.tabOperations": "Журнал действий",
   "admin.tabProfile": "Профиль",
   "admin.tabResumes": "Библиотека резюме",
+  "admin.tabResumeSets": "Наборы резюме",
   "admin.tabSecurity": "Безопасность аккаунта",
   "admin.tabTokens": "Коды доступа и использование",
   "admin.temporary": "Временная блокировка",

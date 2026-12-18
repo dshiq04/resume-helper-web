@@ -30,6 +30,7 @@ import { AdminUserAgreementPanel } from "./AdminUserAgreementPanel";
 import { AdminUserJobFairsPanel } from "./AdminUserJobFairsPanel";
 import { AdminUserOperationsPanel } from "./AdminUserOperationsPanel";
 import { AdminUserPendingEventsPanel } from "./AdminUserPendingEventsPanel";
+import { AdminUserResumeSetsPanel } from "./AdminUserResumeSetsPanel";
 import { AdminUserResumesPanel } from "./AdminUserResumesPanel";
 import { AdminUserSharesPanel } from "./AdminUserSharesPanel";
 import { AdminUserTokensPanel } from "./AdminUserTokensPanel";
@@ -605,6 +606,11 @@ export function AdminUserDetailPage() {
               key: "resumes",
               label: t("admin.tabResumes"),
               children: <AdminUserResumesPanel userId={user.id} />,
+            },
+            {
+              key: "resume-sets",
+              label: t("admin.tabResumeSets"),
+              children: <AdminUserResumeSetsPanel userId={user.id} />,
             },
             { key: "security", label: t("admin.tabSecurity"), children: securityTab },
             {

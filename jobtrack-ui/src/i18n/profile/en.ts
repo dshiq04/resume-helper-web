@@ -274,7 +274,28 @@ const dictionary: Record<string, string> = {
   "普通期刊": "Regular journal",
   "发明专利": "Invention patent",
   "实用新型": "Utility model",
-  "外观设计": "Design patent"
+  "外观设计": "Design patent",
+  "简历库": "Resume library",
+  "可创建多份简历，分别用于不同投递场景；打开「展示」开关的简历都会显示在公开个人主页上。": "Create multiple resumes for different applications. Every resume with the Show switch turned on appears on your public profile.",
+  "简历列表": "Resumes",
+  "未展示": "Hidden",
+  "新建简历": "New resume",
+  "重命名简历": "Rename resume",
+  "重命名": "Rename",
+  "简历名称": "Resume name",
+  "请输入简历名称": "Enter a resume name",
+  "已重命名": "Renamed",
+  "删除简历": "Delete resume",
+  "确定删除「{name}」吗？删除后不可恢复，若正在展示也会从个人主页撤下。": "Delete \"{name}\"? This cannot be undone, and it will be removed from your public profile if it is currently shown.",
+  "已展示在个人主页": "Shown on your profile",
+  "已取消展示": "Hidden from your profile",
+  "已删除简历": "Resume deleted",
+  "切换简历": "Switch resume",
+  "当前简历有未保存修改，切换后将丢失，是否继续？": "This resume has unsaved changes. Switching will discard them. Continue?",
+  "还没有简历，点击「新建简历」开始编写。": "No resumes yet. Click \"New resume\" to get started.",
+  "暂无简历": "No resumes",
+  "展示": "Show",
+  "当前位置仅本人预览可见。在「个人简历」页的简历库中打开对应简历的「展示」开关后，访客才能看到。": "This preview is only visible to you. Turn on the Show switch for the resume in the Resume library on the Resume page so visitors can see it."
 };
 
 export default dictionary;

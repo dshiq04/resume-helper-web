@@ -19,7 +19,8 @@
     grid-template-columns: 1fr;
   }
   /* 仪表盘：小卡片两列，列表与日历上下堆叠。 */
-  .board-summary {
+  .board-summary,
+  .board-today-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .board-grid {

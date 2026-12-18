@@ -30,13 +30,15 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
- * 公开个人主页：按用户 ID 汇总题头资料、结构化简历与公开的分享内容。
+ * 公开个人主页：按用户 ID 汇总题头资料、多份结构化简历与公开的分享内容。
  *
- * <p>公开接口没有登录租户，服务内部按目标用户切换租户上下文，
- * 结束后恢复原上下文，避免线程复用串租户。</p>
+ * <p>访客只能看到已打开展示开关的简历；本人预览时返回全部简历，便于切换查看未展示内容。
+ * 公开接口没有登录租户，服务内部按目标用户切换租户上下文，结束后恢复原上下文，避免线程复用串租户。</p>
  */
 @Service
 @RequiredArgsConstructor
@@ -85,9 +87,27 @@ public class PublicProfileService {
                 view.setBio(profile.getBio());
                 view.setSkills(profile.getSkills());
             }
-            UserResumeVO resume = userResumeService.read(user.getId(), owner);
-            view.setResumeVisible(Boolean.TRUE.equals(resume.getVisible()));
-            view.setResume(owner ? resume.getContent() : sanitizeResume(resume.getContent()));
+            List<UserResumeVO> resumeList = userResumeService.readAll(user.getId(), owner);
+            List<PublicProfileVO.PublicResumeVO> publicResumes = new ArrayList<>();
+            for (UserResumeVO resume : resumeList) {
+                PublicProfileVO.PublicResumeVO item = new PublicProfileVO.PublicResumeVO();
+                item.setId(resume.getId());
+                item.setName(resume.getName());
+                item.setVisible(Boolean.TRUE.equals(resume.getVisible()));
+                item.setContent(owner ? resume.getContent() : sanitizeResume(resume.getContent()));
+                publicResumes.add(item);
+            }
+            view.setResumes(publicResumes);
+            // 兼容单简历字段：优先取排序后的第一份展示中简历，没有则取本人预览的第一份。
+            if (publicResumes.isEmpty()) {
+                view.setResumeVisible(false);
+                view.setResume(Map.of());
+            } else {
+                PublicProfileVO.PublicResumeVO primary = publicResumes.get(0);
+                view.setResumeVisible(Boolean.TRUE.equals(primary.getVisible()));
+                view.setResumeName(primary.getName());
+                view.setResume(primary.getContent());
+            }
             loadCollections(view, user.getTenantId());
             loadShares(view, user.getTenantId());
             loadJobFairs(view, user.getTenantId());

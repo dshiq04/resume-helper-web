@@ -406,6 +406,7 @@ public class AdminServiceImpl implements AdminService {
         jdbcTemplate.update("DELETE FROM applications WHERE tenant_id = ?", tenantId);
         jdbcTemplate.update("DELETE FROM deleted_applications WHERE tenant_id = ?", tenantId);
         jdbcTemplate.update("DELETE FROM resumes WHERE tenant_id = ?", tenantId);
+        jdbcTemplate.update("DELETE FROM user_resume WHERE user_id = ?", userId);
         jdbcTemplate.update("DELETE FROM tenant_setting WHERE tenant_id = ?", tenantId);
         jdbcTemplate.update("DELETE FROM sys_user_ban WHERE user_id = ?", userId);
         jdbcTemplate.update("DELETE FROM user_agreement WHERE user_id = ?", userId);

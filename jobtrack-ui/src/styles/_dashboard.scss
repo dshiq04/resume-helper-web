@@ -547,10 +547,10 @@
 .board-summary .metric-value {
   font-size: 30px;
 }
-/* 今日已投递单独一行展示 */
+/* 今日已投递单独一行展示，尺寸与上方四个类型卡片保持一致 */
 .board-today-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
   margin-bottom: 12px;
 }

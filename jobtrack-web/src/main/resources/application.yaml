@@ -154,5 +154,5 @@ management:
 info:
   app:
     name: 履途 ResumeTrail
-    version: v1.3
+    version: v1.3.1
     description: 多用户简历投递管理服务
