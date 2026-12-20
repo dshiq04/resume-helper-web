@@ -8,6 +8,7 @@ import {
   Form,
   Input,
   InputNumber,
+  Popconfirm,
   Result,
   Select,
   Spin,
@@ -33,6 +34,7 @@ import { AdminUserPendingEventsPanel } from "./AdminUserPendingEventsPanel";
 import { AdminUserResumeSetsPanel } from "./AdminUserResumeSetsPanel";
 import { AdminUserResumesPanel } from "./AdminUserResumesPanel";
 import { AdminUserSharesPanel } from "./AdminUserSharesPanel";
+import { AdminUserSsoPanel } from "./AdminUserSsoPanel";
 import { AdminUserTokensPanel } from "./AdminUserTokensPanel";
 
 interface AccountValues {
@@ -259,6 +261,20 @@ export function AdminUserDetailPage() {
       setDetail((current) => (current ? { ...current, user: updated } : current));
       passwordForm.resetFields();
       message.success(t("admin.passwordReset"));
+    } catch (error) {
+      message.error(errorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const disableTwoFactor = async () => {
+    if (!userId) return;
+    setSaving(true);
+    try {
+      const updated = await adminApi.disableTwoFactor(userId);
+      setDetail((current) => (current ? { ...current, user: updated } : current));
+      message.success(t("admin.twoFactorDisableSuccess"));
     } catch (error) {
       message.error(errorMessage(error));
     } finally {
@@ -498,52 +514,74 @@ export function AdminUserDetailPage() {
   );
 
   const securityTab = user && (
-    <section className="admin-detail-card">
-      <div className="setting-card-head">
-        <h2>{t("admin.passwordTitle")}</h2>
-      </div>
-      <p className="setting-hint">{t("admin.passwordHint")}</p>
-      <Form
-        form={passwordForm}
-        layout="vertical"
-        onFinish={resetPassword}
-        requiredMark={false}
-        className="admin-password-form"
-      >
-        <Form.Item
-          name="newPassword"
-          label={t("admin.newPassword")}
-          rules={[
-            { required: true, message: t("settings.newPasswordRequired") },
-            { min: 8, max: 64, message: t("admin.passwordLength") },
-          ]}
+    <div className="admin-detail-sections">
+      <section className="admin-detail-card">
+        <div className="setting-card-head">
+          <h2>{t("admin.twoFactorTitle")}</h2>
+          <Tag color={user.totpEnabled ? "green" : "default"}>
+            {user.totpEnabled ? t("admin.twoFactorEnabled") : t("admin.twoFactorDisabled")}
+          </Tag>
+        </div>
+        <p className="setting-hint">{t("admin.twoFactorHint")}</p>
+        {user.totpEnabled && (
+          <Popconfirm
+            title={t("admin.twoFactorDisableConfirm")}
+            okText={t("admin.twoFactorDisable")}
+            cancelText={t("common.cancel")}
+            okButtonProps={{ danger: true }}
+            onConfirm={() => void disableTwoFactor()}
+          >
+            <Button danger loading={saving}>{t("admin.twoFactorDisable")}</Button>
+          </Popconfirm>
+        )}
+      </section>
+      <section className="admin-detail-card">
+        <div className="setting-card-head">
+          <h2>{t("admin.passwordTitle")}</h2>
+        </div>
+        <p className="setting-hint">{t("admin.passwordHint")}</p>
+        <Form
+          form={passwordForm}
+          layout="vertical"
+          onFinish={resetPassword}
+          requiredMark={false}
+          className="admin-password-form"
         >
-          <Input.Password autoComplete="new-password" />
-        </Form.Item>
-        <Form.Item
-          name="confirmPassword"
-          label={t("settings.confirmPassword")}
-          dependencies={["newPassword"]}
-          rules={[
-            { required: true, message: t("settings.confirmPasswordRequired") },
-            ({ getFieldValue }) => ({
-              validator(_, value) {
-                if (!value || value === getFieldValue("newPassword")) {
-                  return Promise.resolve();
-                }
-                return Promise.reject(new Error(t("settings.passwordMismatch")));
-              },
-            }),
-          ]}
-        >
-          <Input.Password autoComplete="new-password" />
-        </Form.Item>
-        <Button type="primary" htmlType="submit" loading={saving}>
-          {t("admin.resetPassword")}
-        </Button>
-      </Form>
-      <p className="setting-hint">{t("admin.securityHint")}</p>
-    </section>
+          <Form.Item
+            name="newPassword"
+            label={t("admin.newPassword")}
+            rules={[
+              { required: true, message: t("settings.newPasswordRequired") },
+              { min: 8, max: 64, message: t("admin.passwordLength") },
+            ]}
+          >
+            <Input.Password autoComplete="new-password" />
+          </Form.Item>
+          <Form.Item
+            name="confirmPassword"
+            label={t("settings.confirmPassword")}
+            dependencies={["newPassword"]}
+            rules={[
+              { required: true, message: t("settings.confirmPasswordRequired") },
+              ({ getFieldValue }) => ({
+                validator(_, value) {
+                  if (!value || value === getFieldValue("newPassword")) {
+                    return Promise.resolve();
+                  }
+                  return Promise.reject(new Error(t("settings.passwordMismatch")));
+                },
+              }),
+            ]}
+          >
+            <Input.Password autoComplete="new-password" />
+          </Form.Item>
+          <Button type="primary" htmlType="submit" loading={saving}>
+            {t("admin.resetPassword")}
+          </Button>
+        </Form>
+        <p className="setting-hint">{t("admin.securityHint")}</p>
+      </section>
+    </div>
   );
 
   if (userId == null) {
@@ -581,6 +619,11 @@ export function AdminUserDetailPage() {
               key: "tokens",
               label: t("admin.tabTokens"),
               children: <AdminUserTokensPanel userId={user.id} />,
+            },
+            {
+              key: "sso",
+              label: t("admin.tabSso"),
+              children: <AdminUserSsoPanel userId={user.id} />,
             },
             {
               key: "applications",

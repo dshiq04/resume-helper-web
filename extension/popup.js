@@ -2,6 +2,7 @@ const DEFAULT_HOST = "http://127.0.0.1";
 const DEFAULT_PORT = "18080";
 const SERVER_KEY = "jobtrack.serverUrl";
 const CODE_KEY = "jobtrack.accessCode";
+const SSO_TOKEN_KEY = "jobtrack.ssoToken";
 const CATEGORY_KEY = "jobtrack.defaultCategory";
 const DRAFT_KEY = "jobtrack.entryDraft";
 const ENVS_KEY = "jobtrack.serverProfiles";
@@ -29,6 +30,7 @@ function newRequestId() {
 const state = {
   serverUrl: `${DEFAULT_HOST}:${DEFAULT_PORT}`,
   accessCode: "",
+  ssoToken: "",
   activeEnvId: "",
   activeEnvName: "",
   info: null,
@@ -137,12 +139,14 @@ async function loadSettings() {
   const stored = await chrome.storage.local.get([
     SERVER_KEY,
     CODE_KEY,
+    SSO_TOKEN_KEY,
     CATEGORY_KEY,
     ENVS_KEY,
     ACTIVE_ENV_KEY,
   ]);
   state.serverUrl = stored[SERVER_KEY] || state.serverUrl;
   state.accessCode = stored[CODE_KEY] || "";
+  state.ssoToken = stored[SSO_TOKEN_KEY] || "";
   state.activeEnvId = stored[ACTIVE_ENV_KEY] || "";
   state.activeEnvName = "";
 
@@ -183,10 +187,15 @@ async function loadSettings() {
   return stored;
 }
 
+function credential() {
+  return state.ssoToken || state.accessCode;
+}
+
 async function api(path, options = {}) {
   const headers = { Accept: "application/json", ...(options.headers || {}) };
-  if (state.accessCode) {
-    headers.Authorization = `Bearer ${state.accessCode}`;
+  const token = credential();
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
   }
   // 写请求统一携带 UUID 请求标识，后端从 X-Request-Id 读取，与唯一索引配合防重复提交。
   const method = (options.method || "GET").toUpperCase();
@@ -245,6 +254,46 @@ async function validateCode(code) {
     message: envelope ? envelope.message : null,
     data: envelope ? (envelope.data ?? null) : payload,
   };
+}
+
+async function validateSsoCredential(token) {
+  let result;
+  try {
+    result = await window.JobTrackOAuth.validate(state.serverUrl, token);
+    setOffline(false);
+  } catch (error) {
+    setOffline(true);
+    throw error;
+  }
+  return result;
+}
+
+async function validateCredential(value) {
+  const token = String(value || "").trim();
+  if (token.startsWith("rt_")) {
+    return validateCode(token);
+  }
+  return validateSsoCredential(token);
+}
+
+function validateSsoMessage(result) {
+  const reason = result.data && result.data.reason;
+  if (reason === "banned") {
+    return t("common.msgBanned");
+  }
+  if (result.status === 410 || reason === "expired") {
+    return t("common.msgSsoExpired");
+  }
+  if (result.status === 403 || reason === "disabled") {
+    return (result.data && result.data.message) || t("common.msgSsoInvalid");
+  }
+  if (result.status === 503 || reason === "maintenance") {
+    return t("common.msgValidateFailed");
+  }
+  if (result.status === 400) {
+    return t("common.msgInvalidShort");
+  }
+  return t("common.msgSsoInvalid");
 }
 
 function validateMessage(result) {
@@ -476,10 +525,12 @@ async function handleConnect(event) {
       return;
     }
     state.accessCode = code;
+    state.ssoToken = "";
     state.info = result.data;
     await chrome.storage.local.set({
       [SERVER_KEY]: state.serverUrl,
       [CODE_KEY]: state.accessCode,
+      [SSO_TOKEN_KEY]: "",
     });
     await startEntry();
   } catch {
@@ -506,9 +557,11 @@ async function handleSubmit(event) {
   button.disabled = true;
   try {
     // 每次录入前重新校验：存在、未过期、用户可用、状态正常。
-    const checked = await validateCode(state.accessCode);
+    const checked = await validateCredential(credential());
     if (!checked.data || !checked.data.valid) {
-      const message = validateMessage(checked);
+      const message = String(credential()).startsWith("rt_")
+        ? validateMessage(checked)
+        : validateSsoMessage(checked);
       setToast(message, true);
       showConnectView(message);
       return;
@@ -567,6 +620,43 @@ function showConnectView(message) {
   $("access-code").focus();
 }
 
+async function handleSsoLogin() {
+  const error = $("connect-error");
+  showError(error, "");
+  if (!state.activeEnvId) {
+    showError(error, t("options.needEnv"));
+    return;
+  }
+  const button = $("sso-login");
+  button.disabled = true;
+  try {
+    const result = await window.JobTrackOAuth.login(state.serverUrl);
+    const checked = await validateSsoCredential(result.token);
+    if (!checked.data || !checked.data.valid) {
+      showError(error, validateSsoMessage(checked));
+      return;
+    }
+    state.ssoToken = result.token;
+    state.accessCode = "";
+    state.info = checked.data;
+    await chrome.storage.local.set({
+      [SERVER_KEY]: state.serverUrl,
+      [SSO_TOKEN_KEY]: state.ssoToken,
+      [CODE_KEY]: "",
+    });
+    await startEntry();
+  } catch (caught) {
+    if (caught && caught.message === "auth_cancelled") {
+      showError(error, t("popup.ssoCancelled"));
+      return;
+    }
+    setOffline(true);
+    showError(error, t("common.msgOffline"));
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function init() {
   await JT.init();
   try {
@@ -579,7 +669,8 @@ async function init() {
     return;
   }
 
-  if (!state.accessCode) {
+  const current = credential();
+  if (!current) {
     showView("connect");
     // 打开弹窗时先探测服务器，无法连接时明确提示，而不是留下空白内容。
     if (state.activeEnvId) {
@@ -588,14 +679,14 @@ async function init() {
     return;
   }
   try {
-    const result = await validateCode(state.accessCode);
+    const result = await validateCredential(current);
     if (result.data && result.data.valid
         && (result.data.scope === "read" || result.data.scope === "readwrite")) {
       state.info = result.data;
       await startEntry();
       return;
     }
-    showConnectView(validateMessage(result));
+    showConnectView(current.startsWith("rt_") ? validateMessage(result) : validateSsoMessage(result));
   } catch {
     setOffline(true);
     showConnectView(t("common.msgOffline"));
@@ -609,6 +700,9 @@ function notifyPanelHeight() {
 }
 
 $("connect-form").addEventListener("submit", handleConnect);
+if ($("sso-login")) {
+  $("sso-login").addEventListener("click", () => void handleSsoLogin());
+}
 $("entry-form").addEventListener("submit", handleSubmit);
 $("open-connect").addEventListener("click", () => showConnectView(""));
 $("open-options").addEventListener("click", () => chrome.runtime.openOptionsPage());
@@ -637,6 +731,12 @@ $("company").addEventListener("input", (event) => {
   suggestCompanies.timer = window.setTimeout(() => void suggestCompanies(event.target.value), 250);
 });
 $("link").addEventListener("input", saveDraft);
+chrome.runtime.onMessage.addListener((message) => {
+  if (!message || message.type !== "jobtrack:oauth-logged-out") return;
+  state.ssoToken = "";
+  state.info = null;
+  showConnectView(t("options.ssoCleared"));
+});
 
 if (IS_EMBEDDED) {
   const observer = new ResizeObserver(() => notifyPanelHeight());

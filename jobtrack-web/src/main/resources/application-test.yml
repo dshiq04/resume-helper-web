@@ -59,6 +59,10 @@ captcha:
 app:
   data-dir: ./data
   log-dir: ./log
+  # OAuth 2.1 单点登录登录页 / 授权确认页所在的前端地址。
+  frontend-url: ${FRONTEND_URL:}
+  oauth:
+    frontend-port: ${OAUTH_FRONTEND_PORT:4173}
   seed-demo: false
   cors:
     allowed-origins:

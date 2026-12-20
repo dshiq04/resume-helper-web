@@ -2,9 +2,11 @@ package com.jobtrack.system.service.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.jobtrack.common.api.PageResult;
 import com.jobtrack.common.context.TenantContext;
 import com.jobtrack.common.exception.BusinessException;
 import com.jobtrack.common.exception.ErrorCodes;
+import com.jobtrack.system.oauth.OAuthSsoService;
 import com.jobtrack.system.mapper.SysTenantMapper;
 import com.jobtrack.system.mapper.SysUserMapper;
 import com.jobtrack.system.mapper.UserProfileMapper;
@@ -25,6 +27,7 @@ import com.jobtrack.system.pojo.vo.AccessTokenVO;
 import com.jobtrack.system.pojo.vo.AdminUserDetailVO;
 import com.jobtrack.system.pojo.vo.AdminUserPageVO;
 import com.jobtrack.system.pojo.vo.AdminUserVO;
+import com.jobtrack.system.pojo.vo.OAuthSsoSessionVO;
 import com.jobtrack.system.pojo.vo.OnlineUserVO;
 import com.jobtrack.system.pojo.vo.PermissionVO;
 import com.jobtrack.system.pojo.vo.UserAgreementVO;
@@ -99,6 +102,7 @@ public class AdminServiceImpl implements AdminService {
     private final AsyncTaskPublisher publisher;
     private final CacheService cacheService;
     private final JdbcTemplate jdbcTemplate;
+    private final OAuthSsoService oauthSsoService;
 
     public AdminUserPageVO listUsers(String search, String status, int page, int pageSize) {
         int current = Math.max(1, page);
@@ -432,6 +436,34 @@ public class AdminServiceImpl implements AdminService {
         log.info("管理员已删除用户 {}（租户 {}），清理文件 {} 个", userId, tenantId, fileKeys.size());
     }
 
+    @Override
+    @Transactional
+    public AdminUserVO disableTwoFactor(String operatorId, String userId) {
+        SysUser user = requireUser(userId);
+        userMapper.update(null, Wrappers.<SysUser>lambdaUpdate()
+                .eq(SysUser::getId, userId)
+                .set(SysUser::getTotpSecret, null)
+                .set(SysUser::getTotpEnabled, false)
+                .set(SysUser::getTotpEnabledAt, null));
+        user.setTotpSecret(null);
+        user.setTotpEnabled(false);
+        user.setTotpEnabledAt(null);
+        log.info("管理员 {} 关闭了用户 {} 的二次验证", operatorId, userId);
+        return view(user, tenantNames(), onlineCounts());
+    }
+
+    @Override
+    public PageResult<OAuthSsoSessionVO> ssoSessions(String userId, int page, int pageSize) {
+        requireUser(userId);
+        return oauthSsoService.listAllForUser(userId, page, pageSize);
+    }
+
+    @Override
+    public void deleteSsoSession(String userId, String sessionId) {
+        requireUser(userId);
+        oauthSsoService.deleteForAdmin(userId, sessionId);
+    }
+
     public List<AccessTokenVO> tokens(String userId) {
         requireUser(userId);
         return accessTokenService.list(userId);
@@ -607,6 +639,7 @@ public class AdminServiceImpl implements AdminService {
         view.setRole(PermissionService.roleOf(permissions));
         view.setStatus(ban != null ? "BANNED" : statusOf(user));
         view.setEnabled(user.getEnabled());
+        view.setTotpEnabled(Boolean.TRUE.equals(user.getTotpEnabled()));
         view.setTenantName(tenantNames.getOrDefault(user.getTenantId(), ""));
         view.setAvatarUrl(profile == null ? null
                 : avatarService.url(user.getId(), profile.getAvatarUrl()));

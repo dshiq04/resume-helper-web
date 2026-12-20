@@ -45,6 +45,7 @@ export interface AdminUser {
   role: string;
   status: string;
   enabled: boolean;
+  totpEnabled?: boolean;
   tenantName: string;
   avatarUrl?: string | null;
   permissions: string[];
@@ -70,6 +71,22 @@ export interface AdminUserPage {
 }
 
 /** 后端统一分页结构（PageResult）。 */
+/** OAuth 2.1 单点登录会话记录。 */
+export interface SsoSession {
+  id: string;
+  clientId: string;
+  clientName?: string | null;
+  scopes?: string[];
+  ip?: string | null;
+  userAgent?: string | null;
+  createdAt?: string | null;
+  lastUsedAt?: string | null;
+  expiresAt?: string | null;
+  revokedAt?: string | null;
+  active: boolean;
+  status: "ACTIVE" | "REVOKED" | "EXPIRED" | string;
+}
+
 export interface PageResult<T> {
   items: T[];
   total: number;

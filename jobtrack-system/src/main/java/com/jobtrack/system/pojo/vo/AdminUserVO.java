@@ -46,6 +46,10 @@ public class AdminUserVO {
             example = "true", accessMode = Schema.AccessMode.READ_ONLY)
     private Boolean enabled;
 
+    @Schema(description = "是否已开启二次验证（TOTP）；管理员可关闭",
+            example = "false", accessMode = Schema.AccessMode.READ_ONLY)
+    private Boolean totpEnabled;
+
     @Schema(description = "所属工作区名称，取自 sys_tenant.name，查不到租户时为空字符串",
             example = "李伟 的工作区", accessMode = Schema.AccessMode.READ_ONLY)
     private String tenantName;

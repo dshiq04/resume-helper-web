@@ -4,6 +4,7 @@
   "name": "__MSG_extensionName__",
   "version": "1.3.1",
   "description": "__MSG_extensionDescription__",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2PxNWM1QMCvyUOvw/J8LeERhFFJR8F/otoAyj7BK8MBvuhmjzNnqgw2eHUNFW7VGTYQOajWPnx0SjTXT9iNp2oPvKyriPcHu681VkS9J8D4JqN3Xl4ijM08kAWV60kFLIAVddzbZzlWNy9ERTQGnNEI2Q8yUEBZ7a2zvWNbOLY+iKCBrPubeg/DLcG+iHB7m6I3JYpMwILf09De1zK0O8yWoqlbCGovQyqx5eZQ7C1xIGSHfwCa2b82+a10iwPUExJnA1Ww+Hnqu+TL1S7O3dupF2EH3aFlog4rlu4CA22XHxAD0fiTDb55C0et+09K5j4IuLnauwOubKcIriJ9w+QIDAQAB",
   "action": {
     "default_title": "__MSG_actionTitle__",
     "default_popup": "launcher.html",
@@ -23,6 +24,9 @@
   ],
   "background": {
     "service_worker": "background.js"
+  },
+  "externally_connectable": {
+    "matches": ["http://*/*", "https://*/*"]
   },
   "commands": {
     "_execute_action": {

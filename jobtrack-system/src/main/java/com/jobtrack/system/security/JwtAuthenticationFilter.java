@@ -5,6 +5,8 @@ import com.jobtrack.common.context.TenantContext;
 import com.jobtrack.common.util.JsonUtils;
 import com.jobtrack.system.i18n.ErrorMessage;
 import com.jobtrack.system.i18n.MessageUtils;
+import com.jobtrack.system.oauth.OAuthSsoService;
+import com.jobtrack.system.oauth.OAuthSsoSessionStore;
 import com.jobtrack.system.service.AccessTokenService;
 import com.jobtrack.system.service.BanService;
 import com.jobtrack.system.service.MaintenanceService;
@@ -20,13 +22,17 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -54,6 +60,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final BanService banService;
     private final MaintenanceService maintenanceService;
     private final PermissionService permissionService;
+    private final OAuthSsoService oauthSsoService;
+    private final JwtDecoder jwtDecoder;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
@@ -81,10 +89,62 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
     }
 
+    /**
+     * 解析访问令牌：网页登录令牌沿用原有 HS256 JwtService；
+     * OAuth 2.1 单点登录令牌由 Spring Security Authorization Server 的 JwtGenerator 签发，
+     * 使用 Spring 的 {@link JwtDecoder}（JWKSource）校验签名与有效期。
+     */
+    private AuthPrincipal parsePrincipal(String token) {
+        try {
+            return jwtService.parse(token);
+        } catch (RuntimeException legacyParseFailure) {
+            try {
+                Jwt jwt = jwtDecoder.decode(token);
+                String oauthSessionId = jwt.getClaimAsString("oauth_sid");
+                if (oauthSessionId == null || oauthSessionId.isBlank()) {
+                    throw new IllegalArgumentException("Not an OAuth access token");
+                }
+                String sessionId = jwt.getClaimAsString("sid");
+                List<String> scopes = jwt.getClaimAsStringList("scope");
+                String scopeText = scopes == null ? "" : String.join(" ", scopes);
+                return new AuthPrincipal(jwt.getSubject(), "", "", "", "USER",
+                        sessionId == null ? "" : sessionId, oauthSessionId,
+                        jwt.getId(), jwt.getExpiresAt(), scopeText);
+            } catch (RuntimeException oauthParseFailure) {
+                throw new IllegalArgumentException("Invalid access token", oauthParseFailure);
+            }
+        }
+    }
+
     private boolean authenticateJwt(String token, HttpServletResponse response) throws IOException {
         try {
-            AuthPrincipal principal = jwtService.parse(token);
+            AuthPrincipal principal = parsePrincipal(token);
+            boolean oauth = principal.oauth();
             Duration ttl = Duration.ofHours(jwtService.ttlHours());
+            if (oauth) {
+                // OAuth 2.1 单点登录令牌：JwtDecoder 已校验签名与有效期，
+                // 还必须能在 Redis 中查到本服务签发的 OAuth 会话且 JWT ID（jti）一致；
+                // 退出单点登录后键被删除，令牌立即失效。
+                OAuthSsoSessionStore.Validation validation = oauthSsoService.validateForFilter(
+                        principal.oauthSessionId(), principal.sessionId(), principal.tokenId());
+                if (validation == OAuthSsoSessionStore.Validation.UNAVAILABLE) {
+                    writeUnavailable(response);
+                    return false;
+                }
+                if (validation != OAuthSsoSessionStore.Validation.VALID) {
+                    SecurityContextHolder.clearContext();
+                    TenantContext.clear();
+                    return true;
+                }
+                if (principal.expiresAt() != null) {
+                    ttl = Duration.between(Instant.now(), principal.expiresAt());
+                    if (ttl.isZero() || ttl.isNegative()) {
+                        SecurityContextHolder.clearContext();
+                        TenantContext.clear();
+                        return true;
+                    }
+                }
+            }
             // 先查 Redis：令牌不存在（已退出/已注销/过期）时不再认证，
             // 由 RestAuthenticationEntryPoint 返回 401「用户未登录」。
             SessionInfo session = sessionService.resolve(principal.sessionId(), ttl);
@@ -104,24 +164,42 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 }
                 // 将 Redis 中的权限与用户名整合进 Spring Security 上下文。
                 List<GrantedAuthority> authorities = new ArrayList<>();
-                // 网页端登录用户拥有全部读写权限与全部数据范围。
-                authorities.add(new SimpleGrantedAuthority("SCOPE_read"));
-                authorities.add(new SimpleGrantedAuthority("SCOPE_write"));
-                authorities.add(new SimpleGrantedAuthority("SCOPE_readwrite"));
-                // 网页登录态专属标记：账号级高敏感接口（授权码管理等）只允许网页登录，
-                // 扩展授权码即便拥有全部数据范围也不能自行创建/读取/删除授权码。
-                authorities.add(new SimpleGrantedAuthority("SESSION_WEB"));
-                for (String resource : AccessTokenService.ALL_RESOURCES) {
-                    authorities.add(new SimpleGrantedAuthority("RES_" + resource));
-                }
-                // Redis 权限映射为 ROLE_* 权限。
-                for (String permission : permissions) {
-                    if (permission != null && !permission.isBlank()) {
-                        authorities.add(new SimpleGrantedAuthority("ROLE_" + permission.trim()));
+                if (oauth) {
+                    // 扩展单点登录令牌只授予读写范围与授权确认的数据范围，
+                    // 不授予 SESSION_WEB / ROLE_*，不能访问授权码、2FA、单点登录管理等账号级接口。
+                    authorities.add(new SimpleGrantedAuthority("SCOPE_read"));
+                    authorities.add(new SimpleGrantedAuthority("SCOPE_write"));
+                    authorities.add(new SimpleGrantedAuthority("SCOPE_readwrite"));
+                    if (principal.oauthScopes() != null && !principal.oauthScopes().isBlank()) {
+                        Arrays.stream(principal.oauthScopes().trim().split("\\s+"))
+                                .filter(OAuthSsoService.OAUTH_RESOURCES::contains)
+                                .distinct()
+                                .forEach(resource -> authorities.add(
+                                        new SimpleGrantedAuthority("RES_" + resource)));
                     }
-                }
-                if (permissions.isEmpty()) {
-                    authorities.add(new SimpleGrantedAuthority("ROLE_" + principal.role()));
+                } else {
+                    // 网页端登录用户拥有全部读写权限与全部数据范围。
+                    authorities.add(new SimpleGrantedAuthority("SCOPE_read"));
+                    authorities.add(new SimpleGrantedAuthority("SCOPE_write"));
+                    authorities.add(new SimpleGrantedAuthority("SCOPE_readwrite"));
+                    // 网页登录态专属标记：账号级高敏感接口（授权码管理等）只允许网页登录，
+                    // 扩展授权码即便拥有全部数据范围也不能自行创建/读取/删除授权码。
+                    authorities.add(new SimpleGrantedAuthority("SESSION_WEB"));
+                    java.util.Set<String> webResources = new java.util.LinkedHashSet<>();
+                    webResources.addAll(AccessTokenService.ALL_RESOURCES);
+                    webResources.addAll(OAuthSsoService.OAUTH_RESOURCES);
+                    for (String resource : webResources) {
+                        authorities.add(new SimpleGrantedAuthority("RES_" + resource));
+                    }
+                    // Redis 权限映射为 ROLE_* 权限。
+                    for (String permission : permissions) {
+                        if (permission != null && !permission.isBlank()) {
+                            authorities.add(new SimpleGrantedAuthority("ROLE_" + permission.trim()));
+                        }
+                    }
+                    if (permissions.isEmpty()) {
+                        authorities.add(new SimpleGrantedAuthority("ROLE_" + principal.role()));
+                    }
                 }
                 // 用户名与角色以 Redis 会话为准（与权限保持一致）。
                 AuthPrincipal authenticated = new AuthPrincipal(
@@ -129,8 +207,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         session.getDisplayName(),
                         permissions.isEmpty() ? principal.role()
                                 : PermissionService.roleOf(permissions),
-                        principal.sessionId());
-                bind(authenticated, token, authorities, true);
+                        principal.sessionId(), principal.oauthSessionId(), principal.tokenId(),
+                        principal.expiresAt(), principal.oauthScopes());
+                bind(authenticated, token, authorities, !oauth);
             } else if (sessionService.degraded()) {
                 // Redis 异常冷却期间无法确认会话是否仍然有效：
                 // 返回 503 表示服务暂时不可用，而不是误导用户“未登录”。
@@ -174,7 +253,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         // 避免扩展授权码访问管理员接口。
         List<GrantedAuthority> authorities = new ArrayList<>();
         authorities.add(new SimpleGrantedAuthority("SCOPE_" + auth.token().getScope()));
+        java.util.Set<String> legacyResources = new java.util.LinkedHashSet<>();
         for (String resource : accessTokenService.resources(auth.token())) {
+            if ("applications".equals(resource)) {
+                // 兼容旧授权码：applications 原先覆盖仪表盘、招聘会、投递分享与回收站。
+                legacyResources.addAll(List.of("applications", "dashboard", "job_fairs",
+                        "shares", "trash"));
+            } else {
+                legacyResources.add(resource);
+            }
+        }
+        for (String resource : legacyResources) {
             authorities.add(new SimpleGrantedAuthority("RES_" + resource));
         }
         bind(principal, token, authorities, false);

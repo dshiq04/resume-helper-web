@@ -10,6 +10,15 @@ export const REQUEST_ID_HEADER = "X-Request-Id";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/+$/, "");
 
+/** OAuth 授权服务器端点地址（/oauth2/authorize、/oauth2/token 等），与 REST API 同源或同一后端。 */
+export function oauthUrl(path: string) {
+  const normalized = path.startsWith("/") ? path : `/${path}`;
+  if (/^https?:\/\//i.test(API_BASE)) {
+    return `${API_BASE.replace(/\/api\/?$/i, "")}${normalized}`;
+  }
+  return normalized;
+}
+
 const http = axios.create({
   baseURL: API_BASE,
   timeout: 30_000,
@@ -65,8 +74,41 @@ export function setToken(token: string) {
   localStorage.setItem(TOKEN_KEY, token);
 }
 
+/** 清理前端保存的 OAuth 2.1 相关临时数据（localStorage / sessionStorage）。 */
+export function clearOAuthClientStorage() {
+  const storageKeys: Storage[] = [];
+  try {
+    storageKeys.push(window.localStorage, window.sessionStorage);
+  } catch {
+    return;
+  }
+  for (const storage of storageKeys) {
+    try {
+      const keys: string[] = [];
+      for (let index = 0; index < storage.length; index += 1) {
+        const key = storage.key(index);
+        if (!key) continue;
+        if (/^oauth/i.test(key)
+          || key.startsWith("jobtrack.oauth")
+          || key.startsWith("jobtrack.sso")) {
+          keys.push(key);
+        }
+      }
+      keys.forEach((key) => storage.removeItem(key));
+    } catch {
+      // 忽略隐私模式等存储不可用场景。
+    }
+  }
+}
+
 export function clearToken() {
-  localStorage.removeItem(TOKEN_KEY);
+  try {
+    localStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // 存储不可用时忽略。
+  }
+  clearOAuthClientStorage();
 }
 
 export interface RequestOptions extends AxiosRequestConfig {

@@ -17,6 +17,7 @@ import type {
   DeleteResult,
   OnlineUser,
   PageResult,
+  SsoSession,
   PendingEvent,
   PendingEventInput,
   PermissionItem,
@@ -112,6 +113,24 @@ export const adminApi = {
   },
   deleteUser(id: string) {
     return request<{ deleted: boolean }>(`/admin/users/${id}`, { method: "DELETE" });
+  },
+  /** 管理员关闭用户二次验证。 */
+  disableTwoFactor(id: string) {
+    return request<AdminUser>(`/admin/users/${id}/2fa/disable`, { method: "POST" });
+  },
+  /** 管理员分页查看用户全部 OAuth 2.1 单点登录会话（含已退出/已过期）。 */
+  ssoSessions(id: string, params: { page?: number; pageSize?: number } = {}) {
+    const search = new URLSearchParams();
+    search.set("page", String(params.page ?? 1));
+    search.set("pageSize", String(params.pageSize ?? 10));
+    return request<PageResult<SsoSession>>(`/admin/users/${id}/sso?${search.toString()}`);
+  },
+  /** 管理员删除指定用户的一条单点登录会话记录。 */
+  deleteSsoSession(id: string, sessionId: string) {
+    return request<{ deleted: boolean }>(
+      `/admin/users/${id}/sso/${encodeURIComponent(sessionId)}`,
+      { method: "DELETE" },
+    );
   },
   tokens(id: string) {
     return request<AccessToken[]>(`/admin/users/${id}/tokens`);

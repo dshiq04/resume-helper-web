@@ -45,6 +45,18 @@ const AccountProfilePage = lazy(() =>
 const AccountTokensPage = lazy(() =>
   import("../pages/AccountTokensPage").then((module) => ({ default: module.AccountTokensPage })),
 );
+const AccountSsoPage = lazy(() =>
+  import("../pages/AccountSsoPage").then((module) => ({ default: module.AccountSsoPage })),
+);
+const OAuthLoginPage = lazy(() =>
+  import("../pages/OAuthLoginPage").then((module) => ({ default: module.OAuthLoginPage })),
+);
+const OAuthConsentPage = lazy(() =>
+  import("../pages/OAuthConsentPage").then((module) => ({ default: module.OAuthConsentPage })),
+);
+const OAuthCallbackPage = lazy(() =>
+  import("../pages/OAuthCallbackPage").then((module) => ({ default: module.OAuthCallbackPage })),
+);
 const AccountResumePage = lazy(() =>
   import("../features/profile/AccountResumePage").then((module) => ({ default: module.AccountResumePage })),
 );
@@ -204,6 +216,10 @@ export const appRoutes: RouteObject[] = [
   // 已登录时访问登录/注册页，回到工作台（或 next 参数指向的页面）。
   { path: "/login", element: <LoginRedirect /> },
   { path: "/register", element: <LoginRedirect /> },
+  // OAuth 2.1 单点登录：独立整页，不套控制台外壳；登录页复用现有 LoginPage（含 2FA）。
+  { path: "/oauth/login", element: page(<OAuthLoginPage />) },
+  { path: "/oauth/consent", element: page(<OAuthConsentPage />) },
+  { path: "/oauth/callback", element: page(<OAuthCallbackPage />) },
   // 申请注销是独立整页，不套控制台外壳。
   { path: "/account/cancel/flow", element: page(<AccountCancelPage />) },
   // 分享页是公开只读页面：访客无需登录即可查看，不套控制台外壳。
@@ -251,6 +267,7 @@ export const appRoutes: RouteObject[] = [
           { path: "resume", element: page(<AccountResumePage />) },
           { path: "two-factor", element: page(<TwoFactorPage />) },
           { path: "tokens", element: page(<AccountTokensPage />) },
+          { path: "sso", element: page(<AccountSsoPage />) },
           { path: "cancel", element: page(<AccountCancelEntryPage />) },
         ],
       },

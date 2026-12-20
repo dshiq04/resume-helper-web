@@ -17,7 +17,9 @@ import com.jobtrack.system.pojo.vo.OnlineStatusVO;
 import com.jobtrack.system.pojo.dto.ProfileDTO;
 import com.jobtrack.system.pojo.dto.RegisterDTO;
 import com.jobtrack.system.pojo.vo.UserVO;
+import com.jobtrack.system.oauth.OAuthSsoService;
 import com.jobtrack.system.security.FormCryptoService;
+import com.jobtrack.system.security.AuthPrincipal;
 import com.jobtrack.system.security.SecurityUtils;
 import com.jobtrack.system.service.AuthService;
 import com.jobtrack.system.service.CaptchaService;
@@ -28,7 +30,10 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -62,6 +67,7 @@ public class AuthController {
     private final CaptchaService captchaService;
     private final UserAgreementService agreementService;
     private final FormCryptoService formCryptoService;
+    private final OAuthSsoService oauthSsoService;
 
     @Operation(summary = "探测账号体系状态", operationId = "getAuthStatus", description = """
             页面启动时调用：账号体系始终启用，authenticated 表示当前 token 是否有效。
@@ -223,8 +229,27 @@ public class AuthController {
             同一账号的其他设备登录态不受影响。未携带有效 token 时由安全过滤器拦截返回 401。""")
     @SecurityRequirement(name = "bearer-jwt")
     @PostMapping("/logout")
-    public Result<Map<String, Object>> logout() {
-        authService.logout(SecurityUtils.current());
+    public Result<Map<String, Object>> logout(HttpServletRequest request, HttpServletResponse response) {
+        AuthPrincipal principal = SecurityUtils.current();
+        authService.logout(principal);
+        // 网页端退出时同步作废该账号在浏览器扩展中的 OAuth 2.1 单点登录会话与令牌。
+        oauthSsoService.revokeAllForUser(principal);
+        // 同时清除 OAuth 2.1 授权服务器使用的浏览器 HttpSession 与 JSESSIONID，
+        // 避免退出网页登录后仍保留 OAuth 2.1 授权会话 / 已保存的授权请求。
+        HttpSession session = request.getSession(false);
+        if (session != null) {
+            try {
+                session.invalidate();
+            } catch (IllegalStateException ignored) {
+                // 会话已失效。
+            }
+        }
+        Cookie cookie = new Cookie("JSESSIONID", "");
+        cookie.setPath(request.getContextPath() == null || request.getContextPath().isEmpty()
+                ? "/" : request.getContextPath());
+        cookie.setMaxAge(0);
+        cookie.setHttpOnly(true);
+        response.addCookie(cookie);
         return Result.success(Map.of("loggedOut", true));
     }
 }

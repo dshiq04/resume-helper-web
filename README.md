@@ -408,7 +408,8 @@ server {
 
 扩展会自动填入当前页面链接，并按页面标题猜测公司名称。公司名称与投递链接是必填项，其余字段可选。
 
-- 每次打开和提交前都会调用 `/api/tokens/validate` 校验授权码：不存在、已过期、已停用或账号异常时禁止录入并提示原因。
+- 每次打开和提交前都会校验凭证：授权码走 `/api/tokens/validate`，OAuth 2.1 单点登录令牌走 `/api/oauth/validate`；不存在、已过期、已停用、会话已退出或账号异常时禁止录入并提示原因。
+- 授权码与 OAuth 2.1 单点登录二选一：保存授权码会清除单点登录令牌，单点登录成功会清除授权码。
 - 只读授权码可以连接查看，但无法录入；录入需要使用读写授权码。
 - 扩展使用授权码作为 Bearer 凭证访问接口，服务端按 `SCOPE_read` / `SCOPE_write` 在 Spring Security 中限制读写。
 - `extension.crx` 由 `extension/` 目录打包生成；更新扩展需要保留签名密钥 `extension.pem`（已在 `.gitignore` 中忽略，请自行备份）。
@@ -467,6 +468,7 @@ server {
 - **个人资料**：头像上传、用户名、密码，以及基本信息 / 求职意向 / 教育背景 / 链接与简介等扩展资料，独立存放在 `user_profile` 表。
 - **二次验证**：生成 TOTP 密钥并用 Ant Design `QRCode` 展示二维码，支持用 `Input.OTP` 输入 6 位验证码进行测试、开启与关闭。开启后登录需要密码 + 动态验证码两步；验证码连续错误 5 次本次登录票据失效。
 - **授权码**：为浏览器扩展生成访问码，可选择权限类型（`read` / `write` / `readwrite`）和数据范围（投递、简历、统计、个人资料），支持有效期或长期有效、启用/停用与逻辑删除；页面下方展示最近 10 条使用记录，可按结果筛选。
+- **单点登录管理**：展示通过 OAuth 2.1 单点登录到浏览器扩展的会话（客户端、授权范围、登录时间、最近使用、过期时间、来源 IP 与设备、状态），支持退出；退出后服务端删除 Redis 中的 OAuth 会话 ID 与登录会话，对应访问令牌立即失效。
 
 扩展或第三方工具可调用无需登录的校验接口：
 
@@ -481,6 +483,29 @@ Content-Type: application/json
 
 - 校验失败时返回对应状态码：`401` 不存在 / 已删除，`403` 已停用、账号异常或账号封禁，`410` 已过期。
 - 授权码生成、启用/停用、删除时会同步写入 Redis Hash（`jobtrack:access-code:<code>`），校验与接口鉴权优先从 Redis 读取；缓存未命中视为无效，启动时会全量同步数据库中的授权码。
+
+---
+
+## OAuth 2.1 单点登录（Spring Security Authorization Server）
+
+后端按 Spring Security 官方文档接入 OAuth 2.1 Authorization Server（`spring-boot-starter-oauth2-authorization-server`），配置位于 `jobtrack-system/.../oauth/OAuth2AuthorizationServerConfig`：
+
+- 标准协议端点由 Spring Security 提供：`/oauth2/authorize`、`/oauth2/token`、`/oauth2/jwks`、`/oauth2/revoke`、`/oauth2/introspect`、`/oauth2/oidc/*` 等；
+- `RegisteredClient` 为公共客户端 `resumetrail-extension`（`ClientAuthenticationMethod.NONE`，Authorization Code + PKCE S256，`requireAuthorizationConsent=true`）；
+- 令牌由 Spring 的标准 `JwtGenerator` + `JWKSource`（RSA）签发，`OAuthSsoTokenCustomizer`（`OAuth2TokenCustomizer<JwtEncodingContext>`）只追加 `sid` / `oauth_sid` 等会话声明；
+- 资源接口认证使用 Spring `JwtDecoder` 校验 OAuth 令牌签名与有效期，并在 Redis 中核对 OAuth 会话与 JWT ID（`jti`），Redis 键 TTL 与访问令牌有效期一致；
+- 登录页与授权确认页为 React 前后端分离页面（`/oauth/login`、`/oauth/consent`），登录沿用现有密码 + 图形验证码 + 2FA 流程。
+
+浏览器扩展设置页在「授权码」上方提供「OAUTH2.1 单点登录」按钮：
+
+1. 点击后由扩展后台在用户主浏览器的普通标签页中打开授权请求（不是独立授权窗口）；
+2. 未登录时跳转 React 登录页（右侧页面右下角显示 `OAUTH2.1`），完成登录与 2FA；
+3. 进入授权确认页，确认是否授权「履途 ResumeTrail快速录入插件」，权限范围支持多选（可只授予部分数据范围）；
+4. 授权后回调到后端 `/api/oauth/browser-callback` 再进入 React `/oauth/callback`，回调页通知扩展后台用授权码 + PKCE `code_verifier` 调用 `/oauth2/token` 换取 JWT 访问令牌并登录插件；
+5. 扩展打开与提交前调用 `POST /api/oauth/validate` 校验令牌（服务端校验 JWT 签名 + Redis 会话）；
+6. 在网页端「账户设置 → 单点登录管理」可查看并退出会话；退出时调用 `POST /api/account/sso/{id}/logout` 删除 OAuth 会话 ID 与登录会话，令牌立即失效。
+
+扩展固定公钥写在 `extension/manifest.json` 的 `key` 字段，回调地址为 `https://<extension-id>.chromiumapp.org/oauth2`；可通过 `app.oauth.*`（`client-id`、`client-name`、`redirect-uris`、`scopes`、`frontend-url` 等）覆盖默认配置。前后端分离部署时通过 `FRONTEND_URL`（或 `app.frontend-url`）指定 React 前端地址；Nginx 需将 `/oauth2/` 与 `/.well-known/` 反向代理到后端（见 `deploy/nginx/resume-helper.conf`）。
 
 ---
 

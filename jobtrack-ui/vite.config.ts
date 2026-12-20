@@ -32,6 +32,14 @@ export default defineConfig(({ mode }) => {
           target: env.VITE_API_PROXY_TARGET || "http://127.0.0.1:18080",
           changeOrigin: true,
         },
+        "/oauth2": {
+          target: env.VITE_API_PROXY_TARGET || "http://127.0.0.1:18080",
+          changeOrigin: true,
+        },
+        "/.well-known": {
+          target: env.VITE_API_PROXY_TARGET || "http://127.0.0.1:18080",
+          changeOrigin: true,
+        },
       },
     },
     preview: {

@@ -1,6 +1,7 @@
 const DEFAULT_PORT = "18080";
 const SERVER_KEY = "jobtrack.serverUrl";
 const CODE_KEY = "jobtrack.accessCode";
+const SSO_TOKEN_KEY = "jobtrack.ssoToken";
 const ENVS_KEY = "jobtrack.serverProfiles";
 const ACTIVE_ENV_KEY = "jobtrack.activeProfileId";
 const REQUEST_ID_HEADER = "X-Request-Id";
@@ -32,6 +33,8 @@ function newRequestId() {
 const state = {
   serverUrl: "http://127.0.0.1:18080",
   accessCode: "",
+  ssoToken: "",
+  ssoInfo: null,
   environments: [],
   activeEnvId: "",
   envStatus: {},
@@ -264,7 +267,10 @@ async function useEnv(id) {
     return;
   }
   setEnvStatus(id, "ok");
-  if (state.accessCode) {
+  if (state.ssoToken) {
+    const data = await validateSso(state.ssoToken, true);
+    setEnvStatus(env.id, data ? "ok" : "fail");
+  } else if (state.accessCode) {
     await validate(true);
   } else {
     setStatus(t("options.msgSwitchedOk", { name: env.name }), true);
@@ -354,11 +360,13 @@ async function load() {
   const stored = await chrome.storage.local.get([
     SERVER_KEY,
     CODE_KEY,
+    SSO_TOKEN_KEY,
     ENVS_KEY,
     ACTIVE_ENV_KEY,
   ]);
   state.serverUrl = stored[SERVER_KEY] || state.serverUrl;
   state.accessCode = stored[CODE_KEY] || "";
+  state.ssoToken = stored[SSO_TOKEN_KEY] || "";
 
   const hasEnvStore = Array.isArray(stored[ENVS_KEY]);
   const rawEnvs = hasEnvStore ? stored[ENVS_KEY] : [];
@@ -397,12 +405,162 @@ async function load() {
 
   $("access-code").value = state.accessCode;
   renderEnvs();
+  updateAuthView();
 
-  if (state.accessCode) {
+  if (state.ssoToken) {
+    const data = await validateSso(state.ssoToken, false);
+    if (state.activeEnvId) {
+      setEnvStatus(state.activeEnvId, data ? "ok" : "fail");
+    }
+  } else if (state.accessCode) {
     const ok = await validate(true);
     if (state.activeEnvId) {
       setEnvStatus(state.activeEnvId, ok ? "ok" : "fail");
     }
+  }
+}
+
+function resourceLabels(resources) {
+  const keys = {
+    dashboard: "options.ssoResourceDashboard",
+    applications: "options.ssoResourceApplications",
+    resumes: "options.ssoResourceResumes",
+    job_fairs: "options.ssoResourceJobFairs",
+    shares: "options.ssoResourceShares",
+    statistics: "options.ssoResourceStatistics",
+    trash: "options.ssoResourceTrash",
+    profile: "options.ssoResourceProfile",
+  };
+  const list = Array.isArray(resources) ? resources : [];
+  const labels = list.map((item) => (keys[item] ? t(keys[item]) : item));
+  return labels.length ? labels.join("、") : "—";
+}
+
+function renderSsoInfo(data) {
+  if (!data) return;
+  const name = data.displayName || data.username || "—";
+  const initial = name && name !== "—" ? Array.from(String(name))[0] : "?";
+  $("sso-avatar").textContent = initial;
+  $("sso-account").textContent = name;
+  $("sso-username").textContent = data.username ? `@${data.username}` : "";
+  $("sso-expires").textContent = data.expiresOn
+    ? data.expiresOn
+    : t("options.ssoInfoNever");
+  $("sso-resources").textContent = resourceLabels(data.resources);
+}
+
+/**
+ * 单点登录成功时只展示账号与服务基本信息，隐藏单点登录按钮、授权码输入与校验区域；
+ * 未登录单点登录时展示单点登录 / 授权码二选一入口。
+ */
+function updateAuthView() {
+  const connected = Boolean(state.ssoToken && state.ssoInfo);
+  $("sso-info").hidden = !connected;
+  $("sso-panel").hidden = connected;
+  $("auth-divider").hidden = connected;
+  $("connect-form").hidden = connected;
+  $("clear").hidden = connected;
+  $("status").hidden = connected;
+  $("connect-error").hidden = connected || !$("connect-error").textContent;
+  if (connected) {
+    renderSsoInfo(state.ssoInfo);
+  }
+}
+
+async function validateSso(token, silent = false) {
+  try {
+    const result = await window.JobTrackOAuth.validate(state.serverUrl, token);
+    const data = result.data;
+    if (!result.data || !result.data.valid) {
+      const reason = data && data.reason;
+      let message = t("common.msgSsoInvalid");
+      if (reason === "banned") {
+        message = t("common.msgBanned");
+      } else if (result.status === 410 || reason === "expired") {
+        message = t("common.msgSsoExpired");
+      } else if (result.status === 403 || reason === "disabled") {
+        message = data && data.message ? data.message : t("common.msgSsoInvalid");
+      } else if (result.status >= 500) {
+        message = t("common.msgValidateFailed");
+      }
+      state.ssoInfo = null;
+      updateAuthView();
+      if (!silent) {
+        showError(message);
+        setStatus(message, false);
+      }
+      return null;
+    }
+    showError("");
+    state.ssoInfo = data;
+    updateAuthView();
+    const line = t("options.msgSsoConnectedLine", {
+      account: data.displayName || data.username,
+    });
+    const expiry = data.expiresOn ? t("options.msgExpiresOn", { date: data.expiresOn }) : "";
+    setStatus(line + expiry, true);
+    return data;
+  } catch {
+    state.ssoInfo = null;
+    updateAuthView();
+    if (!silent) {
+      showError(t("common.msgOffline"));
+      setStatus(t("common.msgOffline"), false);
+    }
+    return null;
+  }
+}
+
+async function startSsoLogin() {
+  showError("");
+  const env = state.environments.find((item) => item.id === state.activeEnvId);
+  if (!env) {
+    showError(t("options.needEnv"));
+    return;
+  }
+  state.serverUrl = normalizeServer(env.host, env.port);
+  $("open-web").href = state.serverUrl;
+  const button = $("sso-login");
+  button.disabled = true;
+  button.textContent = t("options.ssoLoggingIn");
+  setStatus(t("options.ssoLoggingIn"), true);
+  try {
+    const result = await window.JobTrackOAuth.login(state.serverUrl);
+    const data = await validateSso(result.token, false);
+    if (!data) {
+      return;
+    }
+    state.ssoToken = result.token;
+    state.accessCode = "";
+    $("access-code").value = "";
+    await chrome.storage.local.set({
+      [SERVER_KEY]: state.serverUrl,
+      [SSO_TOKEN_KEY]: state.ssoToken,
+      [CODE_KEY]: "",
+      [ACTIVE_ENV_KEY]: state.activeEnvId,
+    });
+    state.envStatus[env.id] = "ok";
+    renderEnvs();
+    updateAuthView();
+    setStatus(`${$("status").textContent} · ${t("options.ssoLoginSuccess")}`, true);
+  } catch (error) {
+    if (error && error.message === "auth_cancelled") {
+      setStatus(t("options.ssoCancelled"), false);
+      return;
+    }
+    const detail = error && error.message ? ` (${error.message})` : "";
+    showError(t("options.ssoFailed") + detail);
+    setStatus(t("options.ssoFailed"), false);
+  } finally {
+    button.disabled = false;
+    button.textContent = "";
+    const badge = document.createElement("span");
+    badge.className = "sso-badge";
+    badge.textContent = "OAUTH2.1";
+    const label = document.createElement("span");
+    label.textContent = t("options.ssoLogin");
+    button.appendChild(badge);
+    button.appendChild(label);
   }
 }
 
@@ -492,17 +650,45 @@ async function save(event) {
   if (!ok) {
     return;
   }
+  state.ssoToken = "";
+  state.ssoInfo = null;
   await chrome.storage.local.set({
     [SERVER_KEY]: state.serverUrl,
     [CODE_KEY]: state.accessCode,
+    [SSO_TOKEN_KEY]: "",
     [ACTIVE_ENV_KEY]: state.activeEnvId,
   });
+  updateAuthView();
   state.envStatus[env.id] = "ok";
   renderEnvs();
   setStatus(`${$("status").textContent} · ${t("common.saved")}`, true);
 }
 
 $("connect-form").addEventListener("submit", save);
+$("sso-login").addEventListener("click", () => void startSsoLogin());
+$("sso-clear").addEventListener("click", async () => {
+  const token = state.ssoToken;
+  const serverUrl = state.serverUrl;
+  const button = $("sso-clear");
+  button.disabled = true;
+  button.textContent = t("options.ssoLoggingOut");
+  let result = null;
+  try {
+    if (token) {
+      result = await window.JobTrackOAuth.logout(serverUrl, token);
+    }
+  } finally {
+    state.ssoToken = "";
+    state.ssoInfo = null;
+    await chrome.storage.local.set({ [SSO_TOKEN_KEY]: "" });
+    updateAuthView();
+    const cleared = !result || result.ok || result.status === 401;
+    showError("");
+    setStatus(cleared ? t("options.ssoCleared") : t("options.ssoLogoutFailed"), cleared);
+    button.disabled = false;
+    button.textContent = t("options.ssoLogout");
+  }
+});
 $("env-add-toggle").addEventListener("click", openEnvForm);
 $("env-cancel").addEventListener("click", closeEnvForm);
 $("env-form").addEventListener("submit", addEnv);
@@ -516,6 +702,14 @@ $("clear").addEventListener("click", async () => {
   await chrome.storage.local.set({ [CODE_KEY]: "" });
   showError("");
   setStatus(t("options.msgCleared"), false);
+});
+chrome.runtime.onMessage.addListener((message) => {
+  if (!message || message.type !== "jobtrack:oauth-logged-out") return;
+  state.ssoToken = "";
+  state.ssoInfo = null;
+  updateAuthView();
+  showError("");
+  setStatus(t("options.ssoCleared"), false);
 });
 
 void load();

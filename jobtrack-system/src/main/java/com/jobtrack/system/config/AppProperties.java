@@ -30,6 +30,7 @@ public class AppProperties {
     private Rabbit rabbit = new Rabbit();
     private Cache cache = new Cache();
     private FormCrypto formCrypto = new FormCrypto();
+    private OAuth oauth = new OAuth();
 
     public Path dataPath() {
         return Paths.get(dataDir).toAbsolutePath().normalize();
@@ -90,6 +91,45 @@ public class AppProperties {
      * <p>前端使用 JSEncrypt 按 RSA 公钥分块加密表单 JSON，后端使用
      * Spring Security Crypto 的 RsaRawEncryptor 解密后再做参数校验。</p>
      */
+    /**
+     * OAuth 2.1 单点登录配置。
+     *
+     * <p>浏览器扩展作为公共客户端（Public Client），仅允许 Authorization Code + PKCE，
+     * 不保存客户端密钥。默认 redirect_uri 与扩展 manifest 中的固定公钥（key）对应，
+     * 也可以通过 app.oauth.redirect-uris 覆盖。</p>
+     */
+    @Data
+    public static class OAuth {
+        /** 浏览器扩展客户端 ID。 */
+        private String clientId = "resumetrail-extension";
+        /** 授权确认页展示的应用名称。 */
+        private String clientName = "履途 ResumeTrail快速录入插件";
+        /**
+         * 允许的回调地址。默认值由扩展 manifest.key 推导出的固定扩展 ID 生成：
+         * https://&lt;extension-id&gt;.chromiumapp.org/oauth2
+         */
+        private List<String> redirectUris = new ArrayList<>(List.of(
+                "https://pgcghgncjnddbnelkgoocapapkcffocj.chromiumapp.org/oauth2"));
+        /** 允许申请的数据范围（与左侧导航模块对应：仪表盘/投递台账/简历库/招聘会/投递分享/统计分析/回收站）。 */
+        private List<String> scopes = new ArrayList<>(List.of(
+                "dashboard", "applications", "resumes", "job_fairs",
+                "shares", "statistics", "trash"));
+        /** OAuth 流程使用的 React 前端地址；留空时回退 app.frontend-url，再回退请求来源。 */
+        private String frontendUrl = "";
+        /**
+         * 开发 / 测试环境前端端口：留空时使用请求来源；配置后按当前请求主机名拼装前端地址，
+         * 保证通过 localhost 或 127.0.0.1 访问时 OAuth 登录页与正常登录页处于同一来源，
+         * 共享同一份 localStorage（jobtrack.token）。
+         */
+        private Integer frontendPort;
+        /** 登录入口页面路径（React 路由）。 */
+        private String loginPath = "/oauth/login";
+        /** 授权确认页面路径（React 路由）。 */
+        private String consentPath = "/oauth/consent";
+        /** 授权码有效期。 */
+        private Duration authorizationCodeTtl = Duration.ofMinutes(5);
+    }
+
     @Data
     public static class FormCrypto {
         /** RSA 密钥长度，默认 2048 位。 */

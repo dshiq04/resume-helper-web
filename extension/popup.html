@@ -31,7 +31,7 @@
 
       <section id="connect-view" class="view" hidden>
         <p class="lead" data-i18n="popup.connectLead">
-          填写当前环境与授权码，校验通过后才能录入投递。
+          使用 OAUTH2.1 单点登录，或填写当前环境与授权码，校验通过后才能录入投递。
         </p>
         <form id="connect-form" class="form">
           <label>
@@ -44,6 +44,11 @@
               data-i18n-placeholder="popup.currentEnvPlaceholder"
             />
           </label>
+          <button id="sso-login" class="primary block sso-button" type="button">
+            <span class="sso-badge">OAUTH2.1</span>
+            <span data-i18n="popup.ssoLogin">单点登录</span>
+          </button>
+          <div class="auth-divider"><span data-i18n="popup.ssoOrCode">或使用授权码</span></div>
           <label>
             <span data-i18n="common.accessCode">授权码</span>
             <input id="access-code" placeholder="rt_..." autocomplete="off" />
@@ -115,6 +120,7 @@
     </main>
 
     <script src="i18n.js"></script>
+    <script src="oauth.js"></script>
     <script src="popup.js"></script>
   </body>
 </html>

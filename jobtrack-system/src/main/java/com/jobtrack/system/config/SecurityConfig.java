@@ -105,6 +105,8 @@ public class SecurityConfig {
                                 "/api/auth/public-key",
                                 "/api/auth/forgot-password/**",
                                 "/api/tokens/validate",
+                                "/api/oauth/validate",
+                                "/api/oauth/browser-callback",
                                 "/api/avatar/**",
                                 "/api/health",
                                 "/api/config",
@@ -152,17 +154,41 @@ public class SecurityConfig {
                         .hasAuthority("SESSION_WEB")
                         .requestMatchers("/api/account/tokens", "/api/account/tokens/**")
                         .hasAuthority("SESSION_WEB")
+                        // 单点登录管理与会话桥接同样只允许网页登录态访问。
+                        .requestMatchers("/api/account/sso", "/api/account/sso/**")
+                        .hasAuthority("SESSION_WEB")
+                        .requestMatchers("/api/oauth/session")
+                        .hasAuthority("SESSION_WEB")
                         // 授权码的数据范围（resources）在这里生效：
                         // 同时校验 SCOPE_*（读/写）与 RES_*（可访问的数据范围）。
                         // 网页端 JWT 登录用户拥有全部 SCOPE_* 与 RES_*，不受影响。
+                        // 仪表盘（含待处理事项）
+                        .requestMatchers("/api/applications/dashboard",
+                                "/api/applications/dashboard/**",
+                                "/api/applications/pending-events",
+                                "/api/applications/pending-events/**")
+                        .access(ResourceScopeAuthorizationManager.of("dashboard"))
+                        // 投递分享（需在 /api/application/** 之前匹配）
+                        .requestMatchers("/api/share-links", "/api/share-links/**",
+                                "/api/application/*/share-links",
+                                "/api/application/*/share-links/**")
+                        .access(ResourceScopeAuthorizationManager.of("shares"))
+                        // 招聘会
+                        .requestMatchers("/api/job-fairs", "/api/job-fairs/**")
+                        .access(ResourceScopeAuthorizationManager.of("job_fairs"))
+                        // 回收站
+                        .requestMatchers("/api/trash", "/api/trash/**")
+                        .access(ResourceScopeAuthorizationManager.of("trash"))
+                        // 投递台账（含投递集与快速录入默认值）
                         .requestMatchers("/api/applications", "/api/applications/**",
                                 "/api/application/**", "/api/application-collections",
                                 "/api/application-collections/**",
-                                "/api/job-fairs", "/api/job-fairs/**",
-                                "/api/trash", "/api/trash/**")
+                                "/api/system/quick-entry", "/api/system/quick-entry/**")
                         .access(ResourceScopeAuthorizationManager.of("applications"))
+                        // 简历库
                         .requestMatchers("/api/resumes", "/api/resumes/**", "/api/resume/**")
                         .access(ResourceScopeAuthorizationManager.of("resumes"))
+                        // 统计分析
                         .requestMatchers("/api/stats", "/api/stats/**")
                         .access(ResourceScopeAuthorizationManager.of("statistics"))
                         .requestMatchers("/api/account/profile", "/api/account/contact",

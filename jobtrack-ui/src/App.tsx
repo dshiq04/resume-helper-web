@@ -80,6 +80,7 @@ function AppShell() {
   const isPublicShare = location.pathname.startsWith("/resume-detail/")
     || location.pathname.startsWith("/job-fair-share/")
     || location.pathname.startsWith("/u/")
+    || location.pathname.startsWith("/oauth/")
     || location.pathname.startsWith("/service-status");
   const body = isPublicShare ? (
     routeElement

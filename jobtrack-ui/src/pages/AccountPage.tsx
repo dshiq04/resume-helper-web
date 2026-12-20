@@ -19,9 +19,11 @@ export function AccountPage() {
       ? "two-factor"
       : path.endsWith("/tokens")
         ? "tokens"
-        : path.endsWith("/resume")
-          ? "resume"
-          : "profile";
+        : path.endsWith("/sso")
+          ? "sso"
+          : path.endsWith("/resume")
+            ? "resume"
+            : "profile";
 
   return (
     <>
@@ -39,6 +41,7 @@ export function AccountPage() {
           { key: "resume", label: pt("个人简历") },
           { key: "two-factor", label: t("account.twoFactorTab") },
           { key: "tokens", label: t("account.tokensTab") },
+          { key: "sso", label: t("account.ssoTab") },
           { key: "cancel", label: t("account.cancelTab") },
         ]}
       />

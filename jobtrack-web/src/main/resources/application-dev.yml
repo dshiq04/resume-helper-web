@@ -63,6 +63,12 @@ captcha:
 app:
   data-dir: ./data
   log-dir: ./log
+  # OAuth 2.1 单点登录登录页 / 授权确认页所在的前端地址。
+  # 留空时按当前访问主机名 + oauth.frontend-port 拼装，保证 localhost / 127.0.0.1
+  # 访问的 OAuth 登录页与正常登录页同源，共享 localStorage。
+  frontend-url: ${FRONTEND_URL:}
+  oauth:
+    frontend-port: ${OAUTH_FRONTEND_PORT:5173}
   seed-demo: false
   cors:
     allowed-origins:

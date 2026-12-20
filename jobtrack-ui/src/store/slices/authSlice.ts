@@ -1,5 +1,6 @@
 import { createAsyncThunk, createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { authApi } from "../../api/auth";
+import { notifyExtensionLogout } from "../../api/oauth";
 import { ApiError, clearToken, getToken, setToken } from "../../api/client";
 import type { AuthResponse, User } from "../../api/types";
 
@@ -158,6 +159,8 @@ export const logoutUser = createAsyncThunk("auth/logout", async () => {
     // 服务端会话会自然过期，本地清理优先。
   }
   clearToken();
+  // 同时通知浏览器扩展清除 OAuth 2.1 令牌并注销扩展单点登录会话。
+  notifyExtensionLogout();
 });
 
 const authSlice = createSlice({

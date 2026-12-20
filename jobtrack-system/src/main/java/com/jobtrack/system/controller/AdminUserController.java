@@ -1,5 +1,6 @@
 package com.jobtrack.system.controller;
 
+import com.jobtrack.common.api.PageResult;
 import com.jobtrack.common.api.Result;
 
 import com.jobtrack.system.pojo.dto.AccessTokenCreateDTO;
@@ -15,6 +16,7 @@ import com.jobtrack.system.pojo.vo.AccessTokenVO;
 import com.jobtrack.system.pojo.vo.AdminUserDetailVO;
 import com.jobtrack.system.pojo.vo.AdminUserPageVO;
 import com.jobtrack.system.pojo.vo.AdminUserVO;
+import com.jobtrack.system.pojo.vo.OAuthSsoSessionVO;
 import com.jobtrack.system.pojo.vo.UserAgreementVO;
 import com.jobtrack.system.pojo.vo.UserProfileVO;
 import com.jobtrack.system.security.FormCryptoService;
@@ -162,6 +164,39 @@ public class AdminUserController {
             @PathVariable String id,
             @Valid @RequestBody AdminStatusDTO request) {
         return Result.success(adminService.updateStatus(SecurityUtils.currentUserId(), id, request));
+    }
+
+    @Operation(summary = "关闭用户二次验证", operationId = "disableAdminUserTwoFactor", description = """
+            管理员强制关闭指定用户的 TOTP 二次验证：清空已保存的密钥与开启时间并关闭开关，
+            用户下次登录只需用户名和密码。""")
+    @PostMapping("/{id}/2fa/disable")
+    public Result<AdminUserVO> disableTwoFactor(
+            @Parameter(description = "用户 ID", required = true) @PathVariable String id) {
+        return Result.success(adminService.disableTwoFactor(SecurityUtils.currentUserId(), id));
+    }
+
+    @Operation(summary = "分页查询用户单点登录会话", operationId = "listAdminUserSsoSessions", description = """
+            管理员查看指定用户的全部 OAuth 2.1 单点登录会话（含在线、已退出与已过期），
+            支持通过 page / pageSize 查询参数分页。""")
+    @GetMapping("/{id}/sso")
+    public Result<PageResult<OAuthSsoSessionVO>> ssoSessions(
+            @Parameter(description = "用户 ID", required = true) @PathVariable String id,
+            @Parameter(description = "页码，从 1 开始", example = "1")
+            @RequestParam(defaultValue = "1") int page,
+            @Parameter(description = "每页条数", example = "10")
+            @RequestParam(defaultValue = "10") int pageSize) {
+        return Result.success(adminService.ssoSessions(id, page, pageSize));
+    }
+
+    @Operation(summary = "删除用户单点登录会话", operationId = "deleteAdminUserSsoSession", description = """
+            管理员删除指定用户的一条单点登录会话记录；若会话仍在线，会同时删除 Redis 中的
+            OAuth 会话与登录会话，使该令牌立即失效。""")
+    @DeleteMapping("/{id}/sso/{sessionId}")
+    public Result<Map<String, Object>> deleteSsoSession(
+            @Parameter(description = "用户 ID", required = true) @PathVariable String id,
+            @Parameter(description = "单点登录会话 ID", required = true) @PathVariable String sessionId) {
+        adminService.deleteSsoSession(id, sessionId);
+        return Result.success(Map.of("deleted", true));
     }
 
     @Operation(summary = "删除用户", operationId = "deleteAdminUser", description = """

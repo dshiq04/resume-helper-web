@@ -137,6 +137,25 @@ export function AdminUsersPage() {
     });
   };
 
+  const disableTwoFactor = (record: AdminUser) => {
+    modal.confirm({
+      title: t("admin.twoFactorDisable"),
+      content: t("admin.twoFactorDisableConfirm"),
+      okText: t("admin.twoFactorDisable"),
+      cancelText: t("common.cancel"),
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        try {
+          const updated = await adminApi.disableTwoFactor(record.id);
+          replaceRow(updated);
+          message.success(t("admin.twoFactorDisableSuccess"));
+        } catch (error) {
+          message.error(errorMessage(error));
+        }
+      },
+    });
+  };
+
   const removeUser = (record: AdminUser) => {
     modal.confirm({
       title: t("admin.delete"),
@@ -200,6 +219,11 @@ export function AdminUsersPage() {
     items: [
       { key: "detail", label: t("admin.detail") },
       { key: "resetPassword", label: t("admin.resetPassword") },
+      {
+        key: "disable2fa",
+        label: t("admin.twoFactorDisable"),
+        disabled: !record.totpEnabled,
+      },
       { type: "divider" },
       { key: "normal", label: t("admin.restore"), disabled: record.status === "NORMAL" },
       { key: "ban", label: t("admin.ban") },
@@ -210,6 +234,7 @@ export function AdminUsersPage() {
     onClick: ({ key }) => {
       if (key === "detail") navigate(`/admin/users/${record.id}`);
       if (key === "resetPassword") resetPassword(record);
+      if (key === "disable2fa") disableTwoFactor(record);
       if (key === "normal") changeStatus(record, "NORMAL");
       if (key === "cancel") changeStatus(record, "CANCELLED");
       if (key === "ban") openBan(record);

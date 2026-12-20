@@ -1,5 +1,6 @@
 package com.jobtrack.system.service;
 
+import com.jobtrack.common.api.PageResult;
 import com.jobtrack.system.pojo.dto.AccessTokenCreateDTO;
 import com.jobtrack.system.pojo.dto.AdminPasswordDTO;
 import com.jobtrack.system.pojo.dto.AdminStatusDTO;
@@ -11,6 +12,7 @@ import com.jobtrack.system.pojo.vo.AccessTokenVO;
 import com.jobtrack.system.pojo.vo.AdminUserDetailVO;
 import com.jobtrack.system.pojo.vo.AdminUserPageVO;
 import com.jobtrack.system.pojo.vo.AdminUserVO;
+import com.jobtrack.system.pojo.vo.OAuthSsoSessionVO;
 import com.jobtrack.system.pojo.vo.OnlineUserVO;
 import com.jobtrack.system.pojo.vo.PermissionVO;
 import com.jobtrack.system.pojo.vo.UserAgreementVO;
@@ -42,7 +44,16 @@ public interface AdminService {
 
     AdminUserVO updateStatus(String operatorId, String userId, AdminStatusDTO request);
 
+    /** 管理员关闭指定用户的二次验证（清除 TOTP 密钥并关闭开关）。 */
+    AdminUserVO disableTwoFactor(String operatorId, String userId);
+
     void deleteUser(String operatorId, String userId);
+
+    /** 管理员分页查询指定用户的全部 OAuth 2.1 单点登录会话（含已退出/过期）。 */
+    PageResult<OAuthSsoSessionVO> ssoSessions(String userId, int page, int pageSize);
+
+    /** 管理员删除指定用户的单点登录会话记录（在线会话同时作废令牌）。 */
+    void deleteSsoSession(String userId, String sessionId);
 
     List<AccessTokenVO> tokens(String userId);
 
