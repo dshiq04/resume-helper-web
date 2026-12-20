@@ -5,7 +5,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
-import org.springframework.web.util.UriComponentsBuilder;
+
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 
 /**
  * 解析 React 前端地址，用于 OAuth 2.1 登录页、授权确认页、回调页的跳转。
@@ -66,11 +68,8 @@ public class OAuthFrontendSupport {
     public String loginRedirectUrl(HttpServletRequest request, String returnUrl) {
         String base = frontendBase(request)
                 + normalizePath(appProperties.getOauth().getLoginPath());
-        return UriComponentsBuilder.fromUriString(base)
-                .queryParam("return", returnUrl)
-                .encode()
-                .build()
-                .toUriString();
+        // 完整编码 return 参数，避免嵌套 URL 中的原始空格 / & / = 在浏览器跳转时破坏请求目标。
+        return base + "?return=" + URLEncoder.encode(returnUrl, StandardCharsets.UTF_8);
     }
 
     public String consentUrl(HttpServletRequest request) {

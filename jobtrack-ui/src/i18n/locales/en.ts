@@ -1321,7 +1321,12 @@ const dictionary: Record<string, string> = {
   "sso.total": "Total {total}",
   "sso.deleteConfirm": "Delete this single sign-on session? Its token will be invalidated immediately and the record cannot be recovered.",
   "sso.deleted": "Single sign-on session deleted",
-  "sso.adminEmptyHint": "This user has no single sign-on sessions"
+  "sso.adminEmptyHint": "This user has no single sign-on sessions",
+  "oauth.consentUserFallback": "Current user",
+  "oauth.consentUserLabel": "Authorized account",
+  "oauth.invalidReturnTitle": "Authorization error",
+  "oauth.invalidReturnSubtitle": "Invalid authorization request or missing return address. Please start again from the browser extension.",
+  "common.backHome": "Back Home"
 };
 
 export default dictionary;

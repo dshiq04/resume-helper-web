@@ -1321,7 +1321,12 @@ const dictionary: Record<string, string> = {
   "sso.total": "共 {total} 条",
   "sso.deleteConfirm": "确定删除该单点登录会话？删除后对应令牌立即失效，记录不可恢复。",
   "sso.deleted": "单点登录会话已删除",
-  "sso.adminEmptyHint": "该用户暂无单点登录会话"
+  "sso.adminEmptyHint": "该用户暂无单点登录会话",
+  "oauth.consentUserFallback": "当前用户",
+  "oauth.consentUserLabel": "授权账号",
+  "oauth.invalidReturnTitle": "授权错误",
+  "oauth.invalidReturnSubtitle": "授权请求无效或缺少返回地址，请从浏览器扩展重新发起",
+  "common.backHome": "返回首页"
 };
 
 export default dictionary;

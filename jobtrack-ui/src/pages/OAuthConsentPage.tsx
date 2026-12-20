@@ -1,9 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
-import { Alert, App as AntdApp, Button, Checkbox, Tag } from "antd";
-import { CheckOutlined, CloseOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
-import { useSearchParams } from "react-router-dom";
+import { Alert, App as AntdApp, Avatar, Button, Checkbox, Dropdown, Tag } from "antd";
+import {
+  CheckOutlined,
+  CloseOutlined,
+  DoubleRightOutlined,
+  DownOutlined,
+  GlobalOutlined,
+  LogoutOutlined,
+} from "@ant-design/icons";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { oauthUrl } from "../api/client";
-import { useI18n } from "../i18n";
+import { useAuth } from "../context/AuthContext";
+import { LANGUAGES, useI18n } from "../i18n";
 import { APP_NAME } from "../utils/appInfo";
 
 /**
@@ -13,8 +21,10 @@ import { APP_NAME } from "../utils/appInfo";
  * 同意或拒绝均以标准表单 POST 提交回 /oauth2/authorize，由授权服务器完成后续跳转。
  */
 export function OAuthConsentPage() {
-  const { t } = useI18n();
+  const { t, lang, setLang } = useI18n();
   const { message } = AntdApp.useApp();
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
   const [params] = useSearchParams();
   const clientId = params.get("client_id") ?? "";
   const state = params.get("state") ?? "";
@@ -47,6 +57,22 @@ export function OAuthConsentPage() {
 
   const allSelected = scopes.length > 0 && selectedScopes.length === scopes.length;
   const indeterminate = selectedScopes.length > 0 && selectedScopes.length < scopes.length;
+  const accountName = user?.displayName || user?.username || t("oauth.consentUserFallback");
+  const avatarInitial = accountName ? Array.from(accountName)[0] : "?";
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const handleLogout = async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await logout();
+    } catch {
+      // 本地登录态已由 logout 清理，继续返回登录页。
+    } finally {
+      setLoggingOut(false);
+      navigate("/login", { replace: true });
+    }
+  };
 
   const submit = (approve: boolean) => {
     if (approve && selectedScopes.length === 0) {
@@ -101,6 +127,50 @@ export function OAuthConsentPage() {
       </section>
 
       <section className="login-panel">
+        <div className="login-toolbar">
+          <Dropdown
+            trigger={["click"]}
+            placement="bottomRight"
+            menu={{
+              items: [
+                {
+                  key: "language",
+                  icon: <GlobalOutlined />,
+                  label: t("settings.language"),
+                  children: LANGUAGES.map((item) => ({
+                    key: `lang:${item.value}`,
+                    label: item.label,
+                    icon: item.value === lang ? <CheckOutlined /> : undefined,
+                  })),
+                },
+                { type: "divider" },
+                {
+                  key: "logout",
+                  danger: true,
+                  icon: <LogoutOutlined />,
+                  label: t("nav.logout"),
+                },
+              ],
+              onClick: ({ key }) => {
+                if (key.startsWith("lang:")) {
+                  setLang(key.slice(5) as typeof lang);
+                  return;
+                }
+                if (key === "logout") {
+                  void handleLogout();
+                }
+              },
+            }}
+          >
+            <button type="button" className="oauth-user-trigger">
+              <Avatar size={28} src={user?.avatarUrl || undefined}>
+                {avatarInitial}
+              </Avatar>
+              <span>{accountName}</span>
+              <DownOutlined />
+            </button>
+          </Dropdown>
+        </div>
         <div className="login-form-wrap oauth-consent-wrap">
           {!valid ? (
             <Alert type="error" showIcon message={t("oauth.consentInvalid")} />
@@ -111,13 +181,31 @@ export function OAuthConsentPage() {
                 <h2>{t("oauth.consentTitle")}</h2>
                 <p>{t("oauth.consentSubtitle")}</p>
               </div>
-              <div className="oauth-client-card">
-                <div className="oauth-client-icon">
-                  <SafetyCertificateOutlined />
+              <div className="oauth-consent-party-card">
+                <div className="oauth-party oauth-party-user">
+                  <Avatar size={46} src={user?.avatarUrl || undefined} className="oauth-party-avatar">
+                    {avatarInitial}
+                  </Avatar>
+                  <div className="oauth-party-meta">
+                    <strong>{accountName}</strong>
+                    <span>
+                      {user?.username ? `@${user.username}` : t("oauth.consentUserLabel")}
+                    </span>
+                  </div>
                 </div>
-                <div className="oauth-client-meta">
-                  <strong>{t("oauth.clientName")}</strong>
-                  <span>{t("oauth.clientIdLabel")}: {clientId}</span>
+                <div className="oauth-party-arrow" aria-hidden="true">
+                  <DoubleRightOutlined />
+                </div>
+                <div className="oauth-party oauth-party-app">
+                  <img
+                    className="oauth-client-icon oauth-client-logo"
+                    src="/logo.svg"
+                    alt={APP_NAME}
+                  />
+                  <div className="oauth-party-meta">
+                    <strong>{t("oauth.clientName")}</strong>
+                    <span>{t("oauth.clientIdLabel")}: {clientId}</span>
+                  </div>
                 </div>
               </div>
               <p className="oauth-consent-question">

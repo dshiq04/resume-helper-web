@@ -37,7 +37,6 @@ import org.springframework.security.oauth2.server.authorization.token.OAuth2Acce
 import org.springframework.security.oauth2.server.authorization.token.OAuth2RefreshTokenGenerator;
 import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenGenerator;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
 
 import java.security.KeyPair;
@@ -74,7 +73,8 @@ public class OAuth2AuthorizationServerConfig {
      */
     @Bean
     @Order(2)
-    public SecurityFilterChain authorizationServerSecurityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain authorizationServerSecurityFilterChain(
+            HttpSecurity http, OAuthFrontendSupport frontendSupport) throws Exception {
         http
                 .oauth2AuthorizationServer((authorizationServer) -> {
                     http.securityMatcher(authorizationServer.getEndpointsMatcher());
@@ -88,7 +88,7 @@ public class OAuth2AuthorizationServerConfig {
                         .anyRequest().authenticated())
                 .exceptionHandling((exceptions) -> exceptions
                         .defaultAuthenticationEntryPointFor(
-                                new LoginUrlAuthenticationEntryPoint("/oauth2/login"),
+                                new OAuthLoginUrlAuthenticationEntryPoint(frontendSupport),
                                 new MediaTypeRequestMatcher(MediaType.TEXT_HTML)));
         return http.build();
     }
@@ -107,7 +107,8 @@ public class OAuth2AuthorizationServerConfig {
                         .build())
                 .tokenSettings(TokenSettings.builder()
                         .authorizationCodeTimeToLive(oauth.getAuthorizationCodeTtl())
-                        .accessTokenTimeToLive(Duration.ofHours(appProperties.getJwt().getTtlHours()))
+                        // OAuth 2.1 登录令牌有效期固定为 7 天（Redis 会话 TTL 与令牌一致）。
+                        .accessTokenTimeToLive(oauth.getAccessTokenTtl())
                         .build());
         for (String redirectUri : oauth.getRedirectUris()) {
             if (redirectUri != null && !redirectUri.isBlank()) {

@@ -1237,7 +1237,12 @@ const dictionary: Record<string, string> = {
   "sso.total": "共 {total} 筆",
   "sso.deleteConfirm": "確定刪除該單點登入工作階段？刪除後對應權杖立即失效，紀錄不可恢復。",
   "sso.deleted": "單點登入工作階段已刪除",
-  "sso.adminEmptyHint": "該使用者暫無單點登入工作階段"
+  "sso.adminEmptyHint": "該使用者暫無單點登入工作階段",
+  "oauth.consentUserFallback": "目前使用者",
+  "oauth.consentUserLabel": "授權帳號",
+  "oauth.invalidReturnTitle": "授權錯誤",
+  "oauth.invalidReturnSubtitle": "授權請求無效或缺少返回位址，請從瀏覽器擴充功能重新發起",
+  "common.backHome": "返回首頁"
 };
 
 export default dictionary;

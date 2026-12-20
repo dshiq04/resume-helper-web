@@ -1235,7 +1235,12 @@ const dictionary: Record<string, string> = {
   "sso.total": "총 {total}개",
   "sso.deleteConfirm": "이 싱글 사인온 세션을 삭제하시겠습니까? 해당 토큰이 즉시 무효화되며 기록은 복구할 수 없습니다.",
   "sso.deleted": "싱글 사인온 세션을 삭제했습니다",
-  "sso.adminEmptyHint": "이 사용자에게 싱글 사인온 세션이 없습니다"
+  "sso.adminEmptyHint": "이 사용자에게 싱글 사인온 세션이 없습니다",
+  "oauth.consentUserFallback": "현재 사용자",
+  "oauth.consentUserLabel": "인증 계정",
+  "oauth.invalidReturnTitle": "권한 부여 오류",
+  "oauth.invalidReturnSubtitle": "권한 부여 요청이 잘못되었거나 반환 주소가 없습니다. 브라우저 확장에서 다시 시작하세요.",
+  "common.backHome": "홈으로 돌아가기"
 };
 
 export default dictionary;

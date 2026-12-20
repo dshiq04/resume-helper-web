@@ -1235,7 +1235,12 @@ const dictionary: Record<string, string> = {
   "sso.total": "Всего {total}",
   "sso.deleteConfirm": "Удалить этот сеанс единого входа? Соответствующий токен будет сразу аннулирован, запись восстановить нельзя.",
   "sso.deleted": "Сеанс единого входа удалён",
-  "sso.adminEmptyHint": "У этого пользователя нет сеансов единого входа"
+  "sso.adminEmptyHint": "У этого пользователя нет сеансов единого входа",
+  "oauth.consentUserFallback": "Текущий пользователь",
+  "oauth.consentUserLabel": "Аккаунт авторизации",
+  "oauth.invalidReturnTitle": "Ошибка авторизации",
+  "oauth.invalidReturnSubtitle": "Недопустимый запрос авторизации или отсутствует адрес возврата. Запустите процесс заново из расширения браузера.",
+  "common.backHome": "На главную"
 };
 
 export default dictionary;

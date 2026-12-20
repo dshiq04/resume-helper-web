@@ -454,6 +454,12 @@
   color: #fff;
   font-size: 19px;
 }
+.oauth-client-logo {
+  display: block;
+  padding: 0;
+  background: transparent;
+  object-fit: contain;
+}
 .oauth-client-meta {
   display: flex;
   flex-direction: column;
@@ -566,4 +572,107 @@
 }
 .oauth-scope-item > .ant-checkbox-wrapper {
   flex: 0 0 auto;
+}
+
+/* OAuth 2.1 授权确认页右上角当前登录用户下拉 */
+.oauth-user-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  max-width: 220px;
+  padding: 0 10px 0 4px;
+  border: 1px solid var(--line, #e5e7ef);
+  border-radius: 999px;
+  background: var(--surface, #fff);
+  color: var(--ink, #16161d);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+.oauth-user-trigger:hover {
+  border-color: rgba(79, 70, 229, 0.45);
+  box-shadow: 0 4px 14px rgba(79, 70, 229, 0.12);
+}
+.oauth-user-trigger > span {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.oauth-user-trigger > .anticon {
+  color: var(--muted, #6b7280);
+  font-size: 10px;
+}
+
+/* 授权确认：用户 → 应用 双方信息卡片 */
+.oauth-consent-party-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+  margin-bottom: 16px;
+  border: 1px solid var(--line, #e5e7ef);
+  border-radius: 12px;
+  background: rgba(79, 70, 229, 0.04);
+}
+.oauth-party {
+  display: flex;
+  min-width: 0;
+}
+.oauth-party-user {
+  flex: 0 0 96px;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  text-align: center;
+}
+.oauth-party-avatar {
+  flex: 0 0 auto;
+  background: linear-gradient(135deg, #6366f1, #4f46e5);
+  color: #fff;
+  font-weight: 700;
+}
+.oauth-party-arrow {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  color: var(--accent, #4f46e5);
+  font-size: 20px;
+}
+.oauth-party-app {
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.oauth-party-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.oauth-party-meta strong {
+  overflow: hidden;
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.oauth-party-meta span {
+  overflow: hidden;
+  color: var(--muted, #6b7280);
+  font-size: 10.5px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.oauth-party-user .oauth-party-meta {
+  width: 100%;
+  align-items: center;
+}
+.oauth-party-user .oauth-party-meta strong,
+.oauth-party-user .oauth-party-meta span {
+  max-width: 100%;
 }

@@ -128,6 +128,8 @@ public class AppProperties {
         private String consentPath = "/oauth/consent";
         /** 授权码有效期。 */
         private Duration authorizationCodeTtl = Duration.ofMinutes(5);
+        /** OAuth 2.1 访问令牌有效期（同时决定 Redis 中 OAuth 会话的失效时间）。 */
+        private Duration accessTokenTtl = Duration.ofDays(7);
     }
 
     @Data

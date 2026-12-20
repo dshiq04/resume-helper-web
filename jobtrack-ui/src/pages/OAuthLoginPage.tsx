@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, Spin } from "antd";
-import { useSearchParams } from "react-router-dom";
+import { Alert, Button, Result, Spin } from "antd";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { oauthApi } from "../api/oauth";
 import { useAuth } from "../context/AuthContext";
 import { useI18n } from "../i18n";
@@ -27,6 +27,7 @@ function isSafeAuthorizeReturn(value: string) {
  */
 export function OAuthLoginPage() {
   const { t } = useI18n();
+  const navigate = useNavigate();
   const [params] = useSearchParams();
   const returnUrl = params.get("return") ?? "";
   const { user, loading } = useAuth();
@@ -58,7 +59,16 @@ export function OAuthLoginPage() {
     return (
       <div className="oauth-standalone">
         <div className="oauth-standalone-card">
-          <Alert type="error" showIcon message={t("oauth.invalidReturn")} />
+          <Result
+            status="500"
+            title={t("oauth.invalidReturnTitle")}
+            subTitle={t("oauth.invalidReturnSubtitle")}
+            extra={(
+              <Button type="primary" onClick={() => navigate("/")}>
+                {t("common.backHome")}
+              </Button>
+            )}
+          />
         </div>
       </div>
     );

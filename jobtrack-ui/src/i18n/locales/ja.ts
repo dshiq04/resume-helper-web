@@ -1235,7 +1235,12 @@ const dictionary: Record<string, string> = {
   "sso.total": "合計 {total} 件",
   "sso.deleteConfirm": "このシングルサインオンセッションを削除しますか？対応するトークンは即座に無効になり、記録は復元できません。",
   "sso.deleted": "シングルサインオンセッションを削除しました",
-  "sso.adminEmptyHint": "このユーザーにはシングルサインオンセッションがありません"
+  "sso.adminEmptyHint": "このユーザーにはシングルサインオンセッションがありません",
+  "oauth.consentUserFallback": "現在のユーザー",
+  "oauth.consentUserLabel": "認可アカウント",
+  "oauth.invalidReturnTitle": "認可エラー",
+  "oauth.invalidReturnSubtitle": "認可リクエストが無効か戻り先がありません。ブラウザー拡張機能から再度開始してください。",
+  "common.backHome": "ホームへ戻る"
 };
 
 export default dictionary;
