@@ -13,11 +13,13 @@ import org.springframework.amqp.rabbit.connection.CachingConnectionFactory;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.core.RabbitAdmin;
+import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
 
 /**
  * Spring Boot 4.2 的 spring-boot-starter-amqp 只包含 AMQP 1.0 支持，
@@ -51,7 +53,25 @@ public class RabbitConfig {
 
     @Bean
     public ApplicationRunner rabbitQueueInitializer(RabbitAdmin rabbitAdmin) {
-        return args -> {
+        return new RabbitQueueInitializer(rabbitAdmin);
+    }
+
+    /** 队列声明排在维护恢复之前，保证启动恢复能立即投递延迟消息。 */
+    private final class RabbitQueueInitializer implements ApplicationRunner, Ordered {
+
+        private final RabbitAdmin rabbitAdmin;
+
+        private RabbitQueueInitializer(RabbitAdmin rabbitAdmin) {
+            this.rabbitAdmin = rabbitAdmin;
+        }
+
+        @Override
+        public int getOrder() {
+            return 20;
+        }
+
+        @Override
+        public void run(ApplicationArguments args) {
             try {
                 rabbitAdmin.declareQueue(new Queue(MessagingQueues.FILE_CLEANUP, true));
                 rabbitAdmin.declareQueue(new Queue(MessagingQueues.TOKEN_LOG, true));
@@ -70,7 +90,7 @@ public class RabbitConfig {
             } catch (Exception exception) {
                 log.warn("RabbitMQ 队列声明失败（Broker 不可用时会自动降级）: {}", exception.getMessage());
             }
-        };
+        }
     }
 
     @Bean

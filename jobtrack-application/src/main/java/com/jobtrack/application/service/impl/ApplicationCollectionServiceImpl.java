@@ -339,9 +339,11 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
             item.setSortOrder(nextOrder++);
             items.add(item);
         }
-        int inserted;
+        int inserted = 0;
         try {
-            inserted = itemMapper.insert(items);
+            for (ApplicationCollectionItem item : items) {
+                inserted += itemMapper.insert(item);
+            }
         } catch (DuplicateKeyException exception) {
             String applicationId = applicationIds.get(0);
             ApplicationRecord record = records.get(applicationId);

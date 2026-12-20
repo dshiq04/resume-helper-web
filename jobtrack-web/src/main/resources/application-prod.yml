@@ -39,14 +39,16 @@ spring:
       connect-timeout: 2s
 
 # 应用级 Redis 开关：在线状态与验证码都依赖它。
+# 连接参数统一复用 spring.data.redis，避免 Redisson 与 StringRedisTemplate
+# 因两套配置不一致而读写到不同的 Redis 库，导致维护状态等数据重启后丢失。
 redis:
   enabled: true
-  host: redis
-  port: 6379
-  password: tomori
-  database: 1
+  host: ${spring.data.redis.host:127.0.0.1}
+  port: ${spring.data.redis.port:6379}
+  password: ${spring.data.redis.password:}
+  database: ${spring.data.redis.database:0}
   key-prefix: "jobtrack:"
-  timeout: 2s
+  timeout: ${spring.data.redis.timeout:2s}
 
 captcha:
   enabled: true

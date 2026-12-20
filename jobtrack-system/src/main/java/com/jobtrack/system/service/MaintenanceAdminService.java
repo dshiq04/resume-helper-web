@@ -25,4 +25,7 @@ public interface MaintenanceAdminService {
 
     /** RabbitMQ 延迟队列 + 死信交换机到达维护结束时间后调用。 */
     void finishScheduled(String token);
+
+    /** 应用启动后按数据库维护记录恢复内存 / Redis 状态，并重新投递延迟消息。 */
+    void recover();
 }

@@ -34,6 +34,15 @@ public interface MaintenanceService {
     MaintenanceStatusVO start(String reason, LocalDateTime startAt, LocalDateTime endAt,
                               String operatorId, String operatorName, String token);
 
+    /**
+     * 按数据库维护记录恢复 Redis / 本机状态（应用重启、Redis 状态丢失时使用）。
+     * 与 {@link #start} 不同，不会把已经过去的 startAt 重置为当前时间，
+     * 而是保留原计划时间与实际开始时间。
+     */
+    MaintenanceStatusVO restore(String reason, LocalDateTime startAt, LocalDateTime endAt,
+                                LocalDateTime actualStartAt, String operatorId,
+                                String operatorName, String token);
+
     /** 修改当前维护计划的开始/结束时间与原因，保留 token 与操作人。 */
     MaintenanceStatusVO update(String reason, LocalDateTime startAt, LocalDateTime endAt);
 
