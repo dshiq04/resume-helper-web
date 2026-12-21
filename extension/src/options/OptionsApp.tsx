@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
+  App as AntdApp,
   Avatar,
   Button,
   Card,
   Form,
   Input,
+  Segmented,
   Select,
   Table,
   Tag,
@@ -16,6 +18,7 @@ import {
 import {
   CheckOutlined,
   CloseOutlined,
+  DeleteOutlined,
   PlusOutlined,
 } from "@ant-design/icons";
 import { LOCALE_LABELS, useDocumentTitle, useI18n } from "../i18n";
@@ -53,6 +56,7 @@ import {
   normalizeServer,
   parsePortValue,
   parseServer,
+  resolveAssetUrl,
   scopeLabel,
 } from "../shared/utils";
 
@@ -91,8 +95,17 @@ function resourceLabels(resources: string[] | undefined, t: Translator): string 
   return labels.length ? labels.join("、") : "—";
 }
 
+function maskToken(token: string): string {
+  if (!token) return "";
+  if (token.length <= 24) return token;
+  return `${token.slice(0, 12)}...${token.slice(-8)}`;
+}
+
+type AuthMode = "sso" | "code";
+
 export function OptionsApp() {
   const { t, locale, setLocale, supported } = useI18n();
+  const { message } = AntdApp.useApp();
   useDocumentTitle("options.pageTitle");
 
   const [serverUrl, setServerUrl] = useState(DEFAULT_SERVER);
@@ -104,6 +117,7 @@ export function OptionsApp() {
   const [envStatus, setEnvStatus] = useState<Record<string, EnvStatus>>({});
   const [connectError, setConnectError] = useState("");
   const [status, setStatus] = useState<StatusState>({ text: null, tone: "idle" });
+  const [authMode, setAuthMode] = useState<AuthMode>("sso");
   const [showEnvForm, setShowEnvForm] = useState(false);
   const [ssoLoading, setSsoLoading] = useState(false);
   const [logoutLoading, setLogoutLoading] = useState(false);
@@ -298,6 +312,7 @@ export function OptionsApp() {
     updateAccessCode(storedCode);
     const credential = await readOAuthCredential();
     updateSsoToken(credential.token);
+    setAuthMode(!credential.token && storedCode ? "code" : "sso");
 
     const profiles = normalizeProfiles(stored[ENVS_KEY]);
     if (profiles === null) {
@@ -376,6 +391,7 @@ export function OptionsApp() {
     }
     const url = normalizeServer(env.host, env.port);
     updateServerUrl(url);
+    setAuthMode("sso");
     setSsoLoading(true);
     updateStatus(t("options.ssoLoggingIn"), true);
     try {
@@ -425,6 +441,47 @@ export function OptionsApp() {
     } finally {
       setSsoLoading(false);
     }
+  };
+
+  const reloginWithLocalToken = async () => {
+    updateConnectError("");
+    const token = ssoTokenRef.current.trim();
+    if (!token) {
+      updateConnectError(t("common.msgSsoInvalid"));
+      return;
+    }
+    const env = environmentsRef.current.find((item) => item.id === activeEnvIdRef.current);
+    if (!env) {
+      updateConnectError(t("options.needEnv"));
+      return;
+    }
+    const url = normalizeServer(env.host, env.port);
+    updateServerUrl(url);
+    setAuthMode("sso");
+    setSsoLoading(true);
+    updateStatus(t("options.ssoReloggingIn"), true);
+    try {
+      // 直接携带本地已保存的 OAuth2.1 JWT 去服务端校验并重新登录，不发起新的授权流程。
+      const data = await validateSso(token, false);
+      if (!data) {
+        message.error(connectErrorRef.current || t("common.msgSsoInvalid"));
+        return;
+      }
+      await saveCredential(token, url);
+      updateEnvStatus(env.id, "ok");
+      updateStatus(`${statusTextRef.current} · ${t("options.ssoLoginSuccess")}`, true);
+      message.success(t("options.ssoLoginSuccess"));
+    } finally {
+      setSsoLoading(false);
+    }
+  };
+
+  const deleteLocalCredential = async () => {
+    updateSsoToken("");
+    updateSsoInfo(null);
+    await clearCredential();
+    updateConnectError("");
+    updateStatus(t("options.ssoCleared"), false);
   };
 
   const handleSave = async () => {
@@ -672,6 +729,7 @@ export function OptionsApp() {
 
   const ssoDisplayName = ssoInfo?.displayName || ssoInfo?.username || "—";
   const ssoInitial = ssoDisplayName !== "—" ? Array.from(String(ssoDisplayName))[0] : "?";
+  const ssoAvatarSrc = resolveAssetUrl(serverUrl, ssoInfo?.avatarUrl);
 
   return (
     <div className="options-page">
@@ -694,7 +752,9 @@ export function OptionsApp() {
           {connected && ssoInfo ? (
             <div className="sso-info">
               <div className="sso-info-head">
-                <Avatar className="sso-info-avatar" size={38}>{ssoInitial}</Avatar>
+                <Avatar className="sso-info-avatar" size={38} src={ssoAvatarSrc || undefined}>
+                  {ssoInitial}
+                </Avatar>
                 <div className="sso-info-user">
                   <strong>{ssoDisplayName}</strong>
                   <span>{ssoInfo.username ? `@${ssoInfo.username}` : ""}</span>
@@ -730,55 +790,104 @@ export function OptionsApp() {
             </div>
           ) : (
             <>
-              <div className="sso-panel">
-                <Button
-                  className="primary sso-button"
-                  type="primary"
-                  loading={ssoLoading}
-                  onClick={() => void startSsoLogin()}
+              <Segmented
+                className="auth-segmented"
+                block
+                value={authMode}
+                onChange={(value) => setAuthMode(value as AuthMode)}
+                options={[
+                  { label: t("options.ssoLogin"), value: "sso" },
+                  { label: t("common.accessCode"), value: "code" },
+                ]}
+              />
+              {authMode === "sso" ? (
+                <div className="sso-panel">
+                  <Button
+                    className="primary sso-button"
+                    type="primary"
+                    loading={ssoLoading}
+                    onClick={() => void startSsoLogin()}
+                  >
+                    <span className="sso-badge">OAUTH2.1</span>
+                    <span>{ssoLoading ? t("options.ssoLoggingIn") : t("options.ssoLogin")}</span>
+                  </Button>
+                  <p className="sso-hint">{t("options.ssoHint")}</p>
+                </div>
+              ) : (
+                <form
+                  className="form auth-code-form"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void handleSave();
+                  }}
                 >
-                  <span className="sso-badge">OAUTH2.1</span>
-                  <span>{ssoLoading ? t("options.ssoLoggingIn") : t("options.ssoLogin")}</span>
-                </Button>
-                <p className="sso-hint">{t("options.ssoHint")}</p>
-              </div>
-              <div className="auth-divider">
-                <span>{t("options.orUseCode")}</span>
-              </div>
-              <form
-                className="form"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void handleSave();
-                }}
-              >
-                <label>
-                  <span>{t("common.accessCode")}</span>
-                  <Input
-                    value={accessCode}
-                    placeholder="rt_..."
-                    autoComplete="off"
-                    onChange={(event) => updateAccessCode(event.target.value)}
-                  />
-                </label>
-                <Button
-                  className="primary"
-                  type="primary"
-                  htmlType="submit"
-                  loading={connectLoading}
-                >
-                  {t("common.saveAndVerify")}
-                </Button>
-              </form>
-              {connectError ? (
-                <Alert className="error" type="error" showIcon message={connectError} />
-              ) : null}
-              <div className={`status-line tone-${status.tone}`}>
-                <span className="dot" />
-                <span>{statusText}</span>
-              </div>
+                  <label>
+                    <span>{t("common.accessCode")}</span>
+                    <Input
+                      value={accessCode}
+                      placeholder="rt_..."
+                      autoComplete="off"
+                      onChange={(event) => updateAccessCode(event.target.value)}
+                    />
+                  </label>
+                  <Button
+                    className="primary"
+                    type="primary"
+                    htmlType="submit"
+                    loading={connectLoading}
+                  >
+                    {t("common.saveAndVerify")}
+                  </Button>
+                </form>
+              )}
             </>
           )}
+
+          {connectError ? (
+            <Alert className="error" type="error" showIcon message={connectError} />
+          ) : null}
+          <div className={`status-line tone-${status.tone}`}>
+            <span className="dot" />
+            <span>{statusText}</span>
+          </div>
+
+          {ssoToken ? (
+            <div className="local-credential">
+              <Avatar className="local-credential-avatar" size={32} src={ssoAvatarSrc || undefined}>
+                {ssoInitial}
+              </Avatar>
+              <div className="local-credential-main">
+                {ssoInfo && (ssoInfo.displayName || ssoInfo.username) ? (
+                  <span className="local-credential-account">
+                    {ssoInfo.displayName
+                      ? `${ssoInfo.displayName}${ssoInfo.username ? ` · @${ssoInfo.username}` : ""}`
+                      : `@${ssoInfo.username}`}
+                  </span>
+                ) : null}
+                <code className="local-credential-token" title={ssoToken}>
+                  {maskToken(ssoToken)}
+                </code>
+              </div>
+              <div className="local-credential-actions">
+                <Button
+                  className="ghost relogin-button"
+                  loading={ssoLoading}
+                  onClick={() => void reloginWithLocalToken()}
+                >
+                  {t("options.relogin")}
+                </Button>
+                <Tooltip title={t("options.deleteCredential")}>
+                  <Button
+                    className="ghost delete-credential-button"
+                    danger
+                    icon={<DeleteOutlined />}
+                    aria-label={t("options.deleteCredential")}
+                    onClick={() => void deleteLocalCredential()}
+                  />
+                </Tooltip>
+              </div>
+            </div>
+          ) : null}
 
           <div className="env-block">
             <div className="env-head">

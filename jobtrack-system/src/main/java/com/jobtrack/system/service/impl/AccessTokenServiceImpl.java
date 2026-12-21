@@ -2,6 +2,7 @@ package com.jobtrack.system.service.impl;
 
 import com.jobtrack.system.service.AccessTokenService;
 import com.jobtrack.system.service.AccessTokenLogWriter;
+import com.jobtrack.system.service.AvatarService;
 import com.jobtrack.system.service.BanService;
 import com.jobtrack.system.service.MaintenanceService;
 import com.jobtrack.system.service.PermissionService;
@@ -18,10 +19,12 @@ import com.jobtrack.system.pojo.vo.TokenValidationVO;
 import com.jobtrack.system.pojo.po.AccessToken;
 import com.jobtrack.system.pojo.po.AccessTokenLog;
 import com.jobtrack.system.pojo.po.SysUser;
+import com.jobtrack.system.pojo.po.UserProfile;
 import com.jobtrack.system.mapper.AccessTokenLogMapper;
 import com.jobtrack.system.mapper.AccessTokenMapper;
 import com.jobtrack.system.config.RedisSettings;
 import com.jobtrack.system.mapper.SysUserMapper;
+import com.jobtrack.system.mapper.UserProfileMapper;
 import com.jobtrack.system.messaging.AsyncTaskPublisher;
 import com.jobtrack.system.messaging.TokenLogMessage;
 import lombok.RequiredArgsConstructor;
@@ -53,7 +56,6 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class AccessTokenServiceImpl implements AccessTokenService {
 
-    private static final Set<String> SCOPES = Set.of("read", "write", "readwrite");
     private static final Set<String> RESOURCES = Set.copyOf(AccessTokenService.ALL_RESOURCES);
     private static final List<String> DEFAULT_RESOURCES = AccessTokenService.ALL_RESOURCES;
 
@@ -62,6 +64,8 @@ public class AccessTokenServiceImpl implements AccessTokenService {
     private final AccessTokenMapper tokenMapper;
     private final AccessTokenLogMapper logMapper;
     private final SysUserMapper userMapper;
+    private final UserProfileMapper profileMapper;
+    private final AvatarService avatarService;
     private final StringRedisTemplate redisTemplate;
     private final RedisSettings redisSettings;
     private final AsyncTaskPublisher publisher;
@@ -123,11 +127,6 @@ public class AccessTokenServiceImpl implements AccessTokenService {
 
     @Transactional
     public AccessTokenVO create(String tenantId, String userId, AccessTokenCreateDTO request) {
-        String scope = request.getScope() == null
-                ? "" : request.getScope().trim().toLowerCase(Locale.ROOT);
-        if (!SCOPES.contains(scope)) {
-            throw BusinessException.badRequest(ErrorCodes.INVALID_SCOPE, "权限范围仅支持 read / write / readwrite");
-        }
         LocalDate expiresOn = request.getExpiresOn();
         if (expiresOn != null && expiresOn.isBefore(LocalDate.now())) {
             throw BusinessException.badRequest(ErrorCodes.INVALID_EXPIRY, "有效期不能早于今天");
@@ -137,7 +136,8 @@ public class AccessTokenServiceImpl implements AccessTokenService {
         token.setTenantId(tenantId);
         token.setUserId(userId);
         token.setName(normalizeName(request.getName()));
-        token.setScope(scope);
+        // 授权码不再区分只读 / 只写 / 读写，读写能力统一开放，由可访问的数据范围控制权限。
+        token.setScope("readwrite");
         token.setResources(joinResources(request.getResources()));
         token.setEnabled(true);
         token.setExpiresOn(expiresOn);
@@ -226,13 +226,17 @@ public class AccessTokenServiceImpl implements AccessTokenService {
 
         TokenValidationVO response = new TokenValidationVO();
         response.setValid(true);
-        response.setScope(token.getScope());
+        response.setScope("readwrite");
         response.setResources(splitResources(token.getResources()));
         response.setExpiresOn(token.getExpiresOn());
         response.setUserId(user.getId());
         response.setTenantId(user.getTenantId());
         response.setUsername(user.getUsername());
         response.setDisplayName(user.getDisplayName());
+        UserProfile profile = profileMapper.selectByUserIdIgnoreTenant(user.getId());
+        if (profile != null) {
+            response.setAvatarUrl(avatarService.url(user.getId(), profile.getAvatarUrl()));
+        }
         return response;
     }
 
@@ -478,10 +482,22 @@ public class AccessTokenServiceImpl implements AccessTokenService {
         if (resources == null || resources.isBlank()) {
             return DEFAULT_RESOURCES;
         }
-        return Arrays.stream(resources.split(","))
+        List<String> raw = Arrays.stream(resources.split(","))
                 .map(String::trim)
-                .filter(RESOURCES::contains)
+                .filter(item -> !item.isEmpty())
                 .toList();
+        java.util.LinkedHashSet<String> normalized = raw.stream()
+                .filter(RESOURCES::contains)
+                .collect(java.util.stream.Collectors.toCollection(java.util.LinkedHashSet::new));
+        // 兼容旧授权码：旧版数据范围不含 dashboard / job_fairs / shares / trash，
+        // 而是由 applications 一次性覆盖这些模块；新授权码按勾选的具体范围鉴权。
+        if (raw.contains("profile") && raw.contains("applications")) {
+            normalized.addAll(List.of("dashboard", "job_fairs", "shares", "trash"));
+        }
+        if (normalized.isEmpty()) {
+            return DEFAULT_RESOURCES;
+        }
+        return new ArrayList<>(normalized);
     }
 
     private String normalizeName(String name) {

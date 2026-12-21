@@ -1,6 +1,7 @@
 import {
   CALLBACK_PATH,
   CLIENT_ID,
+  LEGACY_SSO_TOKENS_KEY,
   PENDING_KEY,
   SCOPE,
   SERVER_KEY,
@@ -19,39 +20,56 @@ function normalizeServer(serverUrl: string): string {
   return String(serverUrl || "").replace(/\/+$/, "");
 }
 
-function readLocalCredential(): string {
+function readLocalItem(key: string): string | null {
   try {
-    return window.localStorage.getItem(SSO_TOKEN_KEY) || "";
+    if (typeof window === "undefined") return null;
+    return window.localStorage.getItem(key);
   } catch {
-    return "";
+    return null;
   }
 }
 
-function writeLocalCredential(token: string): void {
+function writeLocalItem(key: string, value: string | null): void {
   try {
-    if (token) {
-      window.localStorage.setItem(SSO_TOKEN_KEY, token);
+    if (typeof window === "undefined") return;
+    if (value === null) {
+      window.localStorage.removeItem(key);
     } else {
-      window.localStorage.removeItem(SSO_TOKEN_KEY);
+      window.localStorage.setItem(key, value);
     }
   } catch {
     // 忽略 localStorage 不可用的情况。
   }
 }
 
+/** 清理旧版多凭证数组键（jobtrack.ssoTokens）。 */
+export async function clearLegacyTokensKey(): Promise<void> {
+  writeLocalItem(LEGACY_SSO_TOKENS_KEY, null);
+  if (typeof chrome !== "undefined" && chrome.storage?.local) {
+    try {
+      await chrome.storage.local.remove(LEGACY_SSO_TOKENS_KEY);
+    } catch {
+      // 忽略存储异常。
+    }
+  }
+}
+
 /**
- * 保存 OAuth 2.1 登录凭证：同时写入扩展存储与 localStorage。
+ * 保存 OAuth 2.1 登录凭证到单个 jobtrack.ssoToken，并写入扩展存储与 localStorage。
  * 即使后续校验失败也先保留凭证，下次打开时可直接重试校验，无需重新走登录授权。
  */
 export async function saveCredential(token: string, serverUrl?: string): Promise<void> {
   const value = token || "";
-  writeLocalCredential(value);
+  writeLocalItem(SSO_TOKEN_KEY, value || null);
   try {
-    const payload: Record<string, string> = { [SSO_TOKEN_KEY]: value };
-    if (serverUrl) {
-      payload[SERVER_KEY] = normalizeServer(serverUrl);
+    if (typeof chrome !== "undefined" && chrome.storage?.local) {
+      const payload: Record<string, string> = { [SSO_TOKEN_KEY]: value };
+      if (serverUrl) {
+        payload[SERVER_KEY] = normalizeServer(serverUrl);
+      }
+      await chrome.storage.local.set(payload);
+      await chrome.storage.local.remove(LEGACY_SSO_TOKENS_KEY);
     }
-    await chrome.storage.local.set(payload);
   } catch {
     // 扩展存储不可用时仍保留 localStorage 中的凭证。
   }
@@ -62,32 +80,75 @@ export async function readCredential(): Promise<OAuthCredential> {
   let storedToken = "";
   let storedServer = "";
   let hasStoredKey = false;
+  let legacyTokens: unknown = undefined;
   try {
-    const stored = await chrome.storage.local.get([SSO_TOKEN_KEY, SERVER_KEY]);
-    hasStoredKey = Object.prototype.hasOwnProperty.call(stored, SSO_TOKEN_KEY);
-    storedToken = (stored[SSO_TOKEN_KEY] as string) || "";
-    storedServer = (stored[SERVER_KEY] as string) || "";
+    if (typeof chrome !== "undefined" && chrome.storage?.local) {
+      const stored = await chrome.storage.local.get([
+        SSO_TOKEN_KEY,
+        SERVER_KEY,
+        LEGACY_SSO_TOKENS_KEY,
+      ]);
+      hasStoredKey = Object.prototype.hasOwnProperty.call(stored, SSO_TOKEN_KEY);
+      storedToken = (stored[SSO_TOKEN_KEY] as string) || "";
+      storedServer = (stored[SERVER_KEY] as string) || "";
+      legacyTokens = stored[LEGACY_SSO_TOKENS_KEY];
+    }
   } catch {
     // 扩展存储读取失败时回退 localStorage。
   }
+  // 兼容旧版数组存储：仅保留当前 ssoToken（没有时取数组第一条），随后清理数组键。
+  if (!storedToken && Array.isArray(legacyTokens)) {
+    for (const item of legacyTokens) {
+      if (item && typeof item === "object") {
+        const record = item as Record<string, unknown>;
+        const token = typeof record.token === "string" ? record.token.trim() : "";
+        if (token) {
+          storedToken = token;
+          if (!storedServer && typeof record.serverUrl === "string") {
+            storedServer = normalizeServer(record.serverUrl);
+          }
+          break;
+        }
+      }
+    }
+    if (storedToken) {
+      hasStoredKey = true;
+      try {
+        if (typeof chrome !== "undefined" && chrome.storage?.local) {
+          await chrome.storage.local.set({
+            [SSO_TOKEN_KEY]: storedToken,
+            ...(storedServer ? { [SERVER_KEY]: storedServer } : {}),
+          });
+        }
+      } catch {
+        // 忽略存储异常。
+      }
+    }
+  }
+  if (legacyTokens !== undefined) {
+    await clearLegacyTokensKey();
+  }
   if (storedToken) {
-    if (storedToken !== readLocalCredential()) {
-      writeLocalCredential(storedToken);
+    if (storedToken !== readLocalItem(SSO_TOKEN_KEY)) {
+      writeLocalItem(SSO_TOKEN_KEY, storedToken);
     }
     return { token: storedToken, serverUrl: storedServer };
   }
   if (hasStoredKey) {
     // chrome.storage.local 已明确清空（退出登录），同步清理 localStorage。
-    writeLocalCredential("");
+    writeLocalItem(SSO_TOKEN_KEY, null);
     return { token: "", serverUrl: storedServer };
   }
-  return { token: readLocalCredential(), serverUrl: storedServer };
+  return { token: readLocalItem(SSO_TOKEN_KEY) || "", serverUrl: storedServer };
 }
 
 export async function clearCredential(): Promise<void> {
-  writeLocalCredential("");
+  writeLocalItem(SSO_TOKEN_KEY, null);
   try {
-    await chrome.storage.local.set({ [SSO_TOKEN_KEY]: "" });
+    if (typeof chrome !== "undefined" && chrome.storage?.local) {
+      await chrome.storage.local.set({ [SSO_TOKEN_KEY]: "" });
+      await chrome.storage.local.remove(LEGACY_SSO_TOKENS_KEY);
+    }
   } catch {
     // 忽略存储异常。
   }
@@ -276,4 +337,5 @@ export const JobTrackOAuth = {
   saveCredential,
   readCredential,
   clearCredential,
+  clearLegacyTokensKey,
 };

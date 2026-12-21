@@ -72,6 +72,10 @@ app:
     key-size: ${RSA_KEY_SIZE:2048}
     private-key: ${RSA_PRIVATE_KEY:}
     key-file: ${RSA_KEY_FILE:}
+  # OAuth 2.1 授权服务器 JWT 签名密钥（JWK，含私钥）。
+  # 留空时首次启动生成到 {data-dir}/keys/oauth2-jwk.json，之后重启复用同一密钥。
+  oauth:
+    jwk-file: ${OAUTH_JWK_FILE:}
   rabbitmq:
     enabled: ${RABBITMQ_ENABLED:true}
   storage:

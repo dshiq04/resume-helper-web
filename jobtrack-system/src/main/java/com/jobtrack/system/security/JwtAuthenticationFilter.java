@@ -188,6 +188,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     java.util.Set<String> webResources = new java.util.LinkedHashSet<>();
                     webResources.addAll(AccessTokenService.ALL_RESOURCES);
                     webResources.addAll(OAuthSsoService.OAUTH_RESOURCES);
+                    // 个人资料接口（/api/account/profile 等）仅网页登录态可用；
+                    // 授权码 / OAuth 单点登录范围不包含 profile，但网页用户必须保留该范围。
+                    webResources.add("profile");
                     for (String resource : webResources) {
                         authorities.add(new SimpleGrantedAuthority("RES_" + resource));
                     }
@@ -249,21 +252,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 auth.user().getId(), auth.user().getTenantId(), auth.user().getUsername(),
                 auth.user().getDisplayName(), auth.user().getRole(),
                 "token:" + auth.token().getId());
-        // 授权码只授予 SCOPE_* 与用户勾选的数据范围 RES_*，不授予 ROLE_*：
-        // 避免扩展授权码访问管理员接口。
+        // 授权码不再区分只读 / 只写 / 读写，统一授予读写范围；由 RES_* 数据范围控制可访问模块。
+        // 不授予 ROLE_*，避免扩展授权码访问管理员接口。旧授权码的兼容映射已在 resources() 中完成。
         List<GrantedAuthority> authorities = new ArrayList<>();
-        authorities.add(new SimpleGrantedAuthority("SCOPE_" + auth.token().getScope()));
-        java.util.Set<String> legacyResources = new java.util.LinkedHashSet<>();
+        authorities.add(new SimpleGrantedAuthority("SCOPE_readwrite"));
         for (String resource : accessTokenService.resources(auth.token())) {
-            if ("applications".equals(resource)) {
-                // 兼容旧授权码：applications 原先覆盖仪表盘、招聘会、投递分享与回收站。
-                legacyResources.addAll(List.of("applications", "dashboard", "job_fairs",
-                        "shares", "trash"));
-            } else {
-                legacyResources.add(resource);
-            }
-        }
-        for (String resource : legacyResources) {
             authorities.add(new SimpleGrantedAuthority("RES_" + resource));
         }
         bind(principal, token, authorities, false);

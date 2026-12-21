@@ -222,7 +222,7 @@ public class AdminUserController {
     }
 
     @Operation(summary = "代用户签发授权码", operationId = "createAdminUserToken", description = """
-            为指定用户创建授权码，规则与本人签发一致（rt_ 前缀、读写范围与数据范围）；
+            为指定用户创建授权码，规则与本人签发一致（rt_ 前缀、统一读写权限与数据范围）；
             完整明文只在响应中返回一次。""")
     @PostMapping("/{id}/tokens")
     public Result<AccessTokenVO> createToken(

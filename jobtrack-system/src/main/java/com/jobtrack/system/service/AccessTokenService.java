@@ -14,8 +14,9 @@ import java.util.List;
  */
 public interface AccessTokenService {
 
-    /** 授权码可授权的数据范围，与 ApiResource 的鉴权路径一一对应。 */
-    List<String> ALL_RESOURCES = List.of("applications", "resumes", "statistics", "profile");
+    /** 授权码可授权的数据范围，与 OAuth 2.1 单点登录范围一致。 */
+    List<String> ALL_RESOURCES = List.of(
+            "dashboard", "applications", "resumes", "job_fairs", "shares", "statistics", "trash");
 
     List<AccessTokenVO> list(String userId);
 

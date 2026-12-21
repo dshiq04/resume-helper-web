@@ -55,6 +55,18 @@ export function newEnvId(): string {
   return `env-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
+/** 把后端返回的头像地址转换为可加载的完整地址：相对路径按当前服务器地址拼接。 */
+export function resolveAssetUrl(serverUrl: string | undefined, assetUrl: string | null | undefined): string {
+  const value = String(assetUrl || "").trim();
+  if (!value) return "";
+  if (/^(https?:)?\/\//i.test(value) || value.startsWith("data:") || value.startsWith("blob:")) {
+    return value;
+  }
+  const base = String(serverUrl || "").replace(/\/+$/, "");
+  if (!base) return value;
+  return value.startsWith("/") ? `${base}${value}` : `${base}/${value}`;
+}
+
 export function serverYearFrom(value: unknown): number | null {
   const match = /^(\d{4})/.exec(String(value || ""));
   if (!match) return null;

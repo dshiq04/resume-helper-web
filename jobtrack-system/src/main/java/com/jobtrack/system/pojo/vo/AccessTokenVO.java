@@ -32,8 +32,8 @@ public class AccessTokenVO {
             accessMode = Schema.AccessMode.READ_ONLY)
     private String codeMasked;
 
-    @Schema(description = "读写范围：read 只读 / write 只写 / readwrite 读写，创建时必填且只能取这三个值",
-            allowableValues = {"read", "write", "readwrite"}, example = "readwrite",
+    @Schema(description = "兼容保留字段：授权码统一为 readwrite，权限由数据范围 resources 控制",
+            allowableValues = {"readwrite"}, example = "readwrite",
             accessMode = Schema.AccessMode.READ_ONLY)
     private String scope;
 
@@ -42,8 +42,10 @@ public class AccessTokenVO {
     private Boolean enabled;
 
     @Schema(description = "允许访问的数据范围，服务端已过滤非法值；未指定时回退为全部范围："
-            + "applications 投递记录 / resumes 简历 / statistics 统计 / profile 个人资料",
-            allowableValues = {"applications", "resumes", "statistics", "profile"},
+            + "dashboard 仪表盘 / applications 投递记录 / resumes 简历 / job_fairs 招聘会 "
+            + "/ shares 投递分享 / statistics 统计 / trash 回收站",
+            allowableValues = {"dashboard", "applications", "resumes", "job_fairs", "shares",
+                    "statistics", "trash"},
             accessMode = Schema.AccessMode.READ_ONLY)
     private List<String> resources;
 

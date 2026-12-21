@@ -163,8 +163,9 @@ public class AccountController {
     }
 
     @Operation(summary = "签发授权码", operationId = "createAccessToken", description = """
-            新建一个以 rt_ 开头的授权码：指定名称、读写范围（read / write / readwrite）
-            与可访问的数据范围（applications / resumes / statistics / profile），
+            新建一个以 rt_ 开头的授权码：指定名称与可访问的数据范围
+            （dashboard / applications / resumes / job_fairs / shares / statistics / trash），
+            读写权限统一开放，按数据范围控制可访问模块，
             有效期为空表示长期有效，早于今天则拒绝。
             响应中的 code 为完整明文，仅此一次返回，请立即复制保存。""")
     @PostMapping("/tokens")

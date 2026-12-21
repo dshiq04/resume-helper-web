@@ -508,6 +508,8 @@ Content-Type: application/json
 
 扩展固定公钥写在 `extension/manifest.json` 的 `key` 字段，回调地址为 `https://<extension-id>.chromiumapp.org/oauth2`；可通过 `app.oauth.*`（`client-id`、`client-name`、`redirect-uris`、`scopes`、`frontend-url` 等）覆盖默认配置。前后端分离部署时通过 `FRONTEND_URL`（或 `app.frontend-url`）指定 React 前端地址；Nginx 需将 `/oauth2/` 与 `/.well-known/` 反向代理到后端（见 `deploy/nginx/resume-helper.conf`）。
 
+OAuth 2.1 授权服务器的 RSA 签名密钥（JWK，包含私钥）持久化在 `{data-dir}/keys/oauth2-jwk.json`（可通过 `app.oauth.jwk-file` / 环境变量 `OAUTH_JWK_FILE` 指定其他路径），首次启动生成后重启直接复用；请备份该密钥文件并限制访问权限。授权记录与授权确认使用 JDBC 持久化到 `oauth2_authorization` 与 `oauth2_authorization_consent` 表。
+
 ---
 
 ## 管理员控制台

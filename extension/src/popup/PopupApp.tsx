@@ -555,6 +555,7 @@ export function PopupApp() {
     offline,
     connectError,
     activeEnvName,
+    serverUrl: serverUrlRef.current,
     accessCode,
     info,
     company,

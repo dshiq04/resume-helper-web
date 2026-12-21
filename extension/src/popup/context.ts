@@ -8,6 +8,7 @@ export interface PopupContextValue {
   offline: boolean;
   connectError: string;
   activeEnvName: string;
+  serverUrl: string;
   accessCode: string;
   info: CredentialInfo | null;
   company: string;

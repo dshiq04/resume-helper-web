@@ -1,5 +1,6 @@
 import {
   CODE_KEY,
+  LEGACY_SSO_TOKENS_KEY,
   PENDING_KEY,
   SERVER_KEY,
   SSO_TOKEN_KEY,
@@ -121,7 +122,7 @@ async function handleExternalCallback(message: ExternalCallbackPayload) {
       [SSO_TOKEN_KEY]: token.token,
       [CODE_KEY]: "",
     });
-    await chrome.storage.local.remove(PENDING_KEY);
+    await chrome.storage.local.remove([PENDING_KEY, LEGACY_SSO_TOKENS_KEY]);
     notifyExtensionPages({
       type: "jobtrack:oauth-result",
       requestId: pending.requestId,
@@ -178,7 +179,7 @@ async function handleExternalLogout() {
   }
   // 保留空值而不是直接删除，扩展页面据此同步清理 localStorage 中的旧凭证。
   await chrome.storage.local.set({ [SSO_TOKEN_KEY]: "" });
-  await chrome.storage.local.remove(PENDING_KEY);
+  await chrome.storage.local.remove([PENDING_KEY, LEGACY_SSO_TOKENS_KEY]);
   notifyExtensionPages({ type: "jobtrack:oauth-logged-out" });
   return { ok: true };
 }

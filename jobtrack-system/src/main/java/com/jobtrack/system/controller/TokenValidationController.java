@@ -36,7 +36,7 @@ public class TokenValidationController {
     private final AccessTokenService accessTokenService;
 
     @Operation(summary = "校验授权码", operationId = "validateAccessToken", description = """
-            校验授权码是否可用，成功时返回用户信息、读写范围（scope）与可访问的数据范围（resources），
+            校验授权码是否可用，成功时返回用户信息、统一读写范围（readwrite）与可访问的数据范围（resources），
             扩展据此决定能调用哪些业务接口。来源 IP 依 X-Forwarded-For / X-Real-IP 解析，
             User-Agent 一并记入调用日志。
 

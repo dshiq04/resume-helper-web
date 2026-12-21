@@ -32,6 +32,7 @@ export interface CredentialInfo {
   scope?: string;
   username?: string;
   displayName?: string;
+  avatarUrl?: string | null;
   expiresOn?: string;
   reason?: string;
   message?: string;

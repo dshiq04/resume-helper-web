@@ -307,6 +307,30 @@ a {
   background: var(--line);
 }
 
+.auth-segmented.ant-segmented {
+  margin-top: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: #e9ebf4;
+}
+
+.auth-segmented .ant-segmented-item {
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.auth-segmented .ant-segmented-item-selected {
+  background: #fff;
+  color: var(--primary);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(22, 22, 29, 0.08);
+}
+
+.auth-segmented .ant-segmented-thumb {
+  border-radius: 7px;
+}
+
 .status-line {
   display: flex;
   align-items: center;

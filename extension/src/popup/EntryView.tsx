@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Alert, Button, Input, Tag } from "antd";
+import { Alert, Avatar, Button, Input, Tag } from "antd";
 import {
   BankOutlined,
   CheckOutlined,
@@ -7,7 +7,7 @@ import {
   LinkOutlined,
 } from "@ant-design/icons";
 import { useI18n } from "../i18n";
-import { scopeLabel } from "../shared/utils";
+import { resolveAssetUrl, scopeLabel } from "../shared/utils";
 import type { Category } from "../shared/types";
 import { usePopupContext } from "./context";
 
@@ -27,6 +27,8 @@ export function EntryView() {
   const accountName = info.displayName
     ? `${info.displayName} · @${info.username || ""}`
     : info.username || t("popup.connected");
+  const avatarSrc = resolveAssetUrl(popup.serverUrl, info.avatarUrl);
+  const avatarInitial = (info.displayName || info.username || "?").trim().charAt(0).toUpperCase() || "?";
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -42,6 +44,9 @@ export function EntryView() {
   return (
     <section className="view entry-view">
       <div className="account-line">
+        <Avatar className="account-avatar" size={24} src={avatarSrc || undefined}>
+          {avatarInitial}
+        </Avatar>
         <span className="account-name" title={accountName}>{accountName}</span>
         {scope ? <Tag className="scope-pill">{scopeLabel(scope, t)}</Tag> : null}
         <Button type="link" size="small" className="link-button" onClick={popup.openConnect}>

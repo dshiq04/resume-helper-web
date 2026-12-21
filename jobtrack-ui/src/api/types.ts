@@ -298,7 +298,14 @@ export interface UserProfile {
 }
 
 export type TokenScope = "read" | "write" | "readwrite";
-export type TokenResource = "applications" | "resumes" | "statistics" | "profile";
+export type TokenResource =
+  | "dashboard"
+  | "applications"
+  | "resumes"
+  | "job_fairs"
+  | "shares"
+  | "statistics"
+  | "trash";
 
 export interface AccessToken {
   id: string;
@@ -346,7 +353,6 @@ export interface CancelStatus {
 
 export interface AccessTokenInput {
   name?: string;
-  scope: TokenScope;
   resources?: TokenResource[];
   expiresOn?: string | null;
 }

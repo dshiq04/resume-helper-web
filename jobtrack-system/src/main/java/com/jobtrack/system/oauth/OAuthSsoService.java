@@ -5,14 +5,17 @@ import com.jobtrack.common.api.PageResult;
 import com.jobtrack.common.exception.BusinessException;
 import com.jobtrack.system.mapper.OAuthSsoSessionMapper;
 import com.jobtrack.system.mapper.SysUserMapper;
+import com.jobtrack.system.mapper.UserProfileMapper;
 import com.jobtrack.system.pojo.po.OAuthSsoSession;
 import com.jobtrack.system.pojo.po.SysUser;
+import com.jobtrack.system.pojo.po.UserProfile;
 import com.jobtrack.system.pojo.vo.OAuthSsoSessionVO;
 import com.jobtrack.system.pojo.vo.TokenValidationVO;
 import com.jobtrack.system.security.AuthPrincipal;
 import com.jobtrack.system.security.SessionInfo;
 import com.jobtrack.system.security.SessionService;
 import com.jobtrack.system.service.AccessTokenService;
+import com.jobtrack.system.service.AvatarService;
 import com.jobtrack.system.service.BanService;
 import com.jobtrack.system.service.MaintenanceService;
 import com.jobtrack.system.service.PermissionService;
@@ -61,10 +64,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class OAuthSsoService {
 
-    /** OAuth 2.1 扩展单点登录权限范围：与左侧导航模块一一对应。 */
-    public static final List<String> OAUTH_RESOURCES = List.of(
-            "dashboard", "applications", "resumes", "job_fairs",
-            "shares", "statistics", "trash");
+    /** OAuth 2.1 扩展单点登录权限范围：与授权码可授权的数据范围保持一致。 */
+    public static final List<String> OAUTH_RESOURCES = AccessTokenService.ALL_RESOURCES;
 
     public static final String STATUS_NORMAL = "NORMAL";
     public static final String STATUS_LOGOUT = "LOGOUT";
@@ -72,6 +73,8 @@ public class OAuthSsoService {
     private final OAuthSsoSessionMapper sessionMapper;
     private final OAuthSsoSessionStore sessionStore;
     private final SysUserMapper userMapper;
+    private final UserProfileMapper profileMapper;
+    private final AvatarService avatarService;
     private final PermissionService permissionService;
     private final SessionService sessionService;
     private final BanService banService;
@@ -231,6 +234,10 @@ public class OAuthSsoService {
         result.setTenantId(user.getTenantId());
         result.setUsername(user.getUsername());
         result.setDisplayName(user.getDisplayName());
+        UserProfile profile = profileMapper.selectByUserIdIgnoreTenant(user.getId());
+        if (profile != null) {
+            result.setAvatarUrl(avatarService.url(user.getId(), profile.getAvatarUrl()));
+        }
         return result;
     }
 
