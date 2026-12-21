@@ -23,7 +23,8 @@
     "scripting"
   ],
   "background": {
-    "service_worker": "background.js"
+    "service_worker": "src/background/index.ts",
+    "type": "module"
   },
   "externally_connectable": {
     "matches": ["http://*/*", "https://*/*"]
@@ -45,14 +46,10 @@
     {
       "resources": [
         "popup.html",
-        "popup.css",
-        "popup.js",
-        "i18n.js",
         "icon16.png",
         "icon32.png",
         "icon48.png",
-        "icon128.png",
-        "logo.svg"
+        "icon128.png"
       ],
       "matches": ["<all_urls>"]
     }

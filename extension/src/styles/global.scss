@@ -1,0 +1,347 @@
+:root {
+  --bg: #f3f4fa;
+  --surface: #ffffff;
+  --ink: #16161d;
+  --muted: #6b7280;
+  --line: #e5e7ef;
+  --line-strong: #d7dae6;
+  --primary: #4f46e5;
+  --primary-2: #6366f1;
+  --primary-soft: #eef0ff;
+  --danger: #d84a4a;
+  --head: #1b1f3b;
+  --radius: 10px;
+  --font: "Inter", "SF Pro Text", "Segoe UI", "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: auto;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 12.5px;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+a {
+  color: var(--primary);
+  text-decoration: none;
+}
+
+/* ---------- Header ---------- */
+.popup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background: linear-gradient(135deg, #1e2347, #171a33);
+  color: #fff;
+}
+
+.head-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.head-logo {
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+}
+
+.head-title strong {
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ant-btn.icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 15px;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.ant-btn.icon-button:hover,
+.ant-btn.icon-button:focus-visible {
+  background: rgba(255, 255, 255, 0.16) !important;
+  color: #fff !important;
+}
+
+/* ---------- Layout ---------- */
+.popup-body {
+  padding: 14px;
+}
+
+.lead {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.7;
+}
+
+.foot-note {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.65;
+}
+
+.foot-note a {
+  color: var(--primary);
+  text-decoration: none;
+}
+
+.ant-alert.error,
+.ant-alert.offline-banner {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border: 1px solid rgba(216, 74, 74, 0.22);
+  border-radius: 8px;
+  background: rgba(216, 74, 74, 0.08);
+  color: var(--danger);
+  font-size: 11.5px;
+  line-height: 1.6;
+  min-height: 0;
+  align-items: flex-start;
+}
+
+.ant-alert.offline-banner {
+  margin: 0 0 10px;
+  border-color: rgba(216, 74, 74, 0.3);
+  text-align: center;
+}
+
+.ant-alert.error .ant-alert-icon,
+.ant-alert.offline-banner .ant-alert-icon {
+  color: var(--danger);
+  margin-inline-end: 6px;
+  margin-top: 2px;
+}
+
+.ant-alert.error .ant-alert-message,
+.ant-alert.offline-banner .ant-alert-message {
+  color: var(--danger);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+/* ---------- Forms ---------- */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.form label > span {
+  font-weight: 500;
+}
+
+.form .ant-input,
+.form .ant-input-affix-wrapper {
+  width: 100%;
+  border-color: var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12.5px;
+}
+
+.form .ant-input:focus,
+.form .ant-input-affix-wrapper-focused {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+}
+
+.form .ant-input::placeholder {
+  color: #a3a8ba;
+}
+
+.ant-btn.primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 16px;
+  border: 0 !important;
+  border-radius: 9px !important;
+  background: linear-gradient(135deg, var(--primary-2), var(--primary)) !important;
+  color: #fff !important;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.22);
+  transition: filter 120ms ease, opacity 120ms ease;
+}
+
+.ant-btn.primary:not(:disabled):hover {
+  background: linear-gradient(135deg, var(--primary-2), var(--primary)) !important;
+  color: #fff !important;
+  filter: brightness(1.05);
+}
+
+.ant-btn.primary:disabled {
+  opacity: 0.5;
+  box-shadow: none;
+}
+
+.ant-btn.primary.block {
+  width: 100%;
+}
+
+.ant-btn.ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--line) !important;
+  border-radius: 9px !important;
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  font-size: 12.5px;
+  font-weight: 500;
+  box-shadow: none !important;
+}
+
+.ant-btn.ghost:not(:disabled):hover {
+  border-color: var(--line-strong) !important;
+  background: #fafbff !important;
+  color: var(--ink) !important;
+}
+
+.ant-btn.link-button {
+  padding: 0;
+  height: auto;
+  border: 0;
+  box-shadow: none;
+  color: var(--primary);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.ant-btn.link-button:hover {
+  color: var(--primary-2) !important;
+}
+
+.sso-button {
+  gap: 8px;
+}
+
+.ant-btn.sso-button .ant-btn-loading-icon {
+  color: #fff;
+}
+
+.sso-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.5;
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0 10px;
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.status-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.status-line .dot {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #c3c7d4;
+}
+
+.status-line.tone-ok .dot {
+  background: #7fb88a;
+}
+
+.status-line.tone-fail .dot {
+  background: #c2703d;
+}
+
+.current-env-input.ant-input[readonly] {
+  background: #f6f7fc;
+  color: var(--ink);
+  font-weight: 600;
+  cursor: default;
+}
+
+.current-env-input.ant-input[readonly]:focus {
+  border-color: var(--line);
+  box-shadow: none;
+}

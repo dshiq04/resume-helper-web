@@ -17,6 +17,7 @@ import com.jobtrack.common.exception.BusinessException;
 import com.jobtrack.common.exception.ErrorCodes;
 import com.jobtrack.common.util.JsonUtils;
 import com.jobtrack.system.config.AppProperties;
+import com.jobtrack.system.config.DatabaseDialect;
 import com.jobtrack.system.storage.FileCleanupScheduler;
 import com.jobtrack.system.storage.ObjectStorageService;
 import lombok.RequiredArgsConstructor;
@@ -55,16 +56,23 @@ public class ResumeServiceImpl implements ResumeService {
     private final AppProperties appProperties;
     private final ObjectStorageService objectStorage;
     private final FileCleanupScheduler fileCleanupScheduler;
+    private final DatabaseDialect databaseDialect;
 
     @Cacheable(cacheNames = CacheNames.RESUMES)
     public ResumeListVO list(String search) {
         var query = Wrappers.<Resume>lambdaQuery();
         if (search != null && !search.isBlank()) {
-            String like = "%" + search.trim().toLowerCase() + "%";
-            query.and(wrapper -> wrapper
-                    .apply("LOWER(name) LIKE {0}", like)
-                    .or().apply("LOWER(file_name) LIKE {0}", like)
-                    .or().apply("LOWER(tags) LIKE {0}", like));
+            String keyword = search.trim();
+            if (databaseDialect.useFullText(keyword)) {
+                query.apply("MATCH(name, file_name, tags) AGAINST ({0} IN NATURAL LANGUAGE MODE)",
+                        keyword);
+            } else {
+                String like = "%" + keyword.toLowerCase() + "%";
+                query.and(wrapper -> wrapper
+                        .apply("LOWER(name) LIKE {0}", like)
+                        .or().apply("LOWER(file_name) LIKE {0}", like)
+                        .or().apply("LOWER(tags) LIKE {0}", like));
+            }
         }
         query.orderByDesc(Resume::getPinned)
                 .orderByDesc(Resume::getCreatedAt)

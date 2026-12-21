@@ -21,8 +21,15 @@ public interface ShareLinkService {
     /** 指定投递的全部分享链接。 */
     List<ShareLinkVO> list(String applicationId);
 
-    /** 当前租户创建、管理的全部分享链接（含投递摘要与赞/踩/评论计数），分页返回。 */
-    PageResult<ShareLinkManageVO> listAll(int page, int pageSize);
+    /**
+     * 当前租户创建、管理的全部分享链接（含投递摘要与赞/踩/评论计数），分页返回。
+     *
+     * @param search 关键字：按企业名称 / 投递集名称分词搜索，可为空
+     * @param status 启用状态筛选：enabled 启用中 / disabled 已关闭，可为空
+     * @param type   分享类型筛选：application 投递分享 / collection 投递集，可为空
+     */
+    PageResult<ShareLinkManageVO> listAll(int page, int pageSize,
+                                          String search, String status, String type);
 
     /** 修改链接：限时范围、公开方式、评论与匿名评论开关、启用/关闭。requestId 来自请求头 X-Request-Id。 */
     ShareLinkVO update(String shareUuid, ShareLinkUpdateDTO request, String requestId);

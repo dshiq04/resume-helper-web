@@ -120,7 +120,7 @@ resume-helper-web/
 │       ├── layouts/            # 侧边栏、顶部栏、可关闭页面标签栏
 │       ├── styles/             # 按模块拆分的 SCSS，入口 index.scss
 │       └── pages/              # 登录、投递、简历库、统计、回收站、设置、详情
-└── extension/                  # Chrome / Edge 浏览器扩展（MV3）
+└── extension/                  # Chrome / Edge 浏览器扩展（MV3，CRXJS + React + Ant Design + SCSS）
 ```
 
 ### 前端请求拆分
@@ -396,15 +396,16 @@ server {
 
 ## 浏览器扩展
 
-`extension/` 是一个 Manifest V3 扩展，替代原桌面端的“独立快速录入窗口”。
+`extension/` 是一个使用 **CRXJS + Vite + React + React Router + Ant Design + SCSS + axios** 重写的 Manifest V3 扩展，替代原桌面端的“独立快速录入窗口”。
 
-安装方式（Chrome / Edge）：
+构建与安装方式（Chrome / Edge）：
 
-1. 打开 `chrome://extensions` 或 `edge://extensions`；
-2. 打开「开发者模式」；
-3. 点击「加载已解压的扩展程序」选择 `extension/` 目录，或直接把根目录的 `extension.crx` 拖入扩展管理页；
-4. 打开扩展，填写服务器、端口与授权码（在网页端「账户设置 → 授权码」生成，需要读或读写权限）；
-5. 在任意招聘页面点击扩展图标，或按 `Alt+Shift+J`，也可右键选择「加入履途 ResumeTrail」。
+1. 进入 `extension/` 目录执行 `npm install && npm run build`，产物输出到 `extension/dist/`；
+2. 打开 `chrome://extensions` 或 `edge://extensions`；
+3. 打开「开发者模式」；
+4. 点击「加载已解压的扩展程序」选择 `extension/dist/` 目录，或直接把根目录的 `extension.crx` 拖入扩展管理页；
+5. 打开扩展，在设置页选择环境并填写授权码（在网页端「账户设置 → 授权码」生成，需要读或读写权限），或使用 OAuth 2.1 单点登录；
+6. 在任意招聘页面点击扩展图标，或按 `Alt+Shift+J`，也可右键选择「加入履途 ResumeTrail」。
 
 扩展会自动填入当前页面链接，并按页面标题猜测公司名称。公司名称与投递链接是必填项，其余字段可选。
 
@@ -412,7 +413,7 @@ server {
 - 授权码与 OAuth 2.1 单点登录二选一：保存授权码会清除单点登录令牌，单点登录成功会清除授权码。
 - 只读授权码可以连接查看，但无法录入；录入需要使用读写授权码。
 - 扩展使用授权码作为 Bearer 凭证访问接口，服务端按 `SCOPE_read` / `SCOPE_write` 在 Spring Security 中限制读写。
-- `extension.crx` 由 `extension/` 目录打包生成；更新扩展需要保留签名密钥 `extension.pem`（已在 `.gitignore` 中忽略，请自行备份）。
+- `extension.crx` 由 `extension/dist/` 目录打包生成；更新扩展需要保留签名密钥 `extension.pem`（已在 `.gitignore` 中忽略，请自行备份）。
 
 ---
 

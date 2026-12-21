@@ -35,7 +35,7 @@ import type {
   UserOperationPage,
   UserProfile,
 } from "./types";
-import type { ShareLinkUpdateInput } from "./share";
+import type { ShareLinkListParams, ShareLinkUpdateInput } from "./share";
 
 function requestIdHeaders(requestId?: string) {
   return requestId ? { [REQUEST_ID_HEADER]: requestId } : undefined;
@@ -244,9 +244,15 @@ export const adminApi = {
       pageSize: number;
     }>(`/admin/users/${id}/applications/suggest?${query.toString()}`);
   },
-  userShareLinks(id: string, params: { page: number; pageSize: number }) {
+  userShareLinks(id: string, params: ShareLinkListParams) {
+    const query = new URLSearchParams();
+    query.set("page", String(params.page));
+    query.set("pageSize", String(params.pageSize));
+    if (params.search) query.set("search", params.search);
+    if (params.status) query.set("status", params.status);
+    if (params.type) query.set("type", params.type);
     return request<PageResult<ShareLinkManage>>(
-      `/admin/users/${id}/share-links?page=${params.page}&pageSize=${params.pageSize}`,
+      `/admin/users/${id}/share-links?${query.toString()}`,
     );
   },
   batchCloseUserShareLinks(id: string, uuids: string[], requestId?: string) {

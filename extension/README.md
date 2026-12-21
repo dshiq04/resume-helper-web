@@ -1,13 +1,25 @@
 # 履途 ResumeTrail · 浏览器扩展
 
-Manifest V3 扩展，用于替代原桌面端的独立快速录入窗口。
+基于 **CRXJS + Vite + React + React Router + Ant Design + SCSS + axios** 重写的 Manifest V3 扩展，用于替代原桌面端的独立快速录入窗口。
+
+## 开发与构建
+
+```bash
+cd extension
+npm install
+npm run dev      # 开发模式（CRXJS + Vite HMR）
+npm run build    # 类型检查并构建到 extension/dist
+```
+
+构建产物输出到 `extension/dist/`，扩展清单、静态资源与打包后的脚本都在该目录中。
 
 ## 安装
 
 1. 启动网页端（默认 `http://127.0.0.1:18080`）。
-2. 打开 `chrome://extensions` 或 `edge://extensions`。
-3. 开启「开发者模式」。
-4. 点击「加载已解压的扩展程序」选择本目录，或把根目录的 `extension.crx` 拖入扩展管理页。
+2. 在 `extension/` 目录执行 `npm install && npm run build`。
+3. 打开 `chrome://extensions` 或 `edge://extensions`。
+4. 开启「开发者模式」。
+5. 点击「加载已解压的扩展程序」选择 `extension/dist` 目录，或把根目录的 `extension.crx` 拖入扩展管理页。
 
 ## 配置
 
@@ -19,7 +31,8 @@ Manifest V3 扩展，用于替代原桌面端的独立快速录入窗口。
 - 点击列表最右侧的勾选按钮会将该环境设为当前使用环境（绿色勾选），「当前环境」同步更新，并通过该环境连接服务器；之后校验授权码、录入投递都走这个环境；
 - 授权码：在网页端「账户设置 → 授权码」生成，只读 / 读写均可连接，录入需要读写权限；
 - 保存时会调用 `/api/tokens/validate` 校验授权码是否存在、是否过期、账号是否正常；
-- 环境配置、当前环境、服务器地址与授权码保存在 `chrome.storage.local`，不再使用账号密码登录。
+- 环境配置、当前环境、服务器地址与授权码保存在 `chrome.storage.local`，不再使用账号密码登录；
+- OAuth 2.1 单点登录凭证会同时保存在 `chrome.storage.local` 与扩展页面 `localStorage` 中：若登录后的凭证校验失败，会先保留本地凭证并在下次打开或点击单点登录时优先重试，无需重新走浏览器登录授权。
 
 ## 多语言
 

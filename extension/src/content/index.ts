@@ -1,10 +1,11 @@
 (function () {
-  if (window.__jobtrackResumePanelInjected) return;
-  window.__jobtrackResumePanelInjected = true;
+  const win = window as unknown as { __jobtrackResumePanelInjected?: boolean };
+  if (win.__jobtrackResumePanelInjected) return;
+  win.__jobtrackResumePanelInjected = true;
 
   const HOST_ID = "jobtrack-resume-panel-host";
   const EXT_ORIGIN = chrome.runtime.getURL("").replace(/\/$/, "");
-  let activeFrame = null;
+  let activeFrame: HTMLIFrameElement | null = null;
 
   function removePanel() {
     const host = document.getElementById(HOST_ID);
@@ -14,7 +15,7 @@
     activeFrame = null;
   }
 
-  function buildFrameUrl(link, title) {
+  function buildFrameUrl(link: string, title: string) {
     const params = new URLSearchParams();
     params.set("embedded", "1");
     if (link) params.set("link", link);
@@ -71,7 +72,7 @@
     activeFrame = iframe;
   }
 
-  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  chrome.runtime.onMessage.addListener((message: { type?: string } | undefined, _sender, sendResponse) => {
     if (!message || message.type !== "jobtrack:toggle-panel") return undefined;
     if (document.getElementById(HOST_ID)) {
       removePanel();
@@ -84,7 +85,7 @@
 
   window.addEventListener("message", (event) => {
     if (event.origin !== EXT_ORIGIN) return;
-    const data = event.data;
+    const data = event.data as Record<string, unknown> | null;
     if (!data || typeof data !== "object") return;
 
     if (data.type === "jobtrack:close-panel") {

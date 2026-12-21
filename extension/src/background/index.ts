@@ -1,14 +1,17 @@
-const DEFAULT_SERVER = "http://127.0.0.1:18080";
-const SSO_TOKEN_KEY = "jobtrack.ssoToken";
-const CODE_KEY = "jobtrack.accessCode";
-const SERVER_KEY = "jobtrack.serverUrl";
-const PENDING_KEY = "jobtrack.oauthPending";
+import {
+  CODE_KEY,
+  PENDING_KEY,
+  SERVER_KEY,
+  SSO_TOKEN_KEY,
+} from "../shared/constants";
+import { http } from "../shared/http";
+import type { StoredOAuthPending } from "../shared/types";
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.create({
     id: "jobtrack-add",
     title: chrome.i18n.getMessage("contextMenuTitle") || "加入投递台账",
-    contexts: ["page", "link", "selection"]
+    contexts: ["page", "link", "selection"],
   });
 });
 
@@ -23,15 +26,15 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
     url,
     type: "popup",
     width: 400,
-    height: 640
+    height: 640,
   });
 });
 
-// ---------- OAuth 2.1 单点登录（主浏览器标签页 + 后台换取令牌） ----------
+// ---------- OAuth 2.1 单点登录（回调换取令牌） ----------
 
-function notifyExtensionPages(message) {
+function notifyExtensionPages(message: unknown) {
   try {
-    const result = chrome.runtime.sendMessage(message);
+    const result = chrome.runtime.sendMessage(message) as Promise<unknown> | undefined;
     if (result && typeof result.catch === "function") {
       result.catch(() => {});
     }
@@ -40,48 +43,7 @@ function notifyExtensionPages(message) {
   }
 }
 
-async function startOAuth(message) {
-  const serverUrl = String(message.serverUrl || "").replace(/\/+$/, "");
-  if (!serverUrl) {
-    throw new Error("server_required");
-  }
-  const authorizeUrl = new URL(serverUrl + "/oauth2/authorize");
-  authorizeUrl.searchParams.set("response_type", "code");
-  authorizeUrl.searchParams.set("client_id", message.clientId || "resumetrail-extension");
-  authorizeUrl.searchParams.set("redirect_uri", message.redirectUri);
-  authorizeUrl.searchParams.set("scope", message.scope
-    || "dashboard applications resumes job_fairs shares statistics trash");
-  authorizeUrl.searchParams.set("state", message.state);
-  authorizeUrl.searchParams.set("code_challenge", await pkceChallenge(message.verifier));
-  authorizeUrl.searchParams.set("code_challenge_method", "S256");
-
-  await chrome.storage.local.set({
-    [PENDING_KEY]: {
-      requestId: message.requestId,
-      state: message.state,
-      verifier: message.verifier,
-      redirectUri: message.redirectUri,
-      serverUrl,
-      clientId: message.clientId || "resumetrail-extension",
-      createdAt: Date.now(),
-    },
-  });
-  // 在主浏览器的普通标签页中打开授权页，不使用独立授权弹窗。
-  const tab = await chrome.tabs.create({ url: authorizeUrl.toString(), active: true });
-  return { started: true, tabId: tab && tab.id };
-}
-
-async function pkceChallenge(verifier) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
-  const bytes = new Uint8Array(digest);
-  let binary = "";
-  for (const byte of bytes) {
-    binary += String.fromCharCode(byte);
-  }
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-}
-
-async function exchangeToken(pending, code) {
+async function exchangeToken(pending: StoredOAuthPending, code: string) {
   const form = new URLSearchParams();
   form.set("grant_type", "authorization_code");
   form.set("code", code);
@@ -90,28 +52,34 @@ async function exchangeToken(pending, code) {
   form.set("code_verifier", pending.verifier);
   let response;
   try {
-    response = await fetch(pending.serverUrl + "/oauth2/token", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        Accept: "application/json",
+    response = await http.post(
+      pending.serverUrl + "/oauth2/token",
+      form.toString(),
+      {
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          Accept: "application/json",
+        },
       },
-      body: form.toString(),
-    });
+    );
   } catch {
     throw new Error("network_error");
   }
-  let payload = null;
-  try {
-    payload = await response.json();
-  } catch {
-    payload = null;
-  }
-  if (!response.ok || !payload || !payload.access_token) {
+  const payload = (response.data && typeof response.data === "object"
+    ? response.data
+    : null) as {
+    access_token?: string;
+    token_type?: string;
+    expires_in?: number;
+    scope?: string;
+    error?: string;
+    error_description?: string;
+  } | null;
+  if (response.status < 200 || response.status >= 300 || !payload || !payload.access_token) {
     const failure = new Error(
       (payload && (payload.error_description || payload.error)) || "token_exchange_failed",
-    );
-    failure.code = payload && payload.error;
+    ) as Error & { code?: string };
+    failure.code = payload?.error ?? undefined;
     throw failure;
   }
   return {
@@ -122,9 +90,16 @@ async function exchangeToken(pending, code) {
   };
 }
 
-async function handleExternalCallback(message, sender) {
+interface ExternalCallbackPayload {
+  state?: string;
+  code?: string;
+  error?: string;
+  errorDescription?: string;
+}
+
+async function handleExternalCallback(message: ExternalCallbackPayload) {
   const stored = await chrome.storage.local.get(PENDING_KEY);
-  const pending = stored[PENDING_KEY];
+  const pending = stored[PENDING_KEY] as StoredOAuthPending | undefined;
   if (!pending) {
     return { ok: false, error: "no_pending_login" };
   }
@@ -159,43 +134,39 @@ async function handleExternalCallback(message, sender) {
     return { ok: true };
   } catch (error) {
     await chrome.storage.local.remove(PENDING_KEY);
+    const failure = error as Error & { code?: string };
+    const message = failure && failure.message ? failure.message : "token_exchange_failed";
     notifyExtensionPages({
       type: "jobtrack:oauth-result",
       requestId: pending.requestId,
       ok: false,
-      error: error && error.message ? error.message : "token_exchange_failed",
-      code: error && error.code,
+      error: message,
+      code: failure && failure.code,
     });
-    return { ok: false, error: error && error.message ? error.message : "token_exchange_failed" };
+    return { ok: false, error: message };
   }
 }
 
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (!message || message.type !== "jobtrack:oauth-start") {
-    return undefined;
-  }
-  startOAuth(message)
-    .then((result) => sendResponse(result))
-    .catch((error) => {
-      notifyExtensionPages({
-        type: "jobtrack:oauth-result",
-        requestId: message.requestId,
-        ok: false,
-        error: error && error.message ? error.message : "oauth_failed",
-      });
-      sendResponse({ started: false, error: error && error.message ? error.message : "oauth_failed" });
+async function removeTab(tabId: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    chrome.tabs.remove(tabId, () => {
+      const error = chrome.runtime.lastError;
+      if (error) {
+        reject(new Error(error.message || "close_tab_failed"));
+        return;
+      }
+      resolve();
     });
-  return true;
-});
+  });
+}
 
 async function handleExternalLogout() {
   const stored = await chrome.storage.local.get([SSO_TOKEN_KEY, SERVER_KEY]);
-  const token = stored[SSO_TOKEN_KEY];
+  const token = stored[SSO_TOKEN_KEY] as string | undefined;
   const serverUrl = String(stored[SERVER_KEY] || "").replace(/\/+$/, "");
   if (token && serverUrl) {
     try {
-      await fetch(serverUrl + "/api/oauth/logout", {
-        method: "POST",
+      await http.post(serverUrl + "/api/oauth/logout", null, {
         headers: {
           Accept: "application/json",
           Authorization: `Bearer ${token}`,
@@ -205,13 +176,15 @@ async function handleExternalLogout() {
       // 网络异常时仍清理本地保存的 OAuth 令牌。
     }
   }
-  await chrome.storage.local.remove([SSO_TOKEN_KEY, PENDING_KEY]);
+  // 保留空值而不是直接删除，扩展页面据此同步清理 localStorage 中的旧凭证。
+  await chrome.storage.local.set({ [SSO_TOKEN_KEY]: "" });
+  await chrome.storage.local.remove(PENDING_KEY);
   notifyExtensionPages({ type: "jobtrack:oauth-logged-out" });
   return { ok: true };
 }
 
 // 接收 React 页面 / 回调页通过 chrome.runtime.sendMessage 发来的授权码、退出、关闭页面请求。
-chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => {
+chrome.runtime.onMessageExternal.addListener((message: Record<string, unknown> | undefined, sender, sendResponse) => {
   if (!message) {
     return undefined;
   }
@@ -227,7 +200,7 @@ chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => 
       sendResponse({ ok: false, error: "missing_tab" });
       return undefined;
     }
-    chrome.tabs.remove(tabId)
+    removeTab(tabId)
       .then(() => sendResponse({ ok: true }))
       .catch((error) => sendResponse({
         ok: false,
@@ -238,7 +211,7 @@ chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => 
   if (message.type !== "resumetrail:oauth-callback") {
     return undefined;
   }
-  handleExternalCallback(message, sender)
+  handleExternalCallback(message as unknown as ExternalCallbackPayload)
     .then((result) => sendResponse(result))
     .catch((error) => sendResponse({
       ok: false,

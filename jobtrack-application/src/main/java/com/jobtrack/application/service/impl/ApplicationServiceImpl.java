@@ -32,6 +32,7 @@ import com.jobtrack.common.context.TenantContext;
 import com.jobtrack.common.exception.BusinessException;
 import com.jobtrack.common.exception.ErrorCodes;
 import com.jobtrack.common.util.FlexibleTimes;
+import com.jobtrack.system.config.DatabaseDialect;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.BeanUtils;
 import org.springframework.cache.Cache;
@@ -64,6 +65,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     private final TrashService trashService;
     private final RequestRecordGuard requestGuard;
     private final CacheManager cacheManager;
+    private final DatabaseDialect databaseDialect;
 
     /**
      * 投递列表走缓存，但只缓存数据库字段；statusDays 等时间相对值在读取时另行计算。
@@ -127,7 +129,7 @@ public class ApplicationServiceImpl implements ApplicationService {
                             String priority, Integer year, String from, String to,
                             int page, int pageSize) {
         return String.join("\u0001",
-                "v3",
+                "v4",
                 search == null ? "" : search,
                 category == null ? "" : category,
                 status == null ? "" : status,
@@ -185,17 +187,24 @@ public class ApplicationServiceImpl implements ApplicationService {
         if (search != null && !search.isBlank()) {
             // 备注全文搜索：覆盖公司、岗位、链接、备注，以及城市、渠道、
             // 薪资与联系人，一次关键字即可命中所有文本字段。
-            String like = "%" + search.trim().toLowerCase() + "%";
-            query.and(wrapper -> wrapper
-                    .apply("LOWER(company_name) LIKE {0}", like)
-                    .or().apply("LOWER(link) LIKE {0}", like)
-                    .or().apply("LOWER(job_title) LIKE {0}", like)
-                    .or().apply("LOWER(notes) LIKE {0}", like)
-                    .or().apply("LOWER(city) LIKE {0}", like)
-                    .or().apply("LOWER(channel) LIKE {0}", like)
-                    .or().apply("LOWER(salary) LIKE {0}", like)
-                    .or().apply("LOWER(contact_name) LIKE {0}", like)
-                    .or().apply("LOWER(contact_info) LIKE {0}", like));
+            // MySQL 使用 ngram 全文索引实现中文分词查询，其余情况退化为子串匹配。
+            String keyword = search.trim();
+            if (databaseDialect.useFullText(keyword)) {
+                query.apply("MATCH(company_name, link, job_title, notes, city, channel, salary, "
+                        + "contact_name, contact_info) AGAINST ({0} IN NATURAL LANGUAGE MODE)", keyword);
+            } else {
+                String like = "%" + keyword.toLowerCase() + "%";
+                query.and(wrapper -> wrapper
+                        .apply("LOWER(company_name) LIKE {0}", like)
+                        .or().apply("LOWER(link) LIKE {0}", like)
+                        .or().apply("LOWER(job_title) LIKE {0}", like)
+                        .or().apply("LOWER(notes) LIKE {0}", like)
+                        .or().apply("LOWER(city) LIKE {0}", like)
+                        .or().apply("LOWER(channel) LIKE {0}", like)
+                        .or().apply("LOWER(salary) LIKE {0}", like)
+                        .or().apply("LOWER(contact_name) LIKE {0}", like)
+                        .or().apply("LOWER(contact_info) LIKE {0}", like));
+            }
         }
         LocalDateTime fromTime = parseOptional(from);
         LocalDateTime toTime = parseOptional(to);
@@ -529,7 +538,12 @@ public class ApplicationServiceImpl implements ApplicationService {
         QueryWrapper<ApplicationRecord> query = new QueryWrapper<>();
         query.select("DISTINCT company_name");
         if (search != null && !search.isBlank()) {
-            query.apply("LOWER(company_name) LIKE {0}", "%" + search.trim().toLowerCase() + "%");
+            String keyword = search.trim();
+            if (databaseDialect.useFullText(keyword)) {
+                query.apply("MATCH(company_name) AGAINST ({0} IN NATURAL LANGUAGE MODE)", keyword);
+            } else {
+                query.apply("LOWER(company_name) LIKE {0}", "%" + keyword.toLowerCase() + "%");
+            }
         }
         query.orderByAsc("company_name").last("LIMIT 20");
         List<Object> values = applicationMapper.selectObjs(query);
@@ -551,7 +565,12 @@ public class ApplicationServiceImpl implements ApplicationService {
         QueryWrapper<ApplicationRecord> query = new QueryWrapper<>();
         query.select("id", "company_name", "category", "apply_year", "status", "link");
         if (search != null && !search.isBlank()) {
-            query.apply("LOWER(company_name) LIKE {0}", "%" + search.trim().toLowerCase() + "%");
+            String keyword = search.trim();
+            if (databaseDialect.useFullText(keyword)) {
+                query.apply("MATCH(company_name) AGAINST ({0} IN NATURAL LANGUAGE MODE)", keyword);
+            } else {
+                query.apply("LOWER(company_name) LIKE {0}", "%" + keyword.toLowerCase() + "%");
+            }
         }
         query.orderByDesc("apply_year").orderByDesc("applied_at").orderByDesc("id");
         Page<ApplicationRecord> result = applicationMapper.selectPage(

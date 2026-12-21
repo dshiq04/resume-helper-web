@@ -139,18 +139,24 @@ public class ShareLinkServiceImpl implements ShareLinkService {
 
     /**
      * 管理页列表：当前租户创建的全部分享链接，按创建时间降序。
-     * 附投递摘要与合并后的赞/踩计数、评论条数；支持分页。
+     * 附投递摘要与合并后的赞/踩计数、评论条数；支持关键字、状态、类型筛选与分页。
+     * 关键字通过 ngram 全文索引匹配企业名称 / 投递集名称。
      */
     @Override
     @Cacheable(cacheNames = CacheNames.SHARE_LINKS)
-    public PageResult<ShareLinkManageVO> listAll(int page, int pageSize) {
+    public PageResult<ShareLinkManageVO> listAll(int page, int pageSize,
+                                                 String search, String status, String type) {
         int currentPage = Math.max(1, page);
         int currentSize = Math.min(Math.max(1, pageSize), 100);
-        Page<ShareLink> pageResult = linkMapper.selectPage(new Page<>(currentPage, currentSize),
-                Wrappers.<ShareLink>lambdaQuery()
-                        .eq(ShareLink::getTenantId, TenantContext.require())
-                        .orderByDesc(ShareLink::getCreatedAt)
-                        .orderByDesc(ShareLink::getId));
+        String keyword = normalizeSearch(search);
+        Boolean enabled = normalizeEnabledFilter(status);
+        String shareType = normalizeShareTypeFilter(type);
+        Page<ShareLink> pageResult = linkMapper.selectManagePage(
+                new Page<>(currentPage, currentSize),
+                TenantContext.require(),
+                keyword,
+                enabled,
+                shareType);
         List<ShareLink> links = pageResult.getRecords();
         if (links.isEmpty()) {
             return PageResult.of(List.of(), pageResult.getTotal(), currentPage, currentSize);
@@ -606,6 +612,44 @@ public class ShareLinkServiceImpl implements ShareLinkService {
         vo.setTotalLikes(source.getTotalLikes());
         vo.setTotalDislikes(source.getTotalDislikes());
         vo.setCreatedAt(source.getCreatedAt());
+    }
+
+    /** 关键字去首尾空白；空字符串视为不筛选。 */
+    private String normalizeSearch(String search) {
+        return search == null || search.isBlank() ? null : search.trim();
+    }
+
+    /** 状态筛选：enabled / disabled（兼容 open / closed），空值或 all 表示不筛选。 */
+    private Boolean normalizeEnabledFilter(String status) {
+        if (status == null || status.isBlank()) {
+            return null;
+        }
+        String value = status.trim().toLowerCase();
+        if ("all".equals(value)) {
+            return null;
+        }
+        if ("enabled".equals(value) || "open".equals(value) || "true".equals(value)) {
+            return Boolean.TRUE;
+        }
+        if ("disabled".equals(value) || "closed".equals(value) || "false".equals(value)) {
+            return Boolean.FALSE;
+        }
+        throw BusinessException.badRequest(ErrorCodes.INVALID_STATUS, "无效的分享状态筛选");
+    }
+
+    /** 类型筛选：application / collection，空值或 all 表示不筛选。 */
+    private String normalizeShareTypeFilter(String type) {
+        if (type == null || type.isBlank()) {
+            return null;
+        }
+        String value = type.trim().toLowerCase();
+        if ("all".equals(value)) {
+            return null;
+        }
+        if (ShareLink.TYPE_APPLICATION.equals(value) || ShareLink.TYPE_COLLECTION.equals(value)) {
+            return value;
+        }
+        throw BusinessException.badRequest(ErrorCodes.INVALID_PARAMS, "无效的分享类型筛选");
     }
 
     /** 空白密码视为未设置；其余按用户输入原样保存（区分大小写）。 */

@@ -5,11 +5,14 @@ import com.baomidou.mybatisplus.core.handlers.MetaObjectHandler;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.TenantLineInnerInterceptor;
+import org.apache.ibatis.mapping.DatabaseIdProvider;
+import org.apache.ibatis.mapping.VendorDatabaseIdProvider;
 import org.apache.ibatis.reflection.MetaObject;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.time.LocalDateTime;
+import java.util.Properties;
 
 /**
  * MyBatis-Plus 插件装配。
@@ -32,6 +35,20 @@ public class MybatisPlusConfig {
         pagination.setOverflow(false);
         interceptor.addInnerInterceptor(pagination);
         return interceptor;
+    }
+
+    /**
+     * 数据库方言标识：Mapper XML 通过 {@code _databaseId} 区分 MySQL / PostgreSQL 语法
+     * （例如 MySQL 的 ngram 全文检索与 PostgreSQL 的 LIKE 检索）。
+     */
+    @Bean
+    public DatabaseIdProvider databaseIdProvider() {
+        VendorDatabaseIdProvider provider = new VendorDatabaseIdProvider();
+        Properties properties = new Properties();
+        properties.setProperty("MySQL", "mysql");
+        properties.setProperty("PostgreSQL", "postgresql");
+        provider.setProperties(properties);
+        return provider;
     }
 
     @Bean

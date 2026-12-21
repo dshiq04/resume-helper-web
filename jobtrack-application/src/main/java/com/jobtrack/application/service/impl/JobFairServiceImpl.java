@@ -24,6 +24,7 @@ import com.jobtrack.common.api.PageResult;
 import com.jobtrack.common.context.TenantContext;
 import com.jobtrack.common.exception.BusinessException;
 import com.jobtrack.common.exception.ErrorCodes;
+import com.jobtrack.system.config.DatabaseDialect;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.Cache;
@@ -63,6 +64,7 @@ public class JobFairServiceImpl implements JobFairService {
     private final JobFairShareMapper shareMapper;
     private final RequestRecordGuard requestGuard;
     private final CacheManager cacheManager;
+    private final DatabaseDialect databaseDialect;
 
     @Override
     public PageResult<JobFairVO> list(String search, String province, String city,
@@ -74,7 +76,7 @@ public class JobFairServiceImpl implements JobFairService {
         String provinceFilter = trimToNull(province);
         String cityFilter = trimToNull(city);
         String districtFilter = trimToNull(district);
-        String key = cacheKey("list:v1", keyword, provinceFilter, cityFilter, districtFilter,
+        String key = cacheKey("list:v2", keyword, provinceFilter, cityFilter, districtFilter,
                 currentPage, currentSize);
         Cache cache = cacheManager.getCache(CacheNames.JOB_FAIRS);
         PageResult<JobFairVO> cached = null;
@@ -90,13 +92,18 @@ public class JobFairServiceImpl implements JobFairService {
         if (cached == null) {
             LambdaQueryWrapper<JobFair> query = Wrappers.lambdaQuery();
             if (keyword != null) {
-                query.and(wrapper -> wrapper
-                        .like(JobFair::getName, keyword)
-                        .or().like(JobFair::getProvince, keyword)
-                        .or().like(JobFair::getCity, keyword)
-                        .or().like(JobFair::getDistrict, keyword)
-                        .or().like(JobFair::getAddress, keyword)
-                        .or().like(JobFair::getRemarks, keyword));
+                if (databaseDialect.useFullText(keyword)) {
+                    query.apply("MATCH(name, province, city, district, address, remarks) "
+                            + "AGAINST ({0} IN NATURAL LANGUAGE MODE)", keyword);
+                } else {
+                    query.and(wrapper -> wrapper
+                            .like(JobFair::getName, keyword)
+                            .or().like(JobFair::getProvince, keyword)
+                            .or().like(JobFair::getCity, keyword)
+                            .or().like(JobFair::getDistrict, keyword)
+                            .or().like(JobFair::getAddress, keyword)
+                            .or().like(JobFair::getRemarks, keyword));
+                }
             }
             if (provinceFilter != null) {
                 query.eq(JobFair::getProvince, provinceFilter);
@@ -339,19 +346,30 @@ public class JobFairServiceImpl implements JobFairService {
                 .eq(JobFairCompany::getJobFairId, fair.getId());
         String keyword = trimToNull(search);
         if (keyword != null) {
-            String like = "%" + keyword + "%";
-            query.and(wrapper -> wrapper
-                    .like(JobFairCompany::getCompanyName, keyword)
-                    .or().like(JobFairCompany::getBooth, keyword)
-                    .or().like(JobFairCompany::getIndustry, keyword)
-                    .or().exists("SELECT 1 FROM job_fair_company_position p"
-                                    + " WHERE p.company_id = job_fair_company.id"
-                                    + " AND (p.position LIKE {0} OR p.location LIKE {0}"
-                                    + " OR p.salary LIKE {0})",
-                            like)
-                    .or().like(JobFairCompany::getContact, keyword)
-                    .or().like(JobFairCompany::getContactPhone, keyword)
-                    .or().like(JobFairCompany::getRemark, keyword));
+            if (databaseDialect.useFullText(keyword)) {
+                query.and(wrapper -> wrapper
+                        .apply("MATCH(company_name, booth, industry, contact, contact_phone, remark) "
+                                + "AGAINST ({0} IN NATURAL LANGUAGE MODE)", keyword)
+                        .or().exists("SELECT 1 FROM job_fair_company_position p"
+                                        + " WHERE p.company_id = job_fair_company.id"
+                                        + " AND MATCH(p.position, p.location, p.salary)"
+                                        + " AGAINST ({0} IN NATURAL LANGUAGE MODE)",
+                                keyword));
+            } else {
+                String like = "%" + keyword + "%";
+                query.and(wrapper -> wrapper
+                        .like(JobFairCompany::getCompanyName, keyword)
+                        .or().like(JobFairCompany::getBooth, keyword)
+                        .or().like(JobFairCompany::getIndustry, keyword)
+                        .or().exists("SELECT 1 FROM job_fair_company_position p"
+                                        + " WHERE p.company_id = job_fair_company.id"
+                                        + " AND (p.position LIKE {0} OR p.location LIKE {0}"
+                                        + " OR p.salary LIKE {0})",
+                                like)
+                        .or().like(JobFairCompany::getContact, keyword)
+                        .or().like(JobFairCompany::getContactPhone, keyword)
+                        .or().like(JobFairCompany::getRemark, keyword));
+            }
         }
         query.orderByAsc(JobFairCompany::getCreatedAt);
         List<JobFairCompany> companies = companyMapper.selectList(query);

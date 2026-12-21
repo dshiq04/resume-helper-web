@@ -1,8 +1,6 @@
-(function () {
-  const STORAGE_KEY = "jobtrack.locale";
-  const SUPPORTED = ["zh-CN", "zh-TW", "en", "ja", "ko", "ru"];
-
-  const MESSAGES = {
+/* eslint-disable */
+// 由原 extension/i18n.js 迁移的多语言文案。
+export const MESSAGES: Record<string, Record<string, string>> = {
     "zh-CN": {
       "common.accessCode": "授权码",
       "common.saveAndVerify": "保存并校验",
@@ -95,6 +93,7 @@
       "options.msgCleared": "已清除授权码",
       "common.msgSsoInvalid": "单点登录令牌无效或会话已退出",
       "common.msgSsoExpired": "单点登录令牌已过期，请重新登录",
+      "common.msgSsoRetained": "单点登录凭证已保留，稍后会自动重试",
       "popup.ssoLogin": "单点登录",
       "popup.ssoOrCode": "或使用授权码",
       "popup.ssoCancelled": "已取消单点登录",
@@ -220,6 +219,7 @@
       "options.msgCleared": "已清除授權碼",
       "common.msgSsoInvalid": "單點登入權杖無效或工作階段已登出",
       "common.msgSsoExpired": "單點登入權杖已過期，請重新登入",
+      "common.msgSsoRetained": "單點登入憑證已保留，稍後會自動重試",
       "popup.ssoLogin": "單點登入",
       "popup.ssoOrCode": "或使用授權碼",
       "popup.ssoCancelled": "已取消單點登入",
@@ -345,6 +345,7 @@
       "options.msgCleared": "Access code cleared",
       "common.msgSsoInvalid": "The SSO token is invalid or the session has been signed out",
       "common.msgSsoExpired": "The SSO token has expired. Please sign in again",
+      "common.msgSsoRetained": "SSO credential kept; it will be retried automatically later",
       "popup.ssoLogin": "Single Sign-On",
       "popup.ssoOrCode": "or use an access code",
       "popup.ssoCancelled": "Single sign-on cancelled",
@@ -470,6 +471,7 @@
       "options.msgCleared": "認証コードをクリアしました",
       "common.msgSsoInvalid": "SSO トークンが無効か、セッションがログアウトされています",
       "common.msgSsoExpired": "SSO トークンの有効期限が切れました。再度ログインしてください",
+      "common.msgSsoRetained": "SSO 認証情報を保持しました。後で自動的に再試行します",
       "popup.ssoLogin": "シングルサインオン",
       "popup.ssoOrCode": "または認証コードを使用",
       "popup.ssoCancelled": "シングルサインオンをキャンセルしました",
@@ -595,6 +597,7 @@
       "options.msgCleared": "인증 코드가 삭제되었습니다",
       "common.msgSsoInvalid": "SSO 토큰이 잘못되었거나 세션이 로그아웃되었습니다",
       "common.msgSsoExpired": "SSO 토큰이 만료되었습니다. 다시 로그인하세요",
+      "common.msgSsoRetained": "SSO 자격 증명을 보관했습니다. 나중에 자동으로 다시 시도합니다",
       "popup.ssoLogin": "싱글 사인온",
       "popup.ssoOrCode": "또는 인증 코드 사용",
       "popup.ssoCancelled": "싱글 사인온이 취소되었습니다",
@@ -720,6 +723,7 @@
       "options.msgCleared": "Код авторизации очищен",
       "common.msgSsoInvalid": "Токен SSO недействителен или сеанс завершён",
       "common.msgSsoExpired": "Срок действия токена SSO истёк. Войдите снова",
+      "common.msgSsoRetained": "Учётные данные SSO сохранены; повторная попытка будет выполнена автоматически",
       "popup.ssoLogin": "Единый вход",
       "popup.ssoOrCode": "или используйте код доступа",
       "popup.ssoCancelled": "Единый вход отменён",
@@ -753,106 +757,3 @@
       "options.ssoResourceTrash": "Корзина",
     },
   };
-
-  function normalizeLocale(input) {
-    const raw = String(input || "").trim().replace(/_/g, "-").toLowerCase();
-    if (!raw) return "";
-    if (raw.startsWith("zh")) {
-      return raw.includes("tw") || raw.includes("hk") || raw.includes("mo") || raw.includes("hant")
-        ? "zh-TW"
-        : "zh-CN";
-    }
-    if (raw.startsWith("en")) return "en";
-    if (raw.startsWith("ja")) return "ja";
-    if (raw.startsWith("ko")) return "ko";
-    if (raw.startsWith("ru")) return "ru";
-    return "";
-  }
-
-  function detectLocale() {
-    try {
-      const saved = normalizeLocale(localStorage.getItem(STORAGE_KEY));
-      if (saved) return saved;
-    } catch {
-      // localStorage 不可用时继续按浏览器语言检测。
-    }
-    const browser = navigator.language || (navigator.languages && navigator.languages[0]) || "";
-    return normalizeLocale(browser) || "zh-CN";
-  }
-
-  let current = detectLocale();
-
-  function t(key, vars) {
-    const dict = MESSAGES[current] || MESSAGES["zh-CN"];
-    let text = dict[key] ?? MESSAGES["zh-CN"][key] ?? key;
-    if (vars) {
-      for (const [name, value] of Object.entries(vars)) {
-        text = text.replaceAll(`{${name}}`, String(value));
-      }
-    }
-    return text;
-  }
-
-  function apply(root = document) {
-    document.documentElement.lang = current;
-    root.querySelectorAll("[data-i18n]").forEach((node) => {
-      node.textContent = t(node.getAttribute("data-i18n"));
-    });
-    root.querySelectorAll("[data-i18n-placeholder]").forEach((node) => {
-      node.setAttribute("placeholder", t(node.getAttribute("data-i18n-placeholder")));
-    });
-    root.querySelectorAll("[data-i18n-title]").forEach((node) => {
-      node.setAttribute("title", t(node.getAttribute("data-i18n-title")));
-    });
-    root.querySelectorAll("[data-i18n-aria-label]").forEach((node) => {
-      node.setAttribute("aria-label", t(node.getAttribute("data-i18n-aria-label")));
-    });
-  }
-
-  async function init() {
-    let local = "";
-    try {
-      local = normalizeLocale(localStorage.getItem(STORAGE_KEY));
-    } catch {
-      local = "";
-    }
-    if (!local) {
-      try {
-        const stored = await chrome.storage.local.get(STORAGE_KEY);
-        const saved = normalizeLocale(stored[STORAGE_KEY]);
-        if (saved) current = saved;
-      } catch {
-        // 使用已检测到的语言。
-      }
-    }
-    apply();
-    return current;
-  }
-
-  async function setLocale(locale) {
-    const normalized = normalizeLocale(locale);
-    if (!normalized) return current;
-    current = normalized;
-    try {
-      localStorage.setItem(STORAGE_KEY, normalized);
-    } catch {
-      // 忽略 localStorage 不可用的情况。
-    }
-    try {
-      await chrome.storage.local.set({ [STORAGE_KEY]: normalized });
-    } catch {
-      // 忽略存储异常。
-    }
-    apply();
-    return current;
-  }
-
-  window.JobTrackI18n = {
-    t,
-    apply,
-    init,
-    setLocale,
-    getLocale: () => current,
-    supported: SUPPORTED,
-  };
-})();

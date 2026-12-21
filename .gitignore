@@ -8,6 +8,7 @@ frontend/node_modules/
 frontend/dist/
 jobtrack-ui/node_modules/
 jobtrack-ui/dist/
+extension/dist/
 
 # Runtime data
 data/*

@@ -78,14 +78,21 @@ public class ShareLinkController {
     /** 管理页：当前工作区创建、管理的全部分享链接（含投递摘要与赞/踩/评论计数）。 */
     @Operation(summary = "查询全部分享链接", operationId = "listAllShareLinks", description = """
             管理页：当前工作区创建、管理的全部分享链接（含投递摘要与赞/踩/评论计数）。
-            同时包含投递分享与投递集分享，未公开链接会返回是否已设置密码，便于列表提示补设。""")
+            同时包含投递分享与投递集分享，未公开链接会返回是否已设置密码，便于列表提示补设。
+            支持按关键字搜索企业名称 / 投递集名称（MySQL 使用 ngram 全文分词）以及状态、类型筛选。""")
     @GetMapping("/share-links")
     public Result<PageResult<ShareLinkManageVO>> listAll(
             @Parameter(description = "页码，从 1 开始", example = "1")
             @RequestParam(defaultValue = "1") int page,
             @Parameter(description = "每页条数，最大 100", example = "10")
-            @RequestParam(defaultValue = "10") int pageSize) {
-        return Result.success(shareLinkService.listAll(page, pageSize));
+            @RequestParam(defaultValue = "10") int pageSize,
+            @Parameter(description = "关键字：按企业名称 / 投递集名称分词搜索")
+            @RequestParam(required = false) String search,
+            @Parameter(description = "状态筛选：enabled 启用中 / disabled 已关闭")
+            @RequestParam(required = false) String status,
+            @Parameter(description = "类型筛选：application 投递分享 / collection 投递集")
+            @RequestParam(required = false) String type) {
+        return Result.success(shareLinkService.listAll(page, pageSize, search, status, type));
     }
 
     /** 修改链接：限时范围、公开方式、评论/匿名评论开关、启用状态。 */

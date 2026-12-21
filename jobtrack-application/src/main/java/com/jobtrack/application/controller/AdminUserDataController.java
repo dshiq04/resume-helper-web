@@ -272,7 +272,7 @@ public class AdminUserDataController {
     /** 管理员查看目标用户生成的全部分享链接。 */
     @Operation(summary = "查询用户分享链接", operationId = "listUserShareLinks", description = """
             管理员查看目标用户生成的全部分享链接（含投递摘要与赞/踩/评论计数），
-            用于排查分享异常与处理举报。""")
+            用于排查分享异常与处理举报。支持按关键字搜索企业名称 / 投递集名称以及状态、类型筛选。""")
     @GetMapping("/share-links")
     public Result<PageResult<ShareLinkManageVO>> shareLinks(
             @Parameter(description = "目标用户 ID", required = true)
@@ -280,10 +280,16 @@ public class AdminUserDataController {
             @Parameter(description = "页码，从 1 开始", example = "1")
             @RequestParam(defaultValue = "1") int page,
             @Parameter(description = "每页条数，最大 100", example = "10")
-            @RequestParam(defaultValue = "10") int pageSize) {
+            @RequestParam(defaultValue = "10") int pageSize,
+            @Parameter(description = "关键字：按企业名称 / 投递集名称分词搜索")
+            @RequestParam(required = false) String search,
+            @Parameter(description = "状态筛选：enabled 启用中 / disabled 已关闭")
+            @RequestParam(required = false) String status,
+            @Parameter(description = "类型筛选：application 投递分享 / collection 投递集")
+            @RequestParam(required = false) String type) {
         SysUser user = requireUser(userId);
         return Result.success(inTenant(user.getTenantId(),
-                () -> shareLinkService.listAll(page, pageSize)));
+                () -> shareLinkService.listAll(page, pageSize, search, status, type)));
     }
 
     @Operation(summary = "代用户批量关闭分享链接", operationId = "batchCloseUserShareLinks",

@@ -1,3 +1,5 @@
+import contentScriptPath from "../content/index.ts?script&iife";
+
 (async () => {
   let opened = false;
   try {
@@ -6,7 +8,7 @@
       try {
         await chrome.scripting.executeScript({
           target: { tabId: tab.id },
-          files: ["content.js"],
+          files: [contentScriptPath],
         });
         await chrome.tabs.sendMessage(tab.id, { type: "jobtrack:toggle-panel" });
         opened = true;

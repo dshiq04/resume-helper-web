@@ -1,0 +1,526 @@
+body {
+  width: 100%;
+  min-height: 100vh;
+  background: var(--bg);
+}
+
+.options-page {
+  width: 100%;
+  max-width: 640px;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding-bottom: 24px;
+}
+
+.options-page .popup-head {
+  justify-content: flex-start;
+  margin-bottom: 14px;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-top: 0;
+  border-radius: 0 0 12px 12px;
+  background: #ffffff;
+  color: var(--ink);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.brand-image {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: 52px;
+  object-fit: contain;
+}
+
+.options-page .popup-body {
+  padding: 0 14px;
+}
+
+.options-card.ant-card {
+  margin-bottom: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: none;
+}
+
+.options-card .ant-card-head {
+  min-height: auto;
+  padding: 14px 18px 0;
+  border-bottom: 0;
+  color: var(--ink);
+}
+
+.options-card .ant-card-head-title {
+  padding: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.options-card .ant-card-body {
+  padding: 12px 18px 16px;
+}
+
+.options-page .options-card .foot-note:first-child {
+  margin-top: 0;
+}
+
+.options-page .link-button.ant-btn {
+  margin: 10px 0 0;
+  padding: 0;
+  height: auto;
+  font-size: 11.5px;
+}
+
+.clear-code.ant-btn {
+  margin-top: 10px;
+}
+
+/* ---------- Current environment ---------- */
+.current-env-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.current-env-display {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #f6f7fc;
+  color: var(--ink);
+  font-size: 12.5px;
+}
+
+.current-env-display .dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #c3c7d4;
+}
+
+.current-env-display.has-env .dot {
+  background: #4caf7d;
+}
+
+.current-env-display strong {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- OAuth 2.1 Single Sign-On ---------- */
+.sso-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.sso-panel .ant-btn.sso-button {
+  width: 100%;
+}
+
+.sso-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.65;
+}
+
+/* ---------- SSO connected basic info ---------- */
+.sso-info {
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: linear-gradient(180deg, #fafbff 0%, #ffffff 100%);
+}
+
+.sso-info-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sso-info-avatar.ant-avatar {
+  flex: 0 0 auto;
+  background: linear-gradient(135deg, var(--primary-2), var(--primary));
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.sso-info-user {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sso-info-user strong {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sso-info-user span {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ant-tag.sso-info-badge {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 2px 7px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.5;
+}
+
+.sso-info-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 14px;
+  padding-top: 12px;
+}
+
+.sso-info-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.sso-info-item span {
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.sso-info-item strong {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sso-info-item strong.sso-info-ok {
+  color: #1f9d63;
+}
+
+.sso-info .link-button.ant-btn {
+  margin: 12px 0 0;
+  font-size: 11px;
+}
+
+/* ---------- Server environments ---------- */
+.env-block {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.env-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.env-title {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ant-btn.mini-button {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--primary);
+  font-size: 11.5px;
+  font-weight: 500;
+  box-shadow: none;
+}
+
+.ant-btn.mini-button:not(:disabled):hover {
+  border-color: var(--primary) !important;
+  background: var(--primary-soft) !important;
+  color: var(--primary) !important;
+}
+
+.env-form.ant-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 82px auto;
+  gap: 8px;
+  align-items: start;
+  margin-bottom: 10px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fafbff;
+}
+
+.env-form .ant-form-item {
+  margin-bottom: 0;
+  min-width: 0;
+}
+
+.env-form .ant-form-item-label {
+  padding: 0 0 6px;
+}
+
+.env-form .ant-form-item-label > label {
+  height: auto;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.env-form .ant-input {
+  height: 34px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+
+.env-form .ant-form-item-explain-error {
+  font-size: 10.5px;
+  line-height: 1.4;
+  margin-top: 3px;
+}
+
+.env-form .env-form-actions {
+  align-self: start;
+  padding-top: 20px;
+}
+
+.env-form-actions .ant-form-item-control-input-content {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.env-form-actions .ant-btn.primary,
+.env-form-actions .ant-btn.ghost {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 8px !important;
+  font-size: 12px;
+  box-shadow: none;
+}
+
+.env-table {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.env-table .ant-table {
+  background: transparent;
+  font-size: 11.5px;
+}
+
+.env-table .ant-table-thead > tr > th {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  background: #f6f7fc;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.env-table .ant-table-thead > tr > th::before {
+  display: none;
+}
+
+.env-table .ant-table-tbody > tr > td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 11.5px;
+}
+
+.env-table .ant-table-tbody > tr:last-child > td {
+  border-bottom: 0;
+}
+
+.env-table .ant-table-tbody > tr {
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+
+.env-table .ant-table-tbody > tr:hover > td {
+  background: #fafbff !important;
+}
+
+.env-table .ant-table-tbody > tr.is-active > td {
+  background: var(--primary-soft) !important;
+}
+
+.env-table .ant-table-tbody > tr.is-active > td:first-child {
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+.env-table .ant-table-tbody > tr:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.env-table .ant-empty {
+  margin: 8px 0;
+}
+
+.env-table .ant-empty-image {
+  display: none;
+}
+
+.env-table .ant-empty-description {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.env-name {
+  display: block;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.env-host,
+.env-port {
+  display: block;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.env-status {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.env-status .dot {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #c3c7d4;
+}
+
+.env-status.is-testing .dot {
+  background: #d2a24c;
+}
+
+.env-status.is-ok {
+  color: #3b8f68;
+}
+
+.env-status.is-ok .dot {
+  background: #4caf7d;
+}
+
+.env-status.is-fail {
+  color: var(--danger);
+}
+
+.env-status.is-fail .dot {
+  background: var(--danger);
+}
+
+.ant-btn.env-remove {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ant-btn.env-remove:not(:disabled):hover {
+  background: rgba(216, 74, 74, 0.1) !important;
+  color: var(--danger) !important;
+}
+
+.ant-btn.env-check {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: #fff;
+  color: transparent;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
+}
+
+.ant-btn.env-check:not(:disabled):hover {
+  border-color: #4caf7d !important;
+  color: #4caf7d !important;
+}
+
+.ant-btn.env-check.is-active {
+  border-color: #4caf7d !important;
+  background: #4caf7d !important;
+  color: #fff !important;
+}
+
+.ant-btn.env-check.is-active:not(:disabled):hover {
+  background: #4caf7d !important;
+  color: #fff !important;
+}
+
+/* ---------- Language ---------- */
+.language-select.ant-select {
+  width: 100%;
+  max-width: 260px;
+}

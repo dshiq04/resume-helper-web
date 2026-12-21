@@ -1,0 +1,279 @@
+import {
+  CALLBACK_PATH,
+  CLIENT_ID,
+  PENDING_KEY,
+  SCOPE,
+  SERVER_KEY,
+  SSO_TOKEN_KEY,
+  VALIDATE_PATH,
+} from "./constants";
+import { http } from "./http";
+import type {
+  OAuthCredential,
+  OAuthResultMessage,
+  OAuthTokenResult,
+  StoredOAuthPending,
+} from "./types";
+
+function normalizeServer(serverUrl: string): string {
+  return String(serverUrl || "").replace(/\/+$/, "");
+}
+
+function readLocalCredential(): string {
+  try {
+    return window.localStorage.getItem(SSO_TOKEN_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+function writeLocalCredential(token: string): void {
+  try {
+    if (token) {
+      window.localStorage.setItem(SSO_TOKEN_KEY, token);
+    } else {
+      window.localStorage.removeItem(SSO_TOKEN_KEY);
+    }
+  } catch {
+    // 忽略 localStorage 不可用的情况。
+  }
+}
+
+/**
+ * 保存 OAuth 2.1 登录凭证：同时写入扩展存储与 localStorage。
+ * 即使后续校验失败也先保留凭证，下次打开时可直接重试校验，无需重新走登录授权。
+ */
+export async function saveCredential(token: string, serverUrl?: string): Promise<void> {
+  const value = token || "";
+  writeLocalCredential(value);
+  try {
+    const payload: Record<string, string> = { [SSO_TOKEN_KEY]: value };
+    if (serverUrl) {
+      payload[SERVER_KEY] = normalizeServer(serverUrl);
+    }
+    await chrome.storage.local.set(payload);
+  } catch {
+    // 扩展存储不可用时仍保留 localStorage 中的凭证。
+  }
+}
+
+/** 读取登录凭证：优先 chrome.storage.local，失败或缺失时回退 localStorage。 */
+export async function readCredential(): Promise<OAuthCredential> {
+  let storedToken = "";
+  let storedServer = "";
+  let hasStoredKey = false;
+  try {
+    const stored = await chrome.storage.local.get([SSO_TOKEN_KEY, SERVER_KEY]);
+    hasStoredKey = Object.prototype.hasOwnProperty.call(stored, SSO_TOKEN_KEY);
+    storedToken = (stored[SSO_TOKEN_KEY] as string) || "";
+    storedServer = (stored[SERVER_KEY] as string) || "";
+  } catch {
+    // 扩展存储读取失败时回退 localStorage。
+  }
+  if (storedToken) {
+    if (storedToken !== readLocalCredential()) {
+      writeLocalCredential(storedToken);
+    }
+    return { token: storedToken, serverUrl: storedServer };
+  }
+  if (hasStoredKey) {
+    // chrome.storage.local 已明确清空（退出登录），同步清理 localStorage。
+    writeLocalCredential("");
+    return { token: "", serverUrl: storedServer };
+  }
+  return { token: readLocalCredential(), serverUrl: storedServer };
+}
+
+export async function clearCredential(): Promise<void> {
+  writeLocalCredential("");
+  try {
+    await chrome.storage.local.set({ [SSO_TOKEN_KEY]: "" });
+  } catch {
+    // 忽略存储异常。
+  }
+}
+
+function base64Url(bytes: ArrayBuffer | Uint8Array): string {
+  let binary = "";
+  const list = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  for (const byte of list) {
+    binary += String.fromCharCode(byte);
+  }
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function randomString(length = 64): string {
+  const bytes = new Uint8Array(length);
+  crypto.getRandomValues(bytes);
+  let value = base64Url(bytes);
+  while (value.length < length) {
+    const extra = new Uint8Array(length);
+    crypto.getRandomValues(extra);
+    value += base64Url(extra).replace(/[^A-Za-z0-9\-._~]/g, "");
+  }
+  return value.slice(0, length);
+}
+
+async function pkceChallenge(verifier: string): Promise<string> {
+  const data = new TextEncoder().encode(verifier);
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  return base64Url(digest);
+}
+
+/**
+ * OAuth 2.1 Authorization Code + PKCE 单点登录：
+ * 在当前扩展页面中直接记录待处理授权并打开主浏览器的普通标签页，
+ * 用户完成登录 / 2FA / 授权确认后，React 回调页通知扩展后台用授权码换取 JWT。
+ */
+export async function login(serverUrl: string): Promise<OAuthTokenResult> {
+  const base = normalizeServer(serverUrl);
+  if (!base) {
+    throw new Error("server_required");
+  }
+  const verifier = randomString(64);
+  const state = randomString(32);
+  const requestId = randomString(24);
+  const redirectUri = base + CALLBACK_PATH;
+  const authorizeUrl = new URL(base + "/oauth2/authorize");
+  authorizeUrl.searchParams.set("response_type", "code");
+  authorizeUrl.searchParams.set("client_id", CLIENT_ID);
+  authorizeUrl.searchParams.set("redirect_uri", redirectUri);
+  authorizeUrl.searchParams.set("scope", SCOPE);
+  authorizeUrl.searchParams.set("state", state);
+  authorizeUrl.searchParams.set("code_challenge", await pkceChallenge(verifier));
+  authorizeUrl.searchParams.set("code_challenge_method", "S256");
+
+  const pending: StoredOAuthPending = {
+    requestId,
+    state,
+    verifier,
+    redirectUri,
+    serverUrl: base,
+    clientId: CLIENT_ID,
+    createdAt: Date.now(),
+  };
+
+  return new Promise<OAuthTokenResult>((resolve, reject) => {
+    let settled = false;
+    const cleanup = () => {
+      chrome.runtime.onMessage.removeListener(onMessage);
+    };
+    const finish = (callback: (value: OAuthTokenResult) => void, value: OAuthTokenResult) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      callback(value);
+    };
+    const fail = (error: unknown) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(error);
+    };
+    const onMessage = (message: OAuthResultMessage) => {
+      if (!message || message.type !== "jobtrack:oauth-result"
+          || message.requestId !== requestId) {
+        return;
+      }
+      if (message.ok && message.token) {
+        // 拿到令牌后立即持久化，即使后续校验失败也保留凭证供下次重试。
+        void saveCredential(message.token, base).then(() => {
+          finish(resolve, {
+            token: message.token as string,
+            tokenType: message.tokenType || "Bearer",
+            expiresIn: message.expiresIn,
+            scope: message.scope || SCOPE,
+          });
+        });
+        return;
+      }
+      const failure = new Error(message.error || "oauth_failed") as Error & { code?: string };
+      failure.code = message.code;
+      fail(failure);
+    };
+    chrome.runtime.onMessage.addListener(onMessage as (message: unknown, sender: chrome.runtime.MessageSender, sendResponse: (response?: unknown) => void) => void);
+    void (async () => {
+      try {
+        await chrome.storage.local.set({ [PENDING_KEY]: pending });
+        await chrome.tabs.create({ url: authorizeUrl.toString(), active: true });
+      } catch (error) {
+        fail(error);
+      }
+    })();
+  });
+}
+
+/** 退出单点登录：携带 OAuth 访问令牌请求后端删除 OAuth 会话与登录会话，令牌立即失效。 */
+export async function logout(
+  serverUrl: string,
+  token: string,
+): Promise<{ ok: boolean; status: number; message?: string | null; data?: unknown }> {
+  const base = normalizeServer(serverUrl);
+  try {
+    const response = await http.post(base + "/api/oauth/logout", null, {
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    const payload = (response.data && typeof response.data === "object"
+      ? response.data
+      : null) as { code?: number; message?: string; data?: unknown } | null;
+    const envelope = payload && typeof payload.code === "number" ? payload : null;
+    return {
+      ok: response.status >= 200 && response.status < 300,
+      status: response.status,
+      message: envelope ? envelope.message ?? null : null,
+      data: envelope ? (envelope.data ?? null) : payload,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      status: 0,
+      message: error && error instanceof Error ? error.message : "network_error",
+    };
+  }
+}
+
+/** 调用后端校验单点登录令牌，后端会同时校验 Redis 中的 OAuth 会话与登录会话。 */
+export async function validate(serverUrl: string, token: string): Promise<{
+  status: number;
+  code: number;
+  message: string | null;
+  data: unknown | null;
+}> {
+  const base = normalizeServer(serverUrl);
+  let response;
+  try {
+    response = await http.post(
+      base + VALIDATE_PATH,
+      JSON.stringify({ token }),
+      { headers: { "Content-Type": "application/json", Accept: "application/json" } },
+    );
+  } catch (error) {
+    (error as Error & { network?: boolean }).network = true;
+    throw error;
+  }
+  const payload = (response.data && typeof response.data === "object"
+    ? response.data
+    : null) as { code?: number; message?: string; data?: unknown } | null;
+  const envelope = payload && typeof payload.code === "number" ? payload : null;
+  return {
+    status: response.status,
+    code: envelope ? envelope.code as number : response.status,
+    message: envelope ? envelope.message ?? null : null,
+    data: envelope ? (envelope.data ?? null) : payload,
+  };
+}
+
+export const JobTrackOAuth = {
+  CLIENT_ID,
+  SCOPE,
+  SSO_TOKEN_KEY,
+  login,
+  logout,
+  validate,
+  saveCredential,
+  readCredential,
+  clearCredential,
+};

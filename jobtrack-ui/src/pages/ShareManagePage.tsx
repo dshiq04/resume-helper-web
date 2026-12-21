@@ -10,6 +10,7 @@ import {
   Input,
   Modal,
   Popconfirm,
+  Select,
   Space,
   Table,
   Tag,
@@ -32,24 +33,27 @@ import {
   UserOutlined,
 } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
-import { useSearchParams } from "react-router-dom";
 import { adminApi } from "../api/admin";
-import { shareApi, sharePageUrl } from "../api/share";
+import { shareApi, sharePageUrl, type ShareLinkListParams } from "../api/share";
 import type { ShareInfo, ShareLinkDetail, ShareLinkManage } from "../api/types";
 import { CollectionEditModal } from "../components/CollectionEditModal";
 import { PageHeader } from "../components/PageHeader";
 import { ShareInfoModal } from "../components/ShareInfoModal";
 import { StatusChip } from "../components/StatusChip";
+import { useTableQuery } from "../hooks/useTableQuery";
 import { useI18n } from "../i18n";
 import { copyText } from "../utils/clientInfo";
 import { errorMessage } from "../utils/errors";
 import { uuidv4 } from "../utils/uuid";
 
+type ShareStatusFilter = "all" | "enabled" | "disabled";
+type ShareTypeFilter = "all" | "application" | "collection";
+
 /**
  * 投递分享管理页（主菜单）：集中查看与本人创建、管理的所有分享链接。
  *
- * <p>提供查看评论（含赞/踩人数与人员信息）、修改限时范围与公开方式、
- * 关闭 / 重新启用，以及在新标签页预览访客视角的分享页。
+ * <p>提供关键字搜索、状态与类型筛选、查看评论（含赞/踩人数与人员信息）、
+ * 修改限时范围与公开方式、关闭 / 重新启用，以及在新标签页预览访客视角的分享页。
  * 已开启的链接禁止修改与删除，需先关闭。</p>
  */
 export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) {
@@ -60,7 +64,7 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
     () =>
       adminUserId
         ? {
-            listAll: (params: { page: number; pageSize: number }) =>
+            listAll: (params: ShareLinkListParams) =>
               adminApi.userShareLinks(adminUserId, params),
             update: (
               uuid: string,
@@ -81,27 +85,32 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
         : shareApi,
     [adminUserId],
   );
-  // 分页状态全部来自 URL 查询参数（?page=1&pageSize=10），刷新/分享链接可还原当前页。
-  const [searchParams, setSearchParams] = useSearchParams();
-  const rawPage = Number(searchParams.get("page"));
-  const page = Number.isInteger(rawPage) && rawPage > 0 ? rawPage : 1;
-  const rawPageSize = Number(searchParams.get("pageSize"));
-  const pageSize = [10, 20, 50].includes(rawPageSize) ? rawPageSize : 10;
+  // 搜索、状态、类型与分页同步到地址栏，刷新/分享链接可还原当前查询。
+  const [query, setQuery] = useTableQuery<{
+    search: string;
+    status: ShareStatusFilter;
+    type: ShareTypeFilter;
+    page: number;
+    pageSize: number;
+  }>({
+    search: "",
+    status: "all",
+    type: "all",
+    page: 1,
+    pageSize: 10,
+  });
+  const page = Number.isInteger(query.page) && query.page > 0 ? query.page : 1;
+  const pageSize = [10, 20, 50].includes(query.pageSize) ? query.pageSize : 10;
+  const search = query.search;
+  const statusFilter: ShareStatusFilter =
+    query.status === "enabled" || query.status === "disabled" ? query.status : "all";
+  const typeFilter: ShareTypeFilter =
+    query.type === "application" || query.type === "collection" ? query.type : "all";
+  const [searchInput, setSearchInput] = useState(search);
 
-  const updateQuery = useCallback(
-    (next: { page?: number; pageSize?: number }, replace = false) => {
-      setSearchParams(
-        (previous) => {
-          const params = new URLSearchParams(previous);
-          params.set("page", String(next.page ?? page));
-          params.set("pageSize", String(next.pageSize ?? pageSize));
-          return params;
-        },
-        { replace },
-      );
-    },
-    [page, pageSize, setSearchParams],
-  );
+  useEffect(() => {
+    setSearchInput(search);
+  }, [search]);
 
   const [links, setLinks] = useState<ShareLinkManage[]>([]);
   const [total, setTotal] = useState(0);
@@ -115,20 +124,19 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
   const [selectedRowKeys, setSelectedRowKeys] = useState<string[]>([]);
   const [batchLoading, setBatchLoading] = useState(false);
 
-  // URL 未带分页参数时补齐默认值，保证地址栏始终可复制还原。
-  useEffect(() => {
-    if (!searchParams.get("page") || !searchParams.get("pageSize")) {
-      updateQuery({ page, pageSize }, true);
-    }
-  }, [page, pageSize, searchParams, updateQuery]);
-
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await shareClient.listAll({ page, pageSize });
-      // 当前页被删空时自动回退到最后一页。
+      const data = await shareClient.listAll({
+        page,
+        pageSize,
+        search: search || undefined,
+        status: statusFilter === "all" ? undefined : statusFilter,
+        type: typeFilter === "all" ? undefined : typeFilter,
+      });
+      // 当前页被删空或筛选后页码越界时自动回退到最后一页。
       if (data.items.length === 0 && data.total > 0 && page > 1) {
-        updateQuery({ page: Math.max(1, Math.ceil(data.total / pageSize)), pageSize }, true);
+        setQuery({ page: Math.max(1, Math.ceil(data.total / pageSize)) });
         return;
       }
       setLinks(data.items);
@@ -141,7 +149,7 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
     } finally {
       setLoading(false);
     }
-  }, [message, page, pageSize, shareClient, updateQuery]);
+  }, [message, page, pageSize, search, setQuery, shareClient, statusFilter, typeFilter]);
 
   useEffect(() => {
     void load();
@@ -557,6 +565,40 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
         />
       )}
 
+      <div className="ledger-toolbar compact-toolbar">
+        <Input.Search
+          className="toolbar-search"
+          allowClear
+          placeholder={t("share.manage.searchPlaceholder")}
+          value={searchInput}
+          onChange={(event) => setSearchInput(event.target.value)}
+          onSearch={(value) => setQuery({ search: value.trim(), page: 1 })}
+        />
+        <Select
+          className="toolbar-select"
+          value={statusFilter}
+          onChange={(value) => setQuery({ status: value as ShareStatusFilter, page: 1 })}
+          options={[
+            { value: "all", label: t("share.manage.statusAll") },
+            { value: "enabled", label: t("share.manage.open") },
+            { value: "disabled", label: t("share.manage.closedTag") },
+          ]}
+        />
+        <Select
+          className="toolbar-select"
+          value={typeFilter}
+          onChange={(value) => setQuery({ type: value as ShareTypeFilter, page: 1 })}
+          options={[
+            { value: "all", label: t("share.manage.typeAll") },
+            { value: "application", label: t("share.manage.typeApplication") },
+            { value: "collection", label: t("share.manage.typeCollection") },
+          ]}
+        />
+        <span className="toolbar-count">
+          {t("share.manage.totalCount", { count: total })}
+        </span>
+      </div>
+
       <section className="ledger-panel">
         <Table
           rowKey="id"
@@ -577,9 +619,9 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
             showTotal: (count) => t("share.manage.totalCount", { count }),
             onChange: (nextPage, nextPageSize) => {
               if (nextPageSize !== pageSize) {
-                updateQuery({ page: 1, pageSize: nextPageSize });
+                setQuery({ page: 1, pageSize: nextPageSize });
               } else {
-                updateQuery({ page: nextPage, pageSize: nextPageSize });
+                setQuery({ page: nextPage, pageSize: nextPageSize });
               }
             },
           }}

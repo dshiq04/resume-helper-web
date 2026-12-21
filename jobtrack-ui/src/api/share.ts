@@ -28,6 +28,15 @@ function requestIdHeaders(requestId?: string) {
   return requestId ? { [REQUEST_ID_HEADER]: requestId } : undefined;
 }
 
+/** 分享管理列表查询参数：关键字、状态与类型筛选均可选。 */
+export interface ShareLinkListParams {
+  page: number;
+  pageSize: number;
+  search?: string;
+  status?: "enabled" | "disabled";
+  type?: "application" | "collection";
+}
+
 /** 本人端分享链接管理（需登录），对应后端 ShareLinkController。 */
 export const shareApi = {
   create(applicationId: string, input: ShareLinkInput, requestId?: string) {
@@ -41,10 +50,14 @@ export const shareApi = {
     return request<ShareLink[]>(`/application/${applicationId}/share-links`);
   },
   /** 管理页：当前工作区分页查询分享链接（含投递摘要与赞/踩/评论计数）。 */
-  listAll(params: { page: number; pageSize: number }) {
-    return request<PageResult<ShareLinkManage>>(
-      `/share-links?page=${params.page}&pageSize=${params.pageSize}`,
-    );
+  listAll(params: ShareLinkListParams) {
+    const query = new URLSearchParams();
+    query.set("page", String(params.page));
+    query.set("pageSize", String(params.pageSize));
+    if (params.search) query.set("search", params.search);
+    if (params.status) query.set("status", params.status);
+    if (params.type) query.set("type", params.type);
+    return request<PageResult<ShareLinkManage>>(`/share-links?${query.toString()}`);
   },
   /** 批量关闭分享链接（单事务，同一 requestId 幂等）。 */
   batchClose(uuids: string[], requestId?: string) {
