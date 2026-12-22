@@ -38,6 +38,11 @@ public class JobTenantLineHandler implements TenantLineHandler {
                 || "oauth2_sso_session".equalsIgnoreCase(tableName)
                 // 维护记录是全局数据，没有 tenant_id 列，管理端与定时任务直接按状态查询。
                 || "maintenance_record".equalsIgnoreCase(tableName)
+                // 通知由管理员发布给全局普通用户查看，图片接口未登录也可读取，均按全局表处理。
+                || "notification".equalsIgnoreCase(tableName)
+                || "notification_read".equalsIgnoreCase(tableName)
+                || "notification_recipient".equalsIgnoreCase(tableName)
+                || "media_files".equalsIgnoreCase(tableName)
                 // 分享链接 / 统一评论 / 赞踩明细会被未登录访客访问（公开分享与招聘会接口），
                 // 查询时没有租户上下文；归属校验由服务层按 tenant_id 手工完成。
                 || "share_link".equalsIgnoreCase(tableName)

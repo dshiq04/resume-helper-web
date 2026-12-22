@@ -113,7 +113,9 @@ public class SecurityConfig {
                                 "/api/maintenance",
                                 "/api/maintenance/records",
                                 // 公开个人主页：访客无需登录即可查看公开简历与公开分享内容。
-                                "/api/public-profiles/**")
+                                "/api/public-profiles/**",
+                                // 通知正文图片：按随机 ID 输出解密后的图片，供 Markdown 预览直接加载。
+                                "/api/notifications/images/**")
                         .permitAll()
                         // 监控看板：独立监控令牌由控制器校验；关闭 monitor.enabled 时路由不存在。
                         .requestMatchers("/api/monitor/login", "/api/monitor/logout").permitAll()
@@ -137,6 +139,8 @@ public class SecurityConfig {
                         .hasAnyRole("ADMIN", "ADMIN_CONSOLE", "ADMIN_PERMISSIONS")
                         .requestMatchers("/api/admin/maintenance", "/api/admin/maintenance/**")
                         .hasAnyRole("ADMIN", "ADMIN_CONSOLE", "ADMIN_MAINTENANCE")
+                        .requestMatchers("/api/admin/notifications", "/api/admin/notifications/**")
+                        .hasAnyRole("ADMIN", "ADMIN_CONSOLE", "ADMIN_NOTIFICATIONS")
                         .requestMatchers("/api/admin/online/**")
                         .hasAnyRole("ADMIN", "ADMIN_CONSOLE", "ADMIN_ONLINE")
                         .requestMatchers("/api/admin/operations", "/api/admin/operations/**")

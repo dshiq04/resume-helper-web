@@ -130,7 +130,9 @@ export function AdminPermissionsPage() {
                       ? "green"
                       : code === "ADMIN_MAINTENANCE"
                         ? "volcano"
-                        : "blue"
+                        : code === "ADMIN_NOTIFICATIONS"
+                          ? "cyan"
+                          : "blue"
                 }
                 className="admin-permission-tag"
               >

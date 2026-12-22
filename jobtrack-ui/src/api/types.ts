@@ -795,6 +795,7 @@ export interface ShareReactionResult {
 export interface Preferences {
   idleLockEnabled: boolean;
   idleLockMinutes: number;
+  browserNotificationEnabled: boolean;
 }
 
 export interface OnlineStatus {

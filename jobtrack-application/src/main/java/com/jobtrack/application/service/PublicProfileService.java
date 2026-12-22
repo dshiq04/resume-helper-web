@@ -25,6 +25,7 @@ import com.jobtrack.system.pojo.po.SysUser;
 import com.jobtrack.system.pojo.po.UserProfile;
 import com.jobtrack.system.pojo.vo.UserResumeVO;
 import com.jobtrack.system.service.AvatarService;
+import com.jobtrack.system.service.BanService;
 import com.jobtrack.system.service.UserResumeService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -48,6 +49,7 @@ public class PublicProfileService {
     private final UserProfileMapper profileMapper;
     private final UserResumeService userResumeService;
     private final AvatarService avatarService;
+    private final BanService banService;
     private final ApplicationCollectionItemMapper collectionItemMapper;
     private final ShareLinkMapper shareLinkMapper;
     private final ApplicationRecordMapper applicationMapper;
@@ -56,16 +58,29 @@ public class PublicProfileService {
 
     public PublicProfileVO get(String userId, String viewerUserId) {
         SysUser user = userMapper.selectById(userId);
-        if (user == null || isInactive(user)) {
+        if (user == null) {
             throw BusinessException.notFound(ErrorCodes.USER_NOT_FOUND, "用户不存在");
         }
         boolean owner = viewerUserId != null && viewerUserId.equals(user.getId());
+        String accountStatus = resolveAccountStatus(user);
+        boolean blocked = !"NORMAL".equals(accountStatus);
         PublicProfileVO view = new PublicProfileVO();
         view.setUserId(user.getId());
         view.setUsername(user.getUsername());
         view.setDisplayName(user.getDisplayName() == null || user.getDisplayName().isBlank()
                 ? user.getUsername() : user.getDisplayName());
         view.setOwner(owner);
+        view.setAccountStatus(accountStatus);
+        view.setResumeCount(0);
+        view.setCollectionCount(0);
+        view.setShareCount(0);
+        view.setJobFairCount(0);
+        if (blocked) {
+            view.setAccountStatusMessage(accountStatusMessage(user, accountStatus));
+            view.setResumeVisible(false);
+            view.setResumeName(null);
+            view.setResume(Map.of());
+        }
 
         String previousTenant = TenantContext.get();
         try {
@@ -87,6 +102,10 @@ public class PublicProfileService {
                 view.setBio(profile.getBio());
                 view.setSkills(profile.getSkills());
             }
+            // 被封禁 / 注销账号不返回简历、投递集、投递链接与招聘会数据。
+            if (blocked) {
+                return view;
+            }
             List<UserResumeVO> resumeList = userResumeService.readAll(user.getId(), owner);
             List<PublicProfileVO.PublicResumeVO> publicResumes = new ArrayList<>();
             for (UserResumeVO resume : resumeList) {
@@ -98,6 +117,7 @@ public class PublicProfileService {
                 publicResumes.add(item);
             }
             view.setResumes(publicResumes);
+            view.setResumeCount(publicResumes.size());
             // 兼容单简历字段：优先取排序后的第一份展示中简历，没有则取本人预览的第一份。
             if (publicResumes.isEmpty()) {
                 view.setResumeVisible(false);
@@ -111,6 +131,9 @@ public class PublicProfileService {
             loadCollections(view, user.getTenantId());
             loadShares(view, user.getTenantId());
             loadJobFairs(view, user.getTenantId());
+            view.setCollectionCount(view.getCollections().size());
+            view.setShareCount(view.getShares().size());
+            view.setJobFairCount(view.getJobFairs().size());
         } finally {
             if (previousTenant == null) {
                 TenantContext.clear();
@@ -211,9 +234,22 @@ public class PublicProfileService {
         return result;
     }
 
-    private boolean isInactive(SysUser user) {
-        return "CANCELLED".equalsIgnoreCase(user.getStatus())
-                || Boolean.FALSE.equals(user.getEnabled());
+    private String resolveAccountStatus(SysUser user) {
+        if ("CANCELLED".equalsIgnoreCase(user.getStatus())
+                || Boolean.FALSE.equals(user.getEnabled())) {
+            return "CANCELLED";
+        }
+        if ("BANNED".equalsIgnoreCase(user.getStatus()) || banService.isBanned(user)) {
+            return "BANNED";
+        }
+        return "NORMAL";
+    }
+
+    private String accountStatusMessage(SysUser user, String accountStatus) {
+        if ("BANNED".equals(accountStatus)) {
+            return "该账号已被封禁，无法查看公开内容";
+        }
+        return "该账号已注销，无法查看公开内容";
     }
 
     /**

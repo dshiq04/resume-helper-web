@@ -83,6 +83,26 @@ public class PublicProfileVO {
     @Schema(description = "访问者是否为本人（本人预览时可见未公开的简历）", accessMode = Schema.AccessMode.READ_ONLY)
     private Boolean owner;
 
+    @Schema(description = "账号状态：NORMAL 正常 / BANNED 已封禁 / CANCELLED 已注销（含停用）",
+            allowableValues = {"NORMAL", "BANNED", "CANCELLED"},
+            accessMode = Schema.AccessMode.READ_ONLY, example = "NORMAL")
+    private String accountStatus;
+
+    @Schema(description = "封禁或注销时的提示文案；正常账号为空", accessMode = Schema.AccessMode.READ_ONLY)
+    private String accountStatusMessage;
+
+    @Schema(description = "简历数量统计", accessMode = Schema.AccessMode.READ_ONLY, example = "2")
+    private Integer resumeCount;
+
+    @Schema(description = "公开投递集数量统计", accessMode = Schema.AccessMode.READ_ONLY, example = "0")
+    private Integer collectionCount;
+
+    @Schema(description = "公开投递链接数量统计", accessMode = Schema.AccessMode.READ_ONLY, example = "1")
+    private Integer shareCount;
+
+    @Schema(description = "公开招聘会数量统计", accessMode = Schema.AccessMode.READ_ONLY, example = "1")
+    private Integer jobFairCount;
+
     @Schema(description = "公开的投递集", accessMode = Schema.AccessMode.READ_ONLY)
     private List<PublicCollectionVO> collections = new ArrayList<>();
 

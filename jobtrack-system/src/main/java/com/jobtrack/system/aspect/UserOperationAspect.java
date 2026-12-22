@@ -186,6 +186,15 @@ public class UserOperationAspect {
         if (path.startsWith("/api/admin/maintenance")) {
             return new Descriptor("MAINTENANCE", "UPDATE", "修改维护计划");
         }
+        if (path.startsWith("/api/admin/notifications")) {
+            if (path.contains("/enabled")) {
+                return new Descriptor("ADMIN", "UPDATE", "启用或禁用通知");
+            }
+            return new Descriptor("ADMIN", action(method), "通知" + actionLabel(method));
+        }
+        if (path.matches("/api/notifications/[^/]+/read")) {
+            return new Descriptor("OTHER", "UPDATE", "记录通知已读");
+        }
         if (path.startsWith("/api/admin/users/")
                 && path.endsWith("/status")) {
             return new Descriptor("ADMIN", action(method), "修改用户状态");

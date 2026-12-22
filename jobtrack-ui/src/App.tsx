@@ -4,6 +4,7 @@ import { useLocation, useRoutes } from "react-router-dom";
 import { useAuth } from "./context/AuthContext";
 import { useI18n } from "./i18n";
 import { AgreementGate } from "./components/AgreementGate";
+import { NotificationStreamBridge } from "./components/NotificationStreamBridge";
 import { LoginPage } from "./pages/LoginPage";
 import { appRoutes } from "./route";
 import { APP_NAME } from "./utils/appInfo";
@@ -113,11 +114,13 @@ function AppShell() {
       style={{ minHeight: "100vh" }}
     >
       {body}
+      {user && <NotificationStreamBridge />}
       {user && <AgreementGate />}
     </Watermark>
   ) : (
     <>
       {body}
+      {user && <NotificationStreamBridge />}
       {user && <AgreementGate />}
     </>
   );

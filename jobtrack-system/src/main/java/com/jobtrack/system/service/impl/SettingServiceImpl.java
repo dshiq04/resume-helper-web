@@ -23,6 +23,7 @@ public class SettingServiceImpl implements SettingService {
 
     public static final String IDLE_LOCK_ENABLED = "preferences.idleLockEnabled";
     public static final String IDLE_LOCK_MINUTES = "preferences.idleLockMinutes";
+    public static final String BROWSER_NOTIFICATION_ENABLED = "preferences.browserNotificationEnabled";
 
     private static final Duration CACHE_TTL = Duration.ofMinutes(30);
 
@@ -75,7 +76,8 @@ public class SettingServiceImpl implements SettingService {
         if (minutes < 1 || minutes > 240) {
             minutes = 15;
         }
-        return new PreferencesVO(enabled, minutes);
+        boolean browserNotificationEnabled = getBoolean(BROWSER_NOTIFICATION_ENABLED, false);
+        return new PreferencesVO(enabled, minutes, browserNotificationEnabled);
     }
 
     @Transactional
@@ -89,6 +91,10 @@ public class SettingServiceImpl implements SettingService {
         }
         if (request.getIdleLockEnabled() != null) {
             put(IDLE_LOCK_ENABLED, request.getIdleLockEnabled() ? "true" : "false");
+        }
+        if (request.getBrowserNotificationEnabled() != null) {
+            put(BROWSER_NOTIFICATION_ENABLED,
+                    request.getBrowserNotificationEnabled() ? "true" : "false");
         }
         return preferences();
     }

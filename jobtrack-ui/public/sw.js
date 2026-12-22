@@ -43,6 +43,29 @@ async function trimCache(cache) {
   );
 }
 
+/** 点击浏览器级通知：聚焦已打开的页面并跳转到通知中心，否则新开窗口。 */
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const targetUrl = (event.notification.data && event.notification.data.url) || "/notifications";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if ("focus" in client) {
+          void client.focus();
+          if ("navigate" in client) {
+            void client.navigate(targetUrl).catch(() => undefined);
+          }
+          return undefined;
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+      return undefined;
+    }),
+  );
+});
+
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET") return;

@@ -7,6 +7,7 @@ import { AppLayout } from "../layouts/AppLayout";
 import {
   canGrantPermissions,
   canManageMaintenance,
+  canManageNotifications,
   canManageUsers,
   canViewOnline,
   canViewOperations,
@@ -126,6 +127,12 @@ const AdminOnlinePage = lazy(() =>
 const AdminOperationsPage = lazy(() =>
   import("../pages/admin/AdminOperationsPage").then((module) => ({ default: module.AdminOperationsPage })),
 );
+const AdminNotificationsPage = lazy(() =>
+  import("../pages/admin/AdminNotificationsPage").then((module) => ({ default: module.AdminNotificationsPage })),
+);
+const NotificationsPage = lazy(() =>
+  import("../pages/NotificationsPage").then((module) => ({ default: module.NotificationsPage })),
+);
 const AdminPage = lazy(() =>
   import("../pages/admin/AdminPage").then((module) => ({ default: module.AdminPage })),
 );
@@ -157,6 +164,7 @@ function AdminIndexRedirect() {
   if (canManageUsers(user)) return <Navigate to="users" replace />;
   if (canViewOnline(user)) return <Navigate to="online" replace />;
   if (canViewOperations(user)) return <Navigate to="operations" replace />;
+  if (canManageNotifications(user)) return <Navigate to="notifications" replace />;
   if (canGrantPermissions(user)) return <Navigate to="permissions" replace />;
   if (canManageMaintenance(user)) return <Navigate to="maintenance" replace />;
   return <Navigate to="/" replace />;
@@ -255,6 +263,7 @@ export const appRoutes: RouteObject[] = [
       { path: "job-fairs", element: page(<JobFairsPage />) },
       { path: "job-fairs/:id", element: page(<JobFairDetailPage />) },
       { path: "shares", element: page(<ShareManagePage />) },
+      { path: "notifications", element: page(<NotificationsPage />) },
       { path: "statistics", element: page(<StatisticsPage />) },
       { path: "trash", element: page(<TrashPage />) },
       { path: "settings", element: page(<SettingsPage />) },
@@ -325,6 +334,14 @@ export const appRoutes: RouteObject[] = [
             element: (
               <AdminRoute permission="ADMIN_OPERATIONS">
                 {page(<AdminOperationsPage />)}
+              </AdminRoute>
+            ),
+          },
+          {
+            path: "notifications",
+            element: (
+              <AdminRoute permission="ADMIN_NOTIFICATIONS">
+                {page(<AdminNotificationsPage />)}
               </AdminRoute>
             ),
           },

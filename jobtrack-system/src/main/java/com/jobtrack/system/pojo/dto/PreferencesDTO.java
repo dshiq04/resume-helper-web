@@ -19,4 +19,8 @@ public class PreferencesDTO {
     @Min(value = 1, message = "闲置时长需在 1-240 分钟之间")
     @Max(value = 240, message = "闲置时长需在 1-240 分钟之间")
     private Integer idleLockMinutes;
+
+    @Schema(description = "是否开启浏览器通知：true 收到新通知时展示浏览器级系统通知 / false 关闭；"
+            + "不传表示保持原值，默认关闭", example = "false")
+    private Boolean browserNotificationEnabled;
 }

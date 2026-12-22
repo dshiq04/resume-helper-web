@@ -833,6 +833,10 @@ $ease-fast: v.$ease-fast;
   background: var(--bg);
 }
 
+.public-account-blocked {
+  margin-top: 18px;
+}
+
 .public-resume-layout {
   display: grid;
   grid-template-columns: 190px minmax(0, 1fr);

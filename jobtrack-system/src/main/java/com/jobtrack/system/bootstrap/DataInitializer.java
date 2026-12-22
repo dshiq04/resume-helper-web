@@ -68,6 +68,8 @@ public class DataInitializer implements ApplicationRunner {
                 "权限授权", "给成员授予或收回权限");
         permissionService.ensurePermission(PermissionService.ADMIN_MAINTENANCE,
                 "维护模式", "开启或结束系统维护，维护期间普通账号无法登录");
+        permissionService.ensurePermission(PermissionService.ADMIN_NOTIFICATIONS,
+                "通知管理", "发布、修改、删除通知并查看已读 / 未读用户");
         permissionService.ensurePermission(PermissionService.TESTER,
                 "测试员", "维护期间仍可正常登录并使用授权码与令牌");
 

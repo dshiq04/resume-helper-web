@@ -309,14 +309,22 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private String resolveToken(HttpServletRequest request) {
         String header = request.getHeader("Authorization");
-        if (header == null) {
-            return null;
+        if (header != null) {
+            String value = header.trim();
+            if (!value.regionMatches(true, 0, "Bearer ", 0, 7)) {
+                return null;
+            }
+            String token = value.substring(7).trim();
+            return token.isEmpty() ? null : token;
         }
-        String value = header.trim();
-        if (!value.regionMatches(true, 0, "Bearer ", 0, 7)) {
-            return null;
+        // 浏览器 EventSource 无法设置 Authorization 请求头，仅通知 SSE 流允许通过 token 查询参数认证。
+        String uri = request.getRequestURI();
+        if (uri != null && uri.endsWith("/api/notifications/stream")) {
+            String token = request.getParameter("token");
+            if (token != null && !token.isBlank()) {
+                return token.trim();
+            }
         }
-        String token = value.substring(7).trim();
-        return token.isEmpty() ? null : token;
+        return null;
     }
 }

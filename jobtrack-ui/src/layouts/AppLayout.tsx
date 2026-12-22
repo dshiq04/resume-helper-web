@@ -9,6 +9,7 @@ import {
 import {
   AppstoreOutlined,
   BarChartOutlined,
+  BellOutlined,
   CloseOutlined,
   DashboardOutlined,
   DeleteOutlined,
@@ -46,6 +47,7 @@ import {
 import type { PageTab } from "../store/slices/tabsSlice";
 import { useAuth } from "../context/AuthContext";
 import { useMediaQuery } from "../hooks/useMediaQuery";
+import { BrowserNotificationToggle } from "../components/BrowserNotificationToggle";
 import { UserSearchModal } from "../features/profile/UserSearchModal";
 import { useProfileText } from "../features/profile/useProfileText";
 import { useI18n } from "../i18n";
@@ -56,6 +58,7 @@ import { APP_NAME } from "../utils/appInfo";
 import {
   canGrantPermissions,
   canManageMaintenance,
+  canManageNotifications,
   canManageUsers,
   canViewOnline,
   canViewOperations,
@@ -81,6 +84,7 @@ const PATH_KEYS: Record<string, string> = {
   "/resumes": "nav.resumes",
   "/job-fairs": "nav.jobFairs",
   "/shares": "nav.shares",
+  "/notifications": "nav.notifications",
   "/statistics": "nav.statistics",
   "/trash": "nav.trash",
   "/settings": "nav.settings",
@@ -94,6 +98,7 @@ const PATH_KEYS: Record<string, string> = {
   "/admin/users": "admin.users",
   "/admin/operations": "admin.operations",
   "/admin/online": "admin.online",
+  "/admin/notifications": "admin.notifications",
   "/admin/permissions": "admin.permissions",
   "/admin/maintenance": "admin.maintenance",
 };
@@ -109,6 +114,7 @@ const PATH_CRUMB: Record<string, { group?: string; key: string }> = {
   "/resumes": { group: "nav.resumes", key: "nav.resumeList" },
   "/job-fairs": { key: "nav.jobFairs" },
   "/shares": { key: "nav.shares" },
+  "/notifications": { key: "nav.notifications" },
   "/statistics": { key: "nav.statistics" },
   "/trash": { key: "nav.trash" },
   "/settings": { key: "nav.settings" },
@@ -122,6 +128,7 @@ const PATH_CRUMB: Record<string, { group?: string; key: string }> = {
   "/admin/users": { group: "admin.group", key: "admin.users" },
   "/admin/operations": { group: "admin.group", key: "admin.operations" },
   "/admin/online": { group: "admin.group", key: "admin.online" },
+  "/admin/notifications": { group: "admin.group", key: "admin.notifications" },
   "/admin/permissions": { group: "admin.group", key: "admin.permissions" },
   "/admin/maintenance": { group: "admin.group", key: "admin.maintenance" },
 };
@@ -205,8 +212,9 @@ export function AppLayout() {
 
   const menuItems = useMemo<MenuProps["items"]>(
     () => [
-      // 一级菜单：仪表盘，位于菜单最顶部，默认打开。
+      // 一级菜单：仪表盘，位于菜单最顶部，默认打开；普通用户的通知紧跟在仪表盘下方。
       { key: "/dashboard", icon: <DashboardOutlined />, label: t("nav.overview") },
+      { key: "/notifications", icon: <BellOutlined />, label: t("nav.notifications") },
       {
         key: "group:applications",
         icon: <InboxOutlined />,
@@ -268,6 +276,9 @@ export function AppLayout() {
               ...(canViewOnline(user)
                 ? [{ key: "/admin/online", icon: <TeamOutlined />, label: t("admin.online") }]
                 : []),
+              ...(canManageNotifications(user)
+                ? [{ key: "/admin/notifications", icon: <BellOutlined />, label: t("admin.notifications") }]
+                : []),
               ...(canGrantPermissions(user)
                 ? [{ key: "/admin/permissions", icon: <AuditOutlined />, label: t("admin.permissions") }]
                 : []),
@@ -290,9 +301,9 @@ export function AppLayout() {
       return ["/job-fairs"];
     }
     const known = ["/dashboard", "/all", "/spring", "/autumn", "/internship", "/social",
-      "/resumes", "/job-fairs", "/shares", "/statistics", "/trash",
-      "/settings", "/admin/users", "/admin/operations", "/admin/online", "/admin/permissions",
-      "/admin/maintenance"];
+      "/resumes", "/job-fairs", "/shares", "/notifications", "/statistics", "/trash",
+      "/settings", "/admin/users", "/admin/operations", "/admin/online", "/admin/notifications",
+      "/admin/permissions", "/admin/maintenance"];
     return known.includes(path) ? [path] : [];
   }, [location.pathname]);
 
@@ -514,6 +525,7 @@ export function AppLayout() {
           </div>
           <div className="topbar-right">
             <span className="topbar-date">{dayjs().format("YYYY.MM.DD")}</span>
+            <BrowserNotificationToggle />
             <button
               type="button"
               className="ghost-icon"

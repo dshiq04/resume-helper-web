@@ -295,7 +295,11 @@ const dictionary: Record<string, string> = {
   "还没有简历，点击「新建简历」开始编写。": "No resumes yet. Click \"New resume\" to get started.",
   "暂无简历": "No resumes",
   "展示": "Show",
-  "当前位置仅本人预览可见。在「个人简历」页的简历库中打开对应简历的「展示」开关后，访客才能看到。": "This preview is only visible to you. Turn on the Show switch for the resume in the Resume library on the Resume page so visitors can see it."
+  "当前位置仅本人预览可见。在「个人简历」页的简历库中打开对应简历的「展示」开关后，访客才能看到。": "This preview is only visible to you. Turn on the Show switch for the resume in the Resume library on the Resume page so visitors can see it.",
+  "账号已被封禁": "Account banned",
+  "账号已注销": "Account cancelled",
+  "该账号已被封禁，无法查看公开内容": "This account has been banned. Public content is unavailable.",
+  "该账号已注销，无法查看公开内容": "This account has been cancelled. Public content is unavailable."
 };
 
 export default dictionary;

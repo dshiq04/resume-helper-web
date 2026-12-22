@@ -86,6 +86,11 @@ public class RabbitConfig {
                 rabbitAdmin.declareQueue(maintenanceScheduleQueue());
                 rabbitAdmin.declareQueue(maintenanceEndQueue());
                 rabbitAdmin.declareBinding(maintenanceEndBinding());
+                rabbitAdmin.declareExchange(notificationDeadLetterExchange());
+                rabbitAdmin.declareQueue(notificationPublishDelayQueue());
+                rabbitAdmin.declareQueue(notificationPublishQueue());
+                rabbitAdmin.declareBinding(notificationPublishBinding());
+                rabbitAdmin.declareQueue(new Queue(MessagingQueues.NOTIFICATION_DELIVER, true));
                 log.info("RabbitMQ 队列已声明");
             } catch (Exception exception) {
                 log.warn("RabbitMQ 队列声明失败（Broker 不可用时会自动降级）: {}", exception.getMessage());
@@ -175,6 +180,41 @@ public class RabbitConfig {
         return BindingBuilder.bind(maintenanceEndQueue())
                 .to(maintenanceDeadLetterExchange())
                 .with(MessagingQueues.MAINTENANCE_END_ROUTING_KEY);
+    }
+
+    /** 通知定时发布使用的死信交换机。 */
+    @Bean
+    public DirectExchange notificationDeadLetterExchange() {
+        return new DirectExchange(MessagingQueues.NOTIFICATION_DLX, true, false);
+    }
+
+    /**
+     * 通知定时发布延迟队列：没有消费者，消息按自身 TTL 到期后由 Broker
+     * 通过 x-dead-letter-exchange 转发到通知发布消费队列。
+     */
+    @Bean
+    public Queue notificationPublishDelayQueue() {
+        return QueueBuilder.durable(MessagingQueues.NOTIFICATION_PUBLISH_DELAY)
+                .deadLetterExchange(MessagingQueues.NOTIFICATION_DLX)
+                .deadLetterRoutingKey(MessagingQueues.NOTIFICATION_PUBLISH_ROUTING_KEY)
+                .build();
+    }
+
+    @Bean
+    public Queue notificationPublishQueue() {
+        return QueueBuilder.durable(MessagingQueues.NOTIFICATION_PUBLISH).build();
+    }
+
+    @Bean
+    public Binding notificationPublishBinding() {
+        return BindingBuilder.bind(notificationPublishQueue())
+                .to(notificationDeadLetterExchange())
+                .with(MessagingQueues.NOTIFICATION_PUBLISH_ROUTING_KEY);
+    }
+
+    @Bean
+    public Queue notificationDeliverQueue() {
+        return new Queue(MessagingQueues.NOTIFICATION_DELIVER, true);
     }
 
     @Bean

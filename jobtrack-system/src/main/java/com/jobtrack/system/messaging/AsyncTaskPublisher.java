@@ -101,6 +101,25 @@ public class AsyncTaskPublisher {
     }
 
     /**
+     * 发布通知实时投递消息（RabbitMQ -> 消费者 -> SSE）。
+     * 返回 false 表示发送失败，调用方应降级为本地直接推送。
+     */
+    public boolean publishNotificationDeliver(NotificationDeliverMessage message) {
+        if (message == null || message.getNotificationId() == null
+                || !enabled() || !available) {
+            return false;
+        }
+        try {
+            rabbitTemplate.convertAndSend("", MessagingQueues.NOTIFICATION_DELIVER,
+                    JsonUtils.toJson(message));
+            return true;
+        } catch (Exception exception) {
+            degrade(exception);
+            return false;
+        }
+    }
+
+    /**
      * 发布待定事项转正式投递的消息，并同步等待消费结果（RPC）。
      *
      * <p>消费者负责向投递表与投递记录表同时插入，返回受影响条数；

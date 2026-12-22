@@ -135,6 +135,14 @@ export function PublicProfileLayout() {
     [profile],
   );
   const showResume = Boolean(profile && shouldShowResume(profile));
+  const accountStatus = profile?.accountStatus ?? "NORMAL";
+  const accountBlocked = accountStatus === "BANNED" || accountStatus === "CANCELLED";
+  const resumeCount =
+    profile?.resumeCount
+    ?? (profile?.resumes?.length ?? (showResume ? 1 : 0));
+  const collectionCount = profile?.collectionCount ?? profile?.collections.length ?? 0;
+  const shareCount = profile?.shareCount ?? profile?.shares.length ?? 0;
+  const jobFairCount = profile?.jobFairCount ?? profile?.jobFairs.length ?? 0;
 
   if (loading) {
     return (
@@ -189,24 +197,29 @@ export function PublicProfileLayout() {
   const displayName = profile.displayName || profile.username;
 
   const tabs = [
-    showResume && { to: `/u/${profile.userId}/resume`, label: pt("简历"), icon: <FileTextOutlined /> },
+    showResume && {
+      to: `/u/${profile.userId}/resume`,
+      label: pt("简历"),
+      icon: <FileTextOutlined />,
+      count: resumeCount,
+    },
     {
       to: `/u/${profile.userId}/collections`,
       label: pt("投递集"),
       icon: <BankOutlined />,
-      count: profile.collections.length,
+      count: collectionCount,
     },
     {
       to: `/u/${profile.userId}/shares`,
       label: pt("投递链接"),
       icon: <LinkOutlined />,
-      count: profile.shares.length,
+      count: shareCount,
     },
     {
       to: `/u/${profile.userId}/job-fairs`,
       label: pt("招聘会"),
       icon: <ShopOutlined />,
-      count: profile.jobFairs.length,
+      count: jobFairCount,
     },
   ].filter(Boolean) as Array<{ to: string; label: string; icon: ReactNode; count?: number }>;
 
@@ -257,15 +270,19 @@ export function PublicProfileLayout() {
               )}
               <div className="public-stat-row">
                 <div>
-                  <strong>{profile.collections.length}</strong>
+                  <strong>{resumeCount}</strong>
+                  <span>{pt("简历")}</span>
+                </div>
+                <div>
+                  <strong>{collectionCount}</strong>
                   <span>{pt("投递集")}</span>
                 </div>
                 <div>
-                  <strong>{profile.shares.length}</strong>
+                  <strong>{shareCount}</strong>
                   <span>{pt("投递链接")}</span>
                 </div>
                 <div>
-                  <strong>{profile.jobFairs.length}</strong>
+                  <strong>{jobFairCount}</strong>
                   <span>{pt("招聘会")}</span>
                 </div>
               </div>
@@ -273,7 +290,21 @@ export function PublicProfileLayout() {
           </div>
         </section>
 
-        {tabs.length > 0 ? (
+        {accountBlocked ? (
+          <div className="public-account-blocked">
+            <Alert
+              type="error"
+              showIcon
+              message={accountStatus === "BANNED" ? pt("账号已被封禁") : pt("账号已注销")}
+              description={
+                profile.accountStatusMessage
+                ?? (accountStatus === "BANNED"
+                  ? pt("该账号已被封禁，无法查看公开内容")
+                  : pt("该账号已注销，无法查看公开内容"))
+              }
+            />
+          </div>
+        ) : tabs.length > 0 ? (
           <>
             <nav className="public-tabs" aria-label={pt("个人主页栏目")}>
               {tabs.map((tab) => (

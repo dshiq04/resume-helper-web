@@ -10,6 +10,12 @@ export const REQUEST_ID_HEADER = "X-Request-Id";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/+$/, "");
 
+/** 拼接 API 地址（用于 EventSource 等无法走 axios 的场景）。 */
+export function apiUrl(path: string) {
+  const normalized = path.startsWith("/") ? path : `/${path}`;
+  return `${API_BASE}${normalized}`;
+}
+
 /** OAuth 授权服务器端点地址（/oauth2/authorize、/oauth2/token 等），与 REST API 同源或同一后端。 */
 export function oauthUrl(path: string) {
   const normalized = path.startsWith("/") ? path : `/${path}`;

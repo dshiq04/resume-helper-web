@@ -71,6 +71,13 @@ export interface PublicProfile {
   resume: ResumeContent | Record<string, never>;
   resumes?: PublicResumeItem[];
   owner: boolean;
+  /** 账号状态：NORMAL 正常 / BANNED 已封禁 / CANCELLED 已注销（含停用） */
+  accountStatus?: "NORMAL" | "BANNED" | "CANCELLED";
+  accountStatusMessage?: string | null;
+  resumeCount?: number;
+  collectionCount?: number;
+  shareCount?: number;
+  jobFairCount?: number;
   collections: PublicCollectionItem[];
   shares: PublicShareItem[];
   jobFairs: PublicJobFairItem[];

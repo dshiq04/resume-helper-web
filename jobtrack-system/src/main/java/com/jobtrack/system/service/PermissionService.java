@@ -22,13 +22,16 @@ public interface PermissionService {
     String ADMIN_PERMISSIONS = "ADMIN_PERMISSIONS";
     /** 维护模式权限：开启/结束系统维护，维护期间普通账号无法登录与使用令牌。 */
     String ADMIN_MAINTENANCE = "ADMIN_MAINTENANCE";
+    /** 通知管理权限：发布、修改、删除通知并查看已读 / 未读用户。 */
+    String ADMIN_NOTIFICATIONS = "ADMIN_NOTIFICATIONS";
     /** 测试员权限：维护期间仍可登录、使用授权码与令牌。 */
     String TESTER = "TESTER";
 
     /** 所有管理员控制台权限编码。 */
     static List<String> adminConsolePermissions() {
         return List.of(ADMIN_CONSOLE, ADMIN_USERS, ADMIN_ONLINE,
-                ADMIN_OPERATIONS, ADMIN_PERMISSIONS, ADMIN_MAINTENANCE);
+                ADMIN_OPERATIONS, ADMIN_PERMISSIONS, ADMIN_MAINTENANCE,
+                ADMIN_NOTIFICATIONS);
     }
 
     /**

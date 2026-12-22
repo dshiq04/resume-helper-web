@@ -31,9 +31,11 @@ public class PublicProfileController {
     private final PublicProfileService publicProfileService;
 
     @Operation(summary = "查询公开个人主页", operationId = "getPublicProfile", description = """
-            按用户 ID 返回公开个人主页数据。用户不存在、已注销或已停用返回 404。
+            按用户 ID 返回公开个人主页数据。用户不存在返回 404；已封禁 / 已注销 / 已停用账号
+            通过 accountStatus 标记，简历、投递集、投递链接与招聘会均不返回数据且统计数为 0。
             resumes 返回全部已开启展示开关的结构化简历；本人访问时额外返回未展示的简历用于预览。
-            投递集 / 投递链接 / 招聘会仅返回公开且处于有效期内的条目。""")
+            投递集 / 投递链接 / 招聘会仅返回公开且处于有效期内的条目。
+            resumeCount / collectionCount / shareCount / jobFairCount 返回对应数量统计。""")
     @GetMapping("/{userId}")
     public Result<PublicProfileVO> get(
             @Parameter(description = "用户 ID", required = true)
