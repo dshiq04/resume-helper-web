@@ -6,8 +6,10 @@ import {
   Empty,
   Input,
   Popconfirm,
+  Select,
   Spin,
   Table,
+  Tag,
   Tooltip,
   type TableColumnsType,
 } from "antd";
@@ -20,8 +22,8 @@ import {
   ReloadOutlined,
 } from "@ant-design/icons";
 import { useNavigate } from "react-router-dom";
-import { jobFairApiFor } from "../api/jobFairs";
-import type { JobFair } from "../api/types";
+import { jobFairApiFor, jobFairShareUrl } from "../api/jobFairs";
+import type { JobFair, JobFairType } from "../api/types";
 import { JobFairFormDrawer } from "../components/JobFairFormDrawer";
 import { JobFairShareModal } from "../components/JobFairShareModal";
 import { JobFairStatusTag } from "../components/JobFairStatusTag";
@@ -53,6 +55,7 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
   const [query, setQuery] = useTableQuery({
     search: "",
     region: "",
+    type: "",
     page: 1,
     pageSize: 10,
   });
@@ -89,6 +92,7 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
           province: region.province || undefined,
           city: region.city || undefined,
           district: region.district || undefined,
+          type: (query.type || undefined) as JobFairType | undefined,
           page,
           pageSize,
         });
@@ -107,7 +111,7 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
         }
       }
     },
-    [api, message, page, pageSize, regionPath, search, setQuery],
+    [api, message, page, pageSize, query.type, regionPath, search, setQuery],
   );
 
   useEffect(() => {
@@ -125,6 +129,23 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
       message.success(t("jobFair.deleted"));
       setSelectedRowKeys((keys) => keys.filter((key) => key !== record.id));
       await load(true);
+    } catch (error) {
+      message.error(errorMessage(error));
+    }
+  };
+
+  const openPrivateLink = async (record: JobFair) => {
+    try {
+      let shareUuid = record.shareUuid;
+      if (!shareUuid) {
+        const share = await api.getShare(record.id);
+        shareUuid = share?.shareUuid;
+      }
+      if (!shareUuid) {
+        message.warning(t("jobFair.private.linkMissing"));
+        return;
+      }
+      window.open(jobFairShareUrl(shareUuid), "_blank", "noopener,noreferrer");
     } catch (error) {
       message.error(errorMessage(error));
     }
@@ -154,6 +175,17 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
           <strong>{value}</strong>
           <span className="muted">{record.remarks || t("common.none")}</span>
         </div>
+      ),
+    },
+    {
+      title: t("jobFair.column.type"),
+      dataIndex: "type",
+      width: 130,
+      align: "center",
+      render: (_: unknown, record) => (
+        <Tag color={record.type === "private" ? "purple" : "blue"}>
+          {t(`jobFair.type.${record.type === "private" ? "private" : "normal"}`)}
+        </Tag>
       ),
     },
     {
@@ -200,6 +232,38 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
       align: "center",
       fixed: "right",
       render: (_, record) => {
+        // 私人投递仅保留「打开链接」与「删除」两个操作，普通招聘会保持原有功能。
+        if (record.type === "private") {
+          return (
+            <div className="row-actions">
+              <Tooltip title={t("jobFair.private.openLink")}>
+                <Button
+                  type="text"
+                  size="small"
+                  icon={<LinkOutlined />}
+                  aria-label={t("jobFair.private.openLink")}
+                  onClick={() => void openPrivateLink(record)}
+                />
+              </Tooltip>
+              <Tooltip title={t("jobFair.private.delete")}>
+                <Popconfirm
+                  title={t("jobFair.deleteConfirm", { name: record.name })}
+                  onConfirm={() => void remove(record)}
+                  okText={t("common.confirm")}
+                  cancelText={t("common.cancel")}
+                >
+                  <Button
+                    type="text"
+                    size="small"
+                    danger
+                    icon={<DeleteOutlined />}
+                    aria-label={t("jobFair.private.delete")}
+                  />
+                </Popconfirm>
+              </Tooltip>
+            </div>
+          );
+        }
         const linkLocked = !adminUserId && Boolean(record.publicLinkEnabled);
         const editDisabled = record.status !== "not_started" || linkLocked;
         return (
@@ -348,6 +412,19 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
             setSelectedRowKeys([]);
           }}
         />
+        <Select
+          className="toolbar-select job-fair-type-filter"
+          value={query.type}
+          onChange={(value) => {
+            setQuery({ type: value, page: 1 });
+            setSelectedRowKeys([]);
+          }}
+          options={[
+            { value: "", label: t("jobFair.typeFilter.all") },
+            { value: "normal", label: t("jobFair.type.normal") },
+            { value: "private", label: t("jobFair.type.private") },
+          ]}
+        />
         <span className="toolbar-count">
           {total} {t("common.items")}
         </span>
@@ -382,6 +459,9 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
             rowSelection={{
               selectedRowKeys,
               onChange: setSelectedRowKeys,
+              getCheckboxProps: (record) => ({
+                disabled: record.type === "private",
+              }),
             }}
             pagination={{
               current: page,
@@ -399,7 +479,7 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
                 }
               },
             }}
-            scroll={{ x: 1300 }}
+            scroll={{ x: 1450 }}
           />
         </section>
       )}

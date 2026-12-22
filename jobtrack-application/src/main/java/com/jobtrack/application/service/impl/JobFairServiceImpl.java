@@ -40,6 +40,7 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * 招聘会与意向企业实现。
@@ -68,7 +69,7 @@ public class JobFairServiceImpl implements JobFairService {
 
     @Override
     public PageResult<JobFairVO> list(String search, String province, String city,
-                                      String district, int page, int pageSize) {
+                                      String district, String type, int page, int pageSize) {
         int currentPage = Math.max(page, 1);
         int currentSize = Math.min(Math.max(pageSize, 1), 100);
         String keyword = trimToNull(search);
@@ -76,8 +77,9 @@ public class JobFairServiceImpl implements JobFairService {
         String provinceFilter = trimToNull(province);
         String cityFilter = trimToNull(city);
         String districtFilter = trimToNull(district);
-        String key = cacheKey("list:v2", keyword, provinceFilter, cityFilter, districtFilter,
-                currentPage, currentSize);
+        String fairType = normalizeFairType(type);
+        String key = cacheKey("list:v4", keyword, provinceFilter, cityFilter, districtFilter,
+                fairType, currentPage, currentSize);
         Cache cache = cacheManager.getCache(CacheNames.JOB_FAIRS);
         PageResult<JobFairVO> cached = null;
         if (cache != null) {
@@ -114,15 +116,20 @@ public class JobFairServiceImpl implements JobFairService {
             if (districtFilter != null) {
                 query.eq(JobFair::getDistrict, districtFilter);
             }
+            if (fairType != null) {
+                query.eq(JobFair::getType, fairType);
+            }
             query.orderByDesc(JobFair::getCreatedAt);
 
             Page<JobFair> result = jobFairMapper.selectPage(
                     new Page<>(currentPage, currentSize), query);
-            Map<String, Boolean> shareEnabled = shareEnabledMap(result.getRecords());
+            Map<String, JobFairShare> shares = sharesByFair(result.getRecords());
             List<JobFairVO> items = new ArrayList<>();
             for (JobFair fair : result.getRecords()) {
                 JobFairVO vo = JobFairVO.of(fair, companyCountOf(fair), null);
-                vo.setPublicLinkEnabled(shareEnabled.getOrDefault(fair.getId(), false));
+                JobFairShare share = shares.get(fair.getId());
+                vo.setPublicLinkEnabled(share != null && Boolean.TRUE.equals(share.getEnabled()));
+                vo.setShareUuid(share == null ? null : share.getShareUuid());
                 items.add(vo);
             }
             cached = PageResult.of(items, result.getTotal(), currentPage, currentSize);
@@ -147,7 +154,7 @@ public class JobFairServiceImpl implements JobFairService {
     @Override
     public JobFairVO detail(String id) {
         Cache cache = cacheManager.getCache(CacheNames.JOB_FAIR_DETAIL);
-        String key = "detail:v1:" + id;
+        String key = "detail:v2:" + id;
         JobFairVO cached = null;
         if (cache != null) {
             try {
@@ -161,7 +168,8 @@ public class JobFairServiceImpl implements JobFairService {
             List<JobFairCompany> companies = companyMapper.selectList(
                     Wrappers.<JobFairCompany>lambdaQuery()
                             .eq(JobFairCompany::getJobFairId, fair.getId())
-                            .orderByAsc(JobFairCompany::getCreatedAt));
+                            .orderByAsc(JobFairCompany::getCreatedAt)
+                            .orderByAsc(JobFairCompany::getId));
             Map<String, List<JobFairCompanyPosition>> positionMap = positionsByCompany(companies);
             List<JobFairCompanyVO> companyVOs = new ArrayList<>();
             for (JobFairCompany company : companies) {
@@ -169,7 +177,11 @@ public class JobFairServiceImpl implements JobFairService {
                         positionMap.getOrDefault(company.getId(), List.of())));
             }
             JobFairVO vo = JobFairVO.of(fair, companyCountOf(fair), companyVOs);
-            vo.setPublicLinkEnabled(isPublicLinkEnabled(fair.getId()));
+            JobFairShare share = shareMapper.selectOne(Wrappers.<JobFairShare>lambdaQuery()
+                    .eq(JobFairShare::getTenantId, TenantContext.require())
+                    .eq(JobFairShare::getJobFairId, fair.getId()));
+            vo.setPublicLinkEnabled(share != null && Boolean.TRUE.equals(share.getEnabled()));
+            vo.setShareUuid(share == null ? null : share.getShareUuid());
             if (cache != null) {
                 try {
                     cache.put(key, vo);
@@ -195,6 +207,7 @@ public class JobFairServiceImpl implements JobFairService {
 
         JobFair fair = new JobFair();
         fair.setTenantId(TenantContext.require());
+        fair.setType(JobFair.TYPE_NORMAL);
         fair.setCompanyCount(0);
         applyFairFields(fair, request);
 
@@ -278,7 +291,8 @@ public class JobFairServiceImpl implements JobFairService {
         String normalizedRequestId = requestGuard.normalizeRequired(requestId);
         requestGuard.checkUnused(normalizedRequestId);
         JobFair fair = requireFair(id);
-        if (!ignorePublicLink) {
+        // 私人投递的链接始终启用但仅本人可见，删除时直接连同专属链接一起清理。
+        if (!ignorePublicLink && !JobFair.TYPE_PRIVATE.equals(fair.getType())) {
             assertPublicLinkDisabled(fair.getId());
         }
         deleteFairData(fair);
@@ -321,9 +335,13 @@ public class JobFairServiceImpl implements JobFairService {
             }
         }
         if (!ignorePublicLink) {
-            Map<String, Boolean> shareEnabled = shareEnabledMap(fairs);
+            Map<String, JobFairShare> shares = sharesByFair(fairs);
             for (JobFair fair : fairs) {
-                if (Boolean.TRUE.equals(shareEnabled.get(fair.getId()))) {
+                if (JobFair.TYPE_PRIVATE.equals(fair.getType())) {
+                    continue;
+                }
+                JobFairShare share = shares.get(fair.getId());
+                if (share != null && Boolean.TRUE.equals(share.getEnabled())) {
                     throw BusinessException.conflict(ErrorCodes.JOB_FAIR_PUBLIC_LINK_ENABLED,
                             "所选招聘会中存在已开启的公开链接，请先关闭链接后再删除");
                 }
@@ -371,7 +389,8 @@ public class JobFairServiceImpl implements JobFairService {
                         .or().like(JobFairCompany::getRemark, keyword));
             }
         }
-        query.orderByAsc(JobFairCompany::getCreatedAt);
+        query.orderByAsc(JobFairCompany::getCreatedAt)
+                .orderByAsc(JobFairCompany::getId);
         List<JobFairCompany> companies = companyMapper.selectList(query);
         Map<String, List<JobFairCompanyPosition>> positionMap = positionsByCompany(companies);
         List<JobFairCompanyVO> result = new ArrayList<>();
@@ -411,6 +430,8 @@ public class JobFairServiceImpl implements JobFairService {
 
         JobFairCompany company = new JobFairCompany();
         company.setTenantId(TenantContext.require());
+        company.setType(fairTypeOf(fair));
+        company.setIsFaired(false);
         company.setJobFairId(fair.getId());
         applyCompanyFields(company, request);
 
@@ -519,6 +540,100 @@ public class JobFairServiceImpl implements JobFairService {
                 "job_fair.company.delete");
     }
 
+    @Override
+    @Transactional
+    @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY,
+            CacheNames.JOB_FAIRS, CacheNames.JOB_FAIR_DETAIL, CacheNames.JOB_FAIR_COMPANIES,
+            CacheNames.JOB_FAIR_SHARE}, allEntries = true)
+    public JobFairCompanyVO setCompanyFaired(String id, String companyId, boolean faired,
+                                             String requestId) {
+        String normalizedRequestId = requestGuard.normalizeRequired(requestId);
+        requestGuard.checkUnused(normalizedRequestId);
+        JobFair fair = requireFair(id);
+        assertPrivateFair(fair);
+        JobFairCompany company = requireCompany(companyId, fair.getId());
+        LocalDateTime now = LocalDateTime.now();
+        company.setIsFaired(faired);
+        company.setUpdatedAt(now);
+        int updated = companyMapper.updateById(company);
+        if (updated != 1) {
+            throw BusinessException.internal(ErrorCodes.JOB_FAIR_COMPANY_UPDATE_FAILED,
+                    "企业投递状态更新失败，已回滚");
+        }
+        companyPositionMapper.update(null, Wrappers.<JobFairCompanyPosition>lambdaUpdate()
+                .eq(JobFairCompanyPosition::getCompanyId, company.getId())
+                .set(JobFairCompanyPosition::getIsFaired, faired)
+                .set(JobFairCompanyPosition::getUpdatedAt, now));
+        requestGuard.record(normalizedRequestId, "job_fair_company", company.getId(),
+                faired ? "job_fair.company.faired" : "job_fair.company.unfaired");
+        List<JobFairCompanyPosition> positions = companyPositionMapper.selectList(
+                Wrappers.<JobFairCompanyPosition>lambdaQuery()
+                        .eq(JobFairCompanyPosition::getCompanyId, company.getId())
+                        .orderByAsc(JobFairCompanyPosition::getSortOrder)
+                        .orderByAsc(JobFairCompanyPosition::getCreatedAt)
+                        .orderByAsc(JobFairCompanyPosition::getId));
+        return JobFairCompanyVO.of(company, positions);
+    }
+
+    @Override
+    @Transactional
+    @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY,
+            CacheNames.JOB_FAIRS, CacheNames.JOB_FAIR_DETAIL, CacheNames.JOB_FAIR_COMPANIES,
+            CacheNames.JOB_FAIR_SHARE}, allEntries = true)
+    public JobFairCompanyVO setPositionFaired(String id, String companyId, String positionId,
+                                              boolean faired, String requestId) {
+        String normalizedRequestId = requestGuard.normalizeRequired(requestId);
+        requestGuard.checkUnused(normalizedRequestId);
+        JobFair fair = requireFair(id);
+        assertPrivateFair(fair);
+        JobFairCompany company = requireCompany(companyId, fair.getId());
+        if (positionId == null || positionId.isBlank()) {
+            throw BusinessException.badRequest(ErrorCodes.INVALID_ID, "意向岗位编号不正确");
+        }
+        JobFairCompanyPosition position = companyPositionMapper.selectById(positionId);
+        if (position == null
+                || !company.getId().equals(position.getCompanyId())
+                || !fair.getId().equals(position.getJobFairId())) {
+            throw BusinessException.notFound(ErrorCodes.JOB_FAIR_COMPANY_NOT_FOUND,
+                    "意向岗位不存在或不属于该企业");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        position.setIsFaired(faired);
+        position.setUpdatedAt(now);
+        int updated = companyPositionMapper.updateById(position);
+        if (updated != 1) {
+            throw BusinessException.internal(ErrorCodes.JOB_FAIR_COMPANY_UPDATE_FAILED,
+                    "岗位投递状态更新失败，已回滚");
+        }
+        List<JobFairCompanyPosition> positions = companyPositionMapper.selectList(
+                Wrappers.<JobFairCompanyPosition>lambdaQuery()
+                        .eq(JobFairCompanyPosition::getCompanyId, company.getId())
+                        .orderByAsc(JobFairCompanyPosition::getSortOrder)
+                        .orderByAsc(JobFairCompanyPosition::getCreatedAt)
+                        .orderByAsc(JobFairCompanyPosition::getId));
+        boolean allFaired = !positions.isEmpty()
+                && positions.stream().allMatch(item -> Boolean.TRUE.equals(item.getIsFaired()));
+        if (!Objects.equals(Boolean.TRUE.equals(company.getIsFaired()), allFaired)) {
+            company.setIsFaired(allFaired);
+            company.setUpdatedAt(now);
+            int companyUpdated = companyMapper.updateById(company);
+            if (companyUpdated != 1) {
+                throw BusinessException.internal(ErrorCodes.JOB_FAIR_COMPANY_UPDATE_FAILED,
+                        "企业投递状态同步失败，已回滚");
+            }
+        }
+        requestGuard.record(normalizedRequestId, "job_fair_company", company.getId(),
+                faired ? "job_fair.position.faired" : "job_fair.position.unfaired");
+        return JobFairCompanyVO.of(company, positions);
+    }
+
+    private void assertPrivateFair(JobFair fair) {
+        if (!JobFair.TYPE_PRIVATE.equals(fair.getType())) {
+            throw BusinessException.badRequest(ErrorCodes.JOB_FAIR_PRIVATE_NOT_SUPPORTED,
+                    "只有私人投递支持标记投递状态");
+        }
+    }
+
     /** 公开链接启用或招聘会开始后（含进行中与已结束）不允许新增、修改意向企业。 */
     private void assertCompanyEditable(JobFair fair, boolean ignorePublicLink) {
         if (!ignorePublicLink && isPublicLinkEnabled(fair.getId())) {
@@ -622,6 +737,8 @@ public class JobFairServiceImpl implements JobFairService {
         for (JobFairPositionDTO item : positions) {
             JobFairCompanyPosition position = new JobFairCompanyPosition();
             position.setTenantId(TenantContext.require());
+            position.setType(fairTypeOf(fair));
+            position.setIsFaired(false);
             position.setJobFairId(fair.getId());
             position.setCompanyId(company.getId());
             position.setPosition(item.getPosition());
@@ -698,7 +815,8 @@ public class JobFairServiceImpl implements JobFairService {
                 Wrappers.<JobFairCompanyPosition>lambdaQuery()
                         .in(JobFairCompanyPosition::getCompanyId, companyIds)
                         .orderByAsc(JobFairCompanyPosition::getSortOrder)
-                        .orderByAsc(JobFairCompanyPosition::getCreatedAt));
+                        .orderByAsc(JobFairCompanyPosition::getCreatedAt)
+                        .orderByAsc(JobFairCompanyPosition::getId));
         for (JobFairCompanyPosition position : positions) {
             result.computeIfAbsent(position.getCompanyId(), key -> new ArrayList<>())
                     .add(position);
@@ -741,9 +859,9 @@ public class JobFairServiceImpl implements JobFairService {
         return share != null && Boolean.TRUE.equals(share.getEnabled());
     }
 
-    /** 批量查询当前租户下指定招聘会的公开链接启用状态。 */
-    private Map<String, Boolean> shareEnabledMap(List<JobFair> fairs) {
-        Map<String, Boolean> result = new HashMap<>();
+    /** 批量查询当前租户下指定招聘会的公开 / 私人链接设置。 */
+    private Map<String, JobFairShare> sharesByFair(List<JobFair> fairs) {
+        Map<String, JobFairShare> result = new HashMap<>();
         if (fairs == null || fairs.isEmpty()) {
             return result;
         }
@@ -760,9 +878,30 @@ public class JobFairServiceImpl implements JobFairService {
                 .eq(JobFairShare::getTenantId, TenantContext.require())
                 .in(JobFairShare::getJobFairId, ids));
         for (JobFairShare share : shares) {
-            result.put(share.getJobFairId(), Boolean.TRUE.equals(share.getEnabled()));
+            result.put(share.getJobFairId(), share);
         }
         return result;
+    }
+
+    /** 列表默认返回全部类型；显式传 normal / private 时按类型过滤。 */
+    private String normalizeFairType(String type) {
+        String value = trimToNull(type);
+        if (value == null || "all".equalsIgnoreCase(value)) {
+            return null;
+        }
+        if (JobFair.TYPE_NORMAL.equalsIgnoreCase(value)) {
+            return JobFair.TYPE_NORMAL;
+        }
+        if (JobFair.TYPE_PRIVATE.equalsIgnoreCase(value)) {
+            return JobFair.TYPE_PRIVATE;
+        }
+        throw BusinessException.badRequest(ErrorCodes.INVALID_PARAMS,
+                "招聘会类型只能是 normal 或 private");
+    }
+
+    private String fairTypeOf(JobFair fair) {
+        return JobFair.TYPE_PRIVATE.equals(fair.getType())
+                ? JobFair.TYPE_PRIVATE : JobFair.TYPE_NORMAL;
     }
 
     private JobFair requireFair(String id) {
@@ -793,11 +932,14 @@ public class JobFairServiceImpl implements JobFairService {
     }
 
     private void deleteFairData(JobFair fair) {
-        // 先清理子表再删招聘会；招聘会删除失败会连同子表一起回滚。
+        // 先清理子表与专属链接再删招聘会；招聘会删除失败会连同子表一起回滚。
         companyPositionMapper.delete(Wrappers.<JobFairCompanyPosition>lambdaQuery()
                 .eq(JobFairCompanyPosition::getJobFairId, fair.getId()));
         companyMapper.delete(Wrappers.<JobFairCompany>lambdaQuery()
                 .eq(JobFairCompany::getJobFairId, fair.getId()));
+        shareMapper.delete(Wrappers.<JobFairShare>lambdaQuery()
+                .eq(JobFairShare::getTenantId, TenantContext.require())
+                .eq(JobFairShare::getJobFairId, fair.getId()));
         int deleted = jobFairMapper.deleteById(fair.getId());
         if (deleted != 1) {
             throw BusinessException.internal(ErrorCodes.JOB_FAIR_DELETE_FAILED,

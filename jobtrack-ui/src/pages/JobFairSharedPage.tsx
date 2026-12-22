@@ -1,24 +1,43 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { App as AntdApp, Button, Empty, Input, Spin, Table, type TableColumnsType } from "antd";
-import { ArrowLeftOutlined, LockOutlined } from "@ant-design/icons";
+import { useCallback, useEffect, useState } from "react";
+import {
+  App as AntdApp,
+  Button,
+  Empty,
+  Input,
+  Spin,
+  Table,
+  Tag,
+  Tooltip,
+  type TableColumnsType,
+} from "antd";
+import {
+  ArrowLeftOutlined,
+  CheckCircleOutlined,
+  EyeOutlined,
+  LockOutlined,
+  UserAddOutlined,
+} from "@ant-design/icons";
 import { useNavigate, useParams } from "react-router-dom";
-import { jobFairPublicApi } from "../api/jobFairs";
-import { visitorId as getVisitorId } from "../api/share";
-import type { JobFairCompany, JobFairPublicView } from "../api/types";
 import { ApiError } from "../api/client";
+import { jobFairApi, jobFairPublicApi } from "../api/jobFairs";
+import { visitorId as getVisitorId } from "../api/share";
+import type { JobFairCompany, JobFairPosition, JobFairPublicView } from "../api/types";
 import { JobFairCommentSection } from "../components/JobFairCommentSection";
 import { JobFairCompanyViewModal } from "../components/JobFairCompanyViewModal";
 import { JobFairPositionTags } from "../components/JobFairPositionTags";
 import { JobFairPrintButton } from "../components/JobFairPrintButton";
 import { JobFairStatusTag } from "../components/JobFairStatusTag";
 import { PageHeader } from "../components/PageHeader";
+import { PrivateDeliveryModal } from "../components/PrivateDeliveryModal";
 import { StandaloneShell } from "../components/StandaloneHeader";
+import { useAuth } from "../context/AuthContext";
 import { useTableQuery } from "../hooks/useTableQuery";
 import { useI18n } from "../i18n";
 import { errorMessage } from "../utils/errors";
 import { formatDate } from "../utils/format";
+import { uuidv4 } from "../utils/uuid";
 
-type Phase = "loading" | "password" | "content" | "denied";
+type Phase = "loading" | "password" | "login" | "content" | "denied";
 
 /**
  * 招聘会公开页（只读）：/job-fair-share/{uuid}。
@@ -29,13 +48,11 @@ type Phase = "loading" | "password" | "content" | "denied";
 export function JobFairSharedPage() {
   const { t } = useI18n();
   const { message } = AntdApp.useApp();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const params = useParams<{ uuid: string }>();
   const uuid = params.uuid ?? "";
-  const initialPassword = useMemo(
-    () => new URLSearchParams(window.location.search).get("password") ?? "",
-    [],
-  );
+  const initialPassword = new URLSearchParams(window.location.search).get("password") ?? "";
   const [view, setView] = useState<JobFairPublicView | null>(null);
   const [phase, setPhase] = useState<Phase>("loading");
   const [gateError, setGateError] = useState("");
@@ -43,6 +60,8 @@ export function JobFairSharedPage() {
   const [passwordInput, setPasswordInput] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [viewingCompany, setViewingCompany] = useState<JobFairCompany | null>(null);
+  const [privateModalOpen, setPrivateModalOpen] = useState(false);
+  const [fairedSaving, setFairedSaving] = useState<string | null>(null);
   // 意向企业分页与地址栏同步，刷新或复制链接后仍停留在同一页。
   // password 一并纳入 URL 同步，翻页时不会丢失未公开链接的访问密码。
   const [query, setQuery] = useTableQuery({ page: 1, pageSize: 10, password: "" });
@@ -70,6 +89,10 @@ export function JobFairSharedPage() {
         setPhase("content");
         syncPasswordToUrl(pwd);
       } catch (error) {
+        if (error instanceof ApiError && error.code === "job_fair_private_login_required") {
+          setPhase("login");
+          return;
+        }
         if (!pwd && error instanceof ApiError && error.status === 401) {
           setPhase("password");
           return;
@@ -89,6 +112,11 @@ export function JobFairSharedPage() {
   const reload = useCallback(() => {
     void load(password, true);
   }, [load, password]);
+
+  useEffect(() => {
+    setViewingCompany(null);
+    setPrivateModalOpen(false);
+  }, [uuid]);
 
   // 分享内容变化导致当前页超出总页数时，回退到最后一页。
   useEffect(() => {
@@ -125,58 +153,170 @@ export function JobFairSharedPage() {
     }
   };
 
-  const companyColumns = useMemo<TableColumnsType<JobFairCompany>>(
-    () => [
+  const isPrivate = view?.jobFair.type === "private";
+
+  const updateCompany = useCallback((updated: JobFairCompany) => {
+    setView((previous) => {
+      if (!previous) {
+        return previous;
+      }
+      const companies = previous.jobFair.companies ?? [];
+      return {
+        ...previous,
+        jobFair: {
+          ...previous.jobFair,
+          companies: companies.map((item) => (item.id === updated.id ? updated : item)),
+        },
+      };
+    });
+    setViewingCompany((previous) => (previous?.id === updated.id ? updated : previous));
+  }, []);
+
+  const togglePositionFaired = async (
+    company: JobFairCompany,
+    position: JobFairPosition,
+    next: boolean,
+  ) => {
+    if (!view || !position.id) {
+      return;
+    }
+    setFairedSaving(position.id);
+    try {
+      const updated = await jobFairApi.setPositionFaired(
+        view.jobFair.id,
+        company.id,
+        position.id,
+        next,
+        uuidv4(),
+      );
+      updateCompany(updated);
+      message.success(
+        next ? t("jobFair.private.markedDone") : t("jobFair.private.markedUndone"),
+      );
+    } catch (error) {
+      message.error(errorMessage(error));
+    } finally {
+      setFairedSaving(null);
+    }
+  };
+
+  const toggleCompanyFaired = async (company: JobFairCompany, next: boolean) => {
+    if (!view) {
+      return;
+    }
+    setFairedSaving(company.id);
+    try {
+      const updated = await jobFairApi.setCompanyFaired(
+        view.jobFair.id,
+        company.id,
+        next,
+        uuidv4(),
+      );
+      updateCompany(updated);
+      message.success(
+        next ? t("jobFair.private.markedDone") : t("jobFair.private.markedUndone"),
+      );
+    } catch (error) {
+      message.error(errorMessage(error));
+    } finally {
+      setFairedSaving(null);
+    }
+  };
+
+  const companyColumns: TableColumnsType<JobFairCompany> = [
+    {
+      title: t("jobFair.detail.companyName"),
+      dataIndex: "companyName",
+      width: 240,
+      render: (value: string, record) => (
+        <button
+          type="button"
+          className="job-fair-company-link"
+          onClick={() => setViewingCompany(record)}
+          title={t("jobFair.detail.viewCompany")}
+        >
+          {value}
+        </button>
+      ),
+    },
+    { title: t("jobFair.detail.booth"), dataIndex: "booth", width: 110 },
+    {
+      title: t("jobFair.detail.industry"),
+      dataIndex: "industry",
+      width: 150,
+      render: (value?: string) => value || "—",
+    },
+    {
+      title: t("jobFair.detail.position"),
+      dataIndex: "positions",
+      width: 300,
+      render: (_, record) => (
+        <JobFairPositionTags
+          positions={record.positions}
+          fallback={record.position}
+          empty={t("common.none")}
+        />
+      ),
+    },
+    {
+      title: t("jobFair.detail.contact"),
+      dataIndex: "contact",
+      width: 130,
+      render: (value?: string) => value || "—",
+    },
+    {
+      title: t("jobFair.detail.remark"),
+      dataIndex: "remark",
+      width: 220,
+      ellipsis: true,
+      render: (value?: string) => value || "—",
+    },
+  ];
+
+  if (isPrivate) {
+    companyColumns.push(
       {
-        title: t("jobFair.detail.companyName"),
-        dataIndex: "companyName",
-        width: 240,
-        render: (value: string, record) => (
-          <button
-            type="button"
-            className="job-fair-company-link"
-            onClick={() => setViewingCompany(record)}
-            title={t("jobFair.detail.viewCompany")}
-          >
-            {value}
-          </button>
-        ),
-      },
-      { title: t("jobFair.detail.booth"), dataIndex: "booth", width: 110 },
-      {
-        title: t("jobFair.detail.industry"),
-        dataIndex: "industry",
-        width: 150,
-        render: (value?: string) => value || "—",
-      },
-      {
-        title: t("jobFair.detail.position"),
-        dataIndex: "positions",
-        width: 300,
+        title: t("jobFair.private.statusTitle"),
+        dataIndex: "isFaired",
+        width: 140,
+        align: "center",
         render: (_, record) => (
-          <JobFairPositionTags
-            positions={record.positions}
-            fallback={record.position}
-            empty={t("common.none")}
-          />
+          <Tag color={record.isFaired ? "green" : "default"}>
+            {record.isFaired ? t("jobFair.private.faired") : t("jobFair.private.notFaired")}
+          </Tag>
         ),
       },
       {
-        title: t("jobFair.detail.contact"),
-        dataIndex: "contact",
-        width: 130,
-        render: (value?: string) => value || "—",
+        title: t("jobFair.column.operations"),
+        width: 240,
+        align: "center",
+        fixed: "right",
+        render: (_, record) => (
+          <div className="row-actions job-fair-private-actions">
+            <Button
+              size="small"
+              icon={<EyeOutlined />}
+              onClick={() => setViewingCompany(record)}
+            >
+              {t("jobFair.private.view")}
+            </Button>
+            <Tooltip title={t("jobFair.private.markDoneHint")}>
+              <Button
+                size="small"
+                type={record.isFaired ? "default" : "primary"}
+                ghost={Boolean(record.isFaired)}
+                icon={record.isFaired ? <CheckCircleOutlined /> : undefined}
+                loading={fairedSaving === record.id}
+                onClick={() => void toggleCompanyFaired(record, !record.isFaired)}
+              >
+                {record.isFaired ? t("jobFair.private.faired") : t("jobFair.private.markDone")}
+              </Button>
+            </Tooltip>
+          </div>
+        ),
       },
-      {
-        title: t("jobFair.detail.remark"),
-        dataIndex: "remark",
-        width: 220,
-        ellipsis: true,
-        render: (value?: string) => value || "—",
-      },
-    ],
-    [t],
-  );
+    );
+  }
 
   if (phase === "loading") {
     return (
@@ -209,6 +349,29 @@ export function JobFairSharedPage() {
             onClick={() => void submitPassword()}
           >
             {t("jobFair.public.enter")}
+          </Button>
+        </div>
+      </StandaloneShell>
+    );
+  }
+
+  if (phase === "login") {
+    const next = `${window.location.pathname}${window.location.search}`;
+    return (
+      <StandaloneShell title={t("nav.jobFairs")}>
+        <div className="share-gate">
+          <LockOutlined className="share-gate-icon" />
+          <h1>{t("jobFair.private.loginTitle")}</h1>
+          <p>{t("jobFair.private.loginHint")}</p>
+          <Button
+            type="primary"
+            size="large"
+            onClick={() => navigate(`/login?next=${encodeURIComponent(next)}`)}
+          >
+            {t("jobFair.public.login")}
+          </Button>
+          <Button icon={<ArrowLeftOutlined />} onClick={() => navigate("/dashboard")}>
+            {t("common.back")}
           </Button>
         </div>
       </StandaloneShell>
@@ -252,11 +415,30 @@ export function JobFairSharedPage() {
           actions={
             <>
               <JobFairPrintButton fair={fair} />
+              {isPrivate && <Tag color="purple">{t("jobFair.private.tag")}</Tag>}
               <JobFairStatusTag status={fair.status} />
+              {!isPrivate && (
+                <Button
+                  type="primary"
+                  icon={<UserAddOutlined />}
+                  onClick={() => {
+                    if (!user) {
+                      const next = `${window.location.pathname}${window.location.search}`;
+                      navigate(`/login?next=${encodeURIComponent(next)}`);
+                      return;
+                    }
+                    setPrivateModalOpen(true);
+                  }}
+                >
+                  {t("jobFair.private.add")}
+                </Button>
+              )}
             </>
           }
         />
-        <p className="public-share-readonly">{t("jobFair.public.readonly")}</p>
+        <p className="public-share-readonly">
+          {isPrivate ? t("jobFair.private.pageHint") : t("jobFair.public.readonly")}
+        </p>
 
         <section className="job-fair-info">
           <div className="job-fair-info-grid">
@@ -290,7 +472,9 @@ export function JobFairSharedPage() {
         <section className="public-share-section">
           <div className="panel-title-row">
             <h2>{t("jobFair.detail.companies")}</h2>
-            <span className="muted">{t("jobFair.detail.companiesHint")}</span>
+            <span className="muted">
+              {isPrivate ? t("jobFair.private.companiesHint") : t("jobFair.detail.companiesHint")}
+            </span>
           </div>
           {companies.length === 0 ? (
             <Empty
@@ -324,14 +508,14 @@ export function JobFairSharedPage() {
                     }
                   },
                 }}
-                scroll={{ x: 1150 }}
+                scroll={{ x: isPrivate ? 1450 : 1150 }}
               />
             </div>
           )}
         </section>
 
-        {/* 未开放评论时整块评论区不渲染。 */}
-        {view.allowComment && (
+        {/* 未开放评论或私人投递时整块评论区不渲染。 */}
+        {!isPrivate && view.allowComment && (
           <JobFairCommentSection
             shareUuid={uuid}
             password={password || undefined}
@@ -345,7 +529,28 @@ export function JobFairSharedPage() {
         open={Boolean(viewingCompany)}
         company={viewingCompany}
         onClose={() => setViewingCompany(null)}
+        privateMode={isPrivate}
+        saving={Boolean(fairedSaving)}
+        onTogglePosition={(position, next) => {
+          if (!viewingCompany) {
+            return;
+          }
+          return togglePositionFaired(viewingCompany, position, next);
+        }}
       />
+      {!isPrivate && (
+        <PrivateDeliveryModal
+          open={privateModalOpen}
+          shareUuid={uuid}
+          password={password || undefined}
+          companies={companies}
+          onClose={() => setPrivateModalOpen(false)}
+          onCreated={(created) => {
+            setPrivateModalOpen(false);
+            navigate(`/job-fair-share/${created.shareUuid}`);
+          }}
+        />
+      )}
     </StandaloneShell>
   );
 }

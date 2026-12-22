@@ -185,7 +185,7 @@ public class PublicProfileService {
                         .orderByDesc(JobFairShare::getCreatedAt));
         for (JobFairShare share : shares) {
             JobFair fair = jobFairMapper.selectById(share.getJobFairId());
-            if (fair == null) {
+            if (fair == null || JobFair.TYPE_PRIVATE.equals(fair.getType())) {
                 continue;
             }
             PublicProfileVO.PublicJobFairVO item = new PublicProfileVO.PublicJobFairVO();

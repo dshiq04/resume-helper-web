@@ -4,9 +4,11 @@ import com.jobtrack.application.pojo.dto.IdsDTO;
 import com.jobtrack.application.pojo.dto.JobFairCompanyCreateDTO;
 import com.jobtrack.application.pojo.dto.JobFairCompanyUpdateDTO;
 import com.jobtrack.application.pojo.dto.JobFairCreateDTO;
+import com.jobtrack.application.pojo.dto.JobFairFairedDTO;
 import com.jobtrack.application.pojo.dto.JobFairShareSettingsDTO;
 import com.jobtrack.application.pojo.dto.JobFairShareStatusDTO;
 import com.jobtrack.application.pojo.dto.JobFairUpdateDTO;
+import com.jobtrack.application.pojo.dto.PrivateJobFairCreateDTO;
 import com.jobtrack.application.pojo.vo.JobFairCompanyVO;
 import com.jobtrack.application.pojo.vo.JobFairShareVO;
 import com.jobtrack.application.pojo.vo.JobFairVO;
@@ -77,12 +79,14 @@ public class JobFairController {
             @RequestParam(required = false) String city,
             @Parameter(description = "区县筛选，例如：新抚区")
             @RequestParam(required = false) String district,
+            @Parameter(description = "类型筛选：不传或 all 返回全部 / normal 普通招聘会 / private 私人投递")
+            @RequestParam(required = false) String type,
             @Parameter(description = "页码，从 1 开始", example = "1")
             @RequestParam(defaultValue = "1") int page,
             @Parameter(description = "每页条数，最大 100", example = "10")
             @RequestParam(defaultValue = "10") int pageSize) {
         return Result.success(jobFairService.list(
-                search, province, city, district, page, pageSize));
+                search, province, city, district, type, page, pageSize));
     }
 
     @Operation(summary = "查看招聘会详情", operationId = "getJobFair", description = """
@@ -198,6 +202,45 @@ public class JobFairController {
             @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId) {
         jobFairService.deleteCompany(id, companyId, requestId);
         return Result.success(Map.of("deleted", 1));
+    }
+
+    @Operation(summary = "加入私人投递", operationId = "createPrivateJobFair", description = """
+            从公开招聘会公开链接中选择若干意向企业，复制生成一条 type=private 的招聘会、
+            对应的企业与岗位（均默认 is_faired=0 未投递），并生成一条仅本人登录后可查看的专属链接。
+            原公开招聘会数据保持不变。""")
+    @PostMapping("/private-deliveries")
+    public Result<JobFairShareVO> createPrivateDelivery(
+            @Parameter(hidden = true)
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
+            @Valid @RequestBody PrivateJobFairCreateDTO request) {
+        return Result.success(jobFairShareService.createPrivateDelivery(request, requestId));
+    }
+
+    @Operation(summary = "标记私人投递企业是否投递完毕", operationId = "setJobFairCompanyFaired",
+            description = "仅私人投递招聘会可用：将企业及其全部岗位同步标记为投递完毕或未投递。")
+    @PatchMapping("/{id}/companies/{companyId}/faired")
+    public Result<JobFairCompanyVO> setCompanyFaired(
+            @Parameter(description = "招聘会 ID", required = true) @PathVariable String id,
+            @Parameter(description = "意向企业 ID", required = true) @PathVariable String companyId,
+            @Parameter(hidden = true)
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
+            @Valid @RequestBody JobFairFairedDTO request) {
+        return Result.success(jobFairService.setCompanyFaired(
+                id, companyId, Boolean.TRUE.equals(request.getIsFaired()), requestId));
+    }
+
+    @Operation(summary = "标记私人投递岗位是否投递完毕", operationId = "setJobFairPositionFaired",
+            description = "仅私人投递招聘会可用：标记单个岗位是否投递完毕，并同步企业的整体投递状态。")
+    @PatchMapping("/{id}/companies/{companyId}/positions/{positionId}/faired")
+    public Result<JobFairCompanyVO> setPositionFaired(
+            @Parameter(description = "招聘会 ID", required = true) @PathVariable String id,
+            @Parameter(description = "意向企业 ID", required = true) @PathVariable String companyId,
+            @Parameter(description = "意向岗位 ID", required = true) @PathVariable String positionId,
+            @Parameter(hidden = true)
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
+            @Valid @RequestBody JobFairFairedDTO request) {
+        return Result.success(jobFairService.setPositionFaired(
+                id, companyId, positionId, Boolean.TRUE.equals(request.getIsFaired()), requestId));
     }
 
     @Operation(summary = "查询招聘会公开链接", operationId = "getJobFairShare", description = """

@@ -10,6 +10,7 @@ import com.jobtrack.application.mapper.JobFairShareMapper;
 import com.jobtrack.application.pojo.dto.JobFairCommentDTO;
 import com.jobtrack.application.pojo.dto.JobFairReactionDTO;
 import com.jobtrack.application.pojo.dto.JobFairShareSettingsDTO;
+import com.jobtrack.application.pojo.dto.PrivateJobFairCreateDTO;
 import com.jobtrack.application.pojo.po.JobFair;
 import com.jobtrack.application.pojo.po.CommentRecord;
 import com.jobtrack.application.pojo.po.JobFairCompany;
@@ -36,7 +37,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -172,7 +175,8 @@ public class JobFairShareServiceImpl implements JobFairShareService {
             List<JobFairCompany> companies = companyMapper.selectList(
                     Wrappers.<JobFairCompany>lambdaQuery()
                             .eq(JobFairCompany::getJobFairId, fair.getId())
-                            .orderByAsc(JobFairCompany::getCreatedAt));
+                            .orderByAsc(JobFairCompany::getCreatedAt)
+                            .orderByAsc(JobFairCompany::getId));
             Map<String, List<JobFairCompanyPosition>> positionMap = new LinkedHashMap<>();
             if (!companies.isEmpty()) {
                 List<String> companyIds = new ArrayList<>();
@@ -187,7 +191,8 @@ public class JobFairShareServiceImpl implements JobFairShareService {
                                     Wrappers.<JobFairCompanyPosition>lambdaQuery()
                                             .in(JobFairCompanyPosition::getCompanyId, companyIds)
                                             .orderByAsc(JobFairCompanyPosition::getSortOrder)
-                                            .orderByAsc(JobFairCompanyPosition::getCreatedAt));
+                                            .orderByAsc(JobFairCompanyPosition::getCreatedAt)
+                                            .orderByAsc(JobFairCompanyPosition::getId));
                     for (JobFairCompanyPosition position : positions) {
                         positionMap.computeIfAbsent(position.getCompanyId(),
                                 key -> new ArrayList<>()).add(position);
@@ -435,6 +440,41 @@ public class JobFairShareServiceImpl implements JobFairShareService {
     }
 
     private JobFairShareCache.Snapshot requireValidShare(String shareUuid, String password) {
+        JobFairShareCache.Snapshot share = requireShareSnapshot(shareUuid);
+        JobFair fair = loadFairForShare(share);
+        if (JobFair.TYPE_PRIVATE.equals(fair.getType())) {
+            // 私人投递链接不设置访问密码，但只允许创建者本人登录后查看。
+            AuthPrincipal principal = SecurityUtils.authenticated() ? SecurityUtils.current() : null;
+            if (principal == null) {
+                throw BusinessException.unauthorized(ErrorCodes.JOB_FAIR_PRIVATE_LOGIN_REQUIRED,
+                        "私人投递链接需要登录后查看");
+            }
+            if (!share.getTenantId().equals(principal.tenantId())) {
+                throw BusinessException.forbidden(ErrorCodes.JOB_FAIR_PRIVATE_FORBIDDEN,
+                        "无权查看该私人投递链接");
+            }
+            return share;
+        }
+        if (!Boolean.TRUE.equals(share.getIsPublic())) {
+            String expected = share.getPassword();
+            if (expected == null || expected.isBlank()) {
+                throw BusinessException.forbidden(ErrorCodes.SHARE_PASSWORD_REQUIRED,
+                        "该分享链接需要访问密码");
+            }
+            if (password == null || password.isEmpty()) {
+                throw BusinessException.unauthorized(ErrorCodes.SHARE_PASSWORD_REQUIRED,
+                        "请输入访问密码");
+            }
+            if (!expected.equals(password)) {
+                throw BusinessException.forbidden(ErrorCodes.SHARE_PASSWORD_INCORRECT,
+                        "访问密码不正确");
+            }
+        }
+        return share;
+    }
+
+    /** 读取链接快照并校验启用状态与有效期。 */
+    private JobFairShareCache.Snapshot requireShareSnapshot(String shareUuid) {
         if (shareUuid == null || shareUuid.isBlank()) {
             throw BusinessException.notFound(ErrorCodes.JOB_FAIR_SHARE_NOT_FOUND, "分享链接不存在");
         }
@@ -460,22 +500,188 @@ public class JobFairShareServiceImpl implements JobFairShareService {
         if (share.getEndAt() != null && now.isAfter(share.getEndAt())) {
             throw BusinessException.forbidden(ErrorCodes.LINK_EXPIRED, "分享链接已过期");
         }
-        if (!Boolean.TRUE.equals(share.getIsPublic())) {
-            String expected = share.getPassword();
-            if (expected == null || expected.isBlank()) {
-                throw BusinessException.forbidden(ErrorCodes.SHARE_PASSWORD_REQUIRED,
-                        "该分享链接需要访问密码");
+        return share;
+    }
+
+    /** 在链接所属租户下读取招聘会，读取完成后恢复原租户上下文。 */
+    private JobFair loadFairForShare(JobFairShareCache.Snapshot share) {
+        String previousTenant = TenantContext.get();
+        try {
+            TenantContext.set(share.getTenantId());
+            JobFair fair = jobFairMapper.selectById(share.getJobFairId());
+            if (fair == null) {
+                throw BusinessException.notFound(ErrorCodes.JOB_FAIR_NOT_FOUND, "招聘会不存在");
             }
-            if (password == null || password.isEmpty()) {
-                throw BusinessException.unauthorized(ErrorCodes.SHARE_PASSWORD_REQUIRED,
-                        "请输入访问密码");
+            return fair;
+        } finally {
+            restoreTenant(previousTenant);
+        }
+    }
+
+    @Override
+    @Transactional
+    @CacheEvict(cacheNames = {CacheNames.JOB_FAIR_SHARE, CacheNames.JOB_FAIRS,
+            CacheNames.JOB_FAIR_DETAIL, CacheNames.JOB_FAIR_COMPANIES, CacheNames.DASHBOARD,
+            CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
+    public JobFairShareVO createPrivateDelivery(PrivateJobFairCreateDTO request,
+                                                String headerRequestId) {
+        String requestId = requestGuard.normalizeRequired(headerRequestId);
+        requestGuard.checkUnused(requestId);
+        AuthPrincipal principal = SecurityUtils.current();
+        String ownerTenant = TenantContext.require();
+        if (!ownerTenant.equals(principal.tenantId())) {
+            throw BusinessException.forbidden(ErrorCodes.FORBIDDEN, "无权创建该私人投递");
+        }
+        JobFairShareCache.Snapshot sourceShare = requireValidShare(
+                request.getShareUuid(), request.getPassword());
+
+        JobFair sourceFair;
+        List<JobFairCompany> sourceCompanies;
+        Map<String, List<JobFairCompanyPosition>> sourcePositions = new HashMap<>();
+        String previousTenant = TenantContext.get();
+        try {
+            TenantContext.set(sourceShare.getTenantId());
+            sourceFair = jobFairMapper.selectById(sourceShare.getJobFairId());
+            if (sourceFair == null) {
+                throw BusinessException.notFound(ErrorCodes.JOB_FAIR_NOT_FOUND, "招聘会不存在");
             }
-            if (!expected.equals(password)) {
-                throw BusinessException.forbidden(ErrorCodes.SHARE_PASSWORD_INCORRECT,
-                        "访问密码不正确");
+            if (JobFair.TYPE_PRIVATE.equals(sourceFair.getType())) {
+                throw BusinessException.badRequest(ErrorCodes.JOB_FAIR_PRIVATE_NOT_SUPPORTED,
+                        "仅支持从公开招聘会加入私人投递");
+            }
+            List<String> requestedIds = normalizeCompanyIds(request.getCompanyIds());
+            if (requestedIds.isEmpty()) {
+                throw BusinessException.badRequest(ErrorCodes.COMPANY_REQUIRED,
+                        "请至少选择一家企业");
+            }
+            List<JobFairCompany> found = companyMapper.selectList(
+                    Wrappers.<JobFairCompany>lambdaQuery()
+                            .eq(JobFairCompany::getJobFairId, sourceFair.getId())
+                            .in(JobFairCompany::getId, requestedIds));
+            Map<String, JobFairCompany> byId = new HashMap<>();
+            for (JobFairCompany company : found) {
+                byId.put(company.getId(), company);
+            }
+            sourceCompanies = new ArrayList<>();
+            for (String companyId : requestedIds) {
+                JobFairCompany company = byId.get(companyId);
+                if (company == null) {
+                    throw BusinessException.badRequest(ErrorCodes.INVALID_PARAMS,
+                            "所选企业不存在或不属于该招聘会");
+                }
+                sourceCompanies.add(company);
+            }
+            if (!sourceCompanies.isEmpty()) {
+                List<JobFairCompanyPosition> positions = companyPositionMapper.selectList(
+                        Wrappers.<JobFairCompanyPosition>lambdaQuery()
+                                .in(JobFairCompanyPosition::getCompanyId, requestedIds)
+                                .orderByAsc(JobFairCompanyPosition::getSortOrder)
+                                .orderByAsc(JobFairCompanyPosition::getCreatedAt)
+                                .orderByAsc(JobFairCompanyPosition::getId));
+                for (JobFairCompanyPosition position : positions) {
+                    sourcePositions.computeIfAbsent(position.getCompanyId(),
+                            key -> new ArrayList<>()).add(position);
+                }
+            }
+        } finally {
+            restoreTenant(previousTenant);
+        }
+
+        // 源数据在源租户读取完毕，以下全部写入当前登录用户自己的工作区。
+        TenantContext.set(ownerTenant);
+        LocalDateTime now = LocalDateTime.now();
+        JobFair newFair = new JobFair();
+        newFair.setTenantId(ownerTenant);
+        newFair.setType(JobFair.TYPE_PRIVATE);
+        newFair.setName(sourceFair.getName());
+        newFair.setProvince(sourceFair.getProvince());
+        newFair.setCity(sourceFair.getCity());
+        newFair.setDistrict(sourceFair.getDistrict());
+        newFair.setAddress(sourceFair.getAddress());
+        newFair.setExpectedCompanyCount(sourceFair.getExpectedCompanyCount());
+        newFair.setCompanyCount(sourceCompanies.size());
+        newFair.setStartAt(sourceFair.getStartAt());
+        newFair.setEndAt(sourceFair.getEndAt());
+        newFair.setRemarks(sourceFair.getRemarks());
+        int fairInserted = jobFairMapper.insert(newFair);
+        if (fairInserted != 1) {
+            throw BusinessException.internal(ErrorCodes.JOB_FAIR_INSERT_FAILED,
+                    "私人投递创建失败，已回滚");
+        }
+
+        for (JobFairCompany sourceCompany : sourceCompanies) {
+            JobFairCompany company = new JobFairCompany();
+            company.setTenantId(ownerTenant);
+            company.setType(JobFair.TYPE_PRIVATE);
+            company.setIsFaired(false);
+            company.setJobFairId(newFair.getId());
+            company.setCompanyName(sourceCompany.getCompanyName());
+            company.setBooth(sourceCompany.getBooth());
+            company.setIndustry(sourceCompany.getIndustry());
+            company.setPosition(sourceCompany.getPosition());
+            company.setContact(sourceCompany.getContact());
+            company.setContactPhone(sourceCompany.getContactPhone());
+            company.setRemark(sourceCompany.getRemark());
+            int companyInserted = companyMapper.insert(company);
+            if (companyInserted != 1) {
+                throw BusinessException.internal(ErrorCodes.JOB_FAIR_COMPANY_INSERT_FAILED,
+                        "私人投递企业创建失败，已回滚");
+            }
+            List<JobFairCompanyPosition> positions =
+                    sourcePositions.getOrDefault(sourceCompany.getId(), List.of());
+            for (JobFairCompanyPosition sourcePosition : positions) {
+                JobFairCompanyPosition position = new JobFairCompanyPosition();
+                position.setTenantId(ownerTenant);
+                position.setType(JobFair.TYPE_PRIVATE);
+                position.setIsFaired(false);
+                position.setJobFairId(newFair.getId());
+                position.setCompanyId(company.getId());
+                position.setPosition(sourcePosition.getPosition());
+                position.setLocation(sourcePosition.getLocation());
+                position.setSalary(sourcePosition.getSalary());
+                position.setRequirement(sourcePosition.getRequirement());
+                position.setSortOrder(sourcePosition.getSortOrder());
+                int positionInserted = companyPositionMapper.insert(position);
+                if (positionInserted != 1) {
+                    throw BusinessException.internal(ErrorCodes.JOB_FAIR_COMPANY_INSERT_FAILED,
+                            "私人投递岗位创建失败，已回滚");
+                }
             }
         }
-        return share;
+
+        JobFairShare share = new JobFairShare();
+        share.setTenantId(ownerTenant);
+        share.setJobFairId(newFair.getId());
+        share.setShareUuid(UUID.randomUUID().toString());
+        // 私人投递链接不允许公开访问，也不使用访问密码；由查看接口校验登录与归属。
+        share.setIsPublic(false);
+        share.setPassword(null);
+        share.setAllowComment(false);
+        share.setAllowAnonymousComment(false);
+        share.setEnabled(true);
+        share.setStartAt(now.minusMinutes(1));
+        share.setEndAt(now.plusYears(100));
+        int shareInserted = shareMapper.insert(share);
+        if (shareInserted != 1) {
+            throw BusinessException.internal(ErrorCodes.JOB_FAIR_SHARE_INSERT_FAILED,
+                    "私人投递链接生成失败，已回滚");
+        }
+        shareCache.put(share);
+        requestGuard.record(requestId, "job_fair", newFair.getId(),
+                "job_fair.private.create");
+        return JobFairShareVO.of(share);
+    }
+
+    private List<String> normalizeCompanyIds(List<String> companyIds) {
+        LinkedHashSet<String> unique = new LinkedHashSet<>();
+        if (companyIds != null) {
+            for (String companyId : companyIds) {
+                if (companyId != null && !companyId.isBlank()) {
+                    unique.add(companyId.trim());
+                }
+            }
+        }
+        return new ArrayList<>(unique);
     }
 
     private JobFair requireFair(String id) {

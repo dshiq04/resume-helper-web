@@ -102,24 +102,31 @@ export async function validateCredential(
   return validateSsoCredential(serverUrl, token);
 }
 
-export function validateSsoMessage(result: ApiResult<CredentialInfo> | null, t: Translator): string {
+export function validateSsoKey(result: ApiResult<CredentialInfo> | null): string {
   const reason = result?.data?.reason;
   if (reason === "banned") {
-    return t("common.msgBanned");
+    return "common.msgBanned";
   }
   if (result?.status === 410 || reason === "expired") {
-    return t("common.msgSsoExpired");
+    return "common.msgSsoExpired";
   }
   if (result?.status === 403 || reason === "disabled") {
-    return result?.data?.message || t("common.msgSsoInvalid");
+    return "common.msgSsoDisabled";
+  }
+  if (result?.status === 429) {
+    return "common.msgRateLimited";
   }
   if (result?.status === 503 || reason === "maintenance") {
-    return t("common.msgValidateFailed");
+    return "common.msgValidateFailed";
   }
   if (result?.status === 400) {
-    return t("common.msgInvalidShort");
+    return "common.msgInvalidShort";
   }
-  return t("common.msgSsoInvalid");
+  return "common.msgSsoInvalid";
+}
+
+export function validateSsoMessage(result: ApiResult<CredentialInfo> | null, t: Translator): string {
+  return t(validateSsoKey(result));
 }
 
 /** 临时性校验失败（断网、服务维护等）不要求重新登录，保留本地 OAuth 凭证稍后重试。 */
@@ -132,24 +139,31 @@ export function isTransientSsoResult(result: ApiResult<CredentialInfo> | null): 
     || reason === "maintenance";
 }
 
-export function validateMessage(result: ApiResult<CredentialInfo> | null, t: Translator): string {
+export function validateKey(result: ApiResult<CredentialInfo> | null): string {
   const reason = result?.data?.reason;
   if (reason === "banned") {
-    return t("common.msgBanned");
+    return "common.msgBanned";
   }
   if (result?.status === 410 || reason === "expired") {
-    return t("common.msgExpired");
+    return "common.msgExpired";
   }
   if (result?.status === 403 || reason === "disabled") {
-    return t("common.msgDisabled");
+    return "common.msgDisabled";
   }
   if (result?.status === 401 || reason === "invalid") {
-    return t("common.msgInvalidCode");
+    return "common.msgInvalidCode";
+  }
+  if (result?.status === 429) {
+    return "common.msgRateLimited";
   }
   if (result?.status === 400) {
-    return t("common.msgInvalidShort");
+    return "common.msgInvalidShort";
   }
-  return t("common.msgValidateFailed");
+  return "common.msgValidateFailed";
+}
+
+export function validateMessage(result: ApiResult<CredentialInfo> | null, t: Translator): string {
+  return t(validateKey(result));
 }
 
 /** 探测服务器时间，用于按服务器年度录入。 */

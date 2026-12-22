@@ -23,6 +23,11 @@ import {
   SERVER_KEY,
 } from "../shared/constants";
 import {
+  isNetworkError,
+  localizeOAuthError,
+  oauthErrorKey,
+} from "../shared/errors";
+import {
   clearCredential,
   login as oauthLogin,
   readCredential as readOAuthCredential,
@@ -348,16 +353,19 @@ export function PopupApp() {
       await chrome.storage.local.set({ [CODE_KEY]: "" });
       await startEntry();
     } catch (caught) {
-      if (caught instanceof Error && caught.message === "auth_cancelled") {
+      if (oauthErrorKey(caught) === "common.msgOAuthCancelled") {
         setConnectError(t("popup.ssoCancelled"));
         return;
       }
-      setOffline(true);
-      const offlineMessage = t("common.msgOffline");
+      const offlineFailure = isNetworkError(caught);
+      if (offlineFailure) {
+        setOffline(true);
+      }
+      const errorMessage = localizeOAuthError(caught, t);
       setConnectError(
-        ssoTokenRef.current
-          ? `${offlineMessage} · ${t("common.msgSsoRetained")}`
-          : offlineMessage,
+        offlineFailure && ssoTokenRef.current
+          ? `${errorMessage} · ${t("common.msgSsoRetained")}`
+          : errorMessage,
       );
     } finally {
       setBusy(null);
@@ -418,6 +426,8 @@ export function PopupApp() {
           const errorMessage = t("popup.msgRevalidate");
           showToast(errorMessage, true);
           showConnect(errorMessage);
+        } else if (result.status === 429) {
+          showToast(t("common.msgRateLimited"), true);
         } else {
           showToast(t("popup.msgSubmitFailed"), true);
         }

@@ -709,7 +709,7 @@ public class AdminUserDataController {
             @RequestParam(defaultValue = "10") int pageSize) {
         SysUser user = requireUser(userId);
         return Result.success(inTenant(user.getTenantId(), () -> jobFairService.list(
-                search, province, city, district, page, pageSize)));
+                search, province, city, district, null, page, pageSize)));
     }
 
     @Operation(summary = "查询用户招聘会详情", operationId = "getUserJobFair", description = """

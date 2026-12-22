@@ -950,9 +950,15 @@ export interface DashboardData {
 /** 招聘会状态：由后端按服务器时间计算。 */
 export type JobFairStatus = "not_started" | "coming_soon" | "ongoing" | "ended";
 
+/** 招聘会类型：normal 普通招聘会，private 私人投递。 */
+export type JobFairType = "normal" | "private";
+
 /** 招聘会意向岗位：一个企业可维护多个岗位，每个岗位记录工作地点与薪资。 */
 export interface JobFairPosition {
   id?: string;
+  type?: JobFairType;
+  /** 是否投递完毕：私人投递可用。 */
+  isFaired?: boolean;
   position: string;
   location?: string;
   salary?: string;
@@ -964,6 +970,9 @@ export interface JobFairPosition {
 export interface JobFairCompany {
   id: string;
   jobFairId: string;
+  type?: JobFairType;
+  /** 是否投递完毕：私人投递可用。 */
+  isFaired?: boolean;
   companyName: string;
   booth: string;
   industry?: string;
@@ -980,6 +989,9 @@ export interface JobFairCompany {
 /** 招聘会列表 / 详情：详情接口额外返回 companies 与实时状态。 */
 export interface JobFair {
   id: string;
+  type: JobFairType;
+  /** 关联分享链接 UUID（普通公开链接或私人投递专属链接）。 */
+  shareUuid?: string;
   name: string;
   province: string;
   city: string;
@@ -1064,6 +1076,13 @@ export interface JobFairShareInput {
   password?: string;
   allowComment: boolean;
   allowAnonymousComment: boolean;
+}
+
+/** 从公开招聘会加入私人投递的请求体。 */
+export interface PrivateJobFairCreateInput {
+  shareUuid: string;
+  password?: string;
+  companyIds: string[];
 }
 
 /** 招聘会公开页评论。 */

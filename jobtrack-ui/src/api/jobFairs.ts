@@ -11,6 +11,8 @@ import type {
   JobFairReactionInput,
   JobFairShare,
   JobFairShareInput,
+  JobFairType,
+  PrivateJobFairCreateInput,
 } from "./types";
 
 /** 显式指定 UUID 请求头；不传时由 axios 拦截器自动生成。 */
@@ -23,6 +25,7 @@ interface JobFairListParams {
   province?: string;
   city?: string;
   district?: string;
+  type?: JobFairType;
   page?: number;
   pageSize?: number;
 }
@@ -37,6 +40,7 @@ function createJobFairApi(base: string) {
       if (params.province) query.set("province", params.province);
       if (params.city) query.set("city", params.city);
       if (params.district) query.set("district", params.district);
+      if (params.type) query.set("type", params.type);
       query.set("page", String(params.page ?? 1));
       query.set("pageSize", String(params.pageSize ?? 10));
       return request<JobFairPage>(`${path()}?${query.toString()}`);
@@ -103,6 +107,39 @@ function createJobFairApi(base: string) {
         method: "DELETE",
         headers: requestIdHeaders(requestId),
       });
+    },
+    /** 从公开招聘会复制所选企业，生成仅本人登录后可见的私人投递与专属链接。 */
+    createPrivateDelivery(input: PrivateJobFairCreateInput, requestId?: string) {
+      return request<JobFairShare>(path("/private-deliveries"), {
+        method: "POST",
+        data: input,
+        headers: requestIdHeaders(requestId),
+      });
+    },
+    /** 私人投递：将企业及其全部岗位同步标记为投递完毕 / 未投递。 */
+    setCompanyFaired(id: string, companyId: string, isFaired: boolean, requestId?: string) {
+      return request<JobFairCompany>(path(`/${id}/companies/${companyId}/faired`), {
+        method: "PATCH",
+        data: { isFaired },
+        headers: requestIdHeaders(requestId),
+      });
+    },
+    /** 私人投递：标记单个岗位是否投递完毕，并同步企业整体状态。 */
+    setPositionFaired(
+      id: string,
+      companyId: string,
+      positionId: string,
+      isFaired: boolean,
+      requestId?: string,
+    ) {
+      return request<JobFairCompany>(
+        path(`/${id}/companies/${companyId}/positions/${positionId}/faired`),
+        {
+          method: "PATCH",
+          data: { isFaired },
+          headers: requestIdHeaders(requestId),
+        },
+      );
     },
     /** 本人端：查询招聘会公开链接设置；尚未生成时返回 null。 */
     getShare(id: string) {

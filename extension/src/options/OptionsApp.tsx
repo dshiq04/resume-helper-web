@@ -23,10 +23,14 @@ import {
 } from "@ant-design/icons";
 import { LOCALE_LABELS, useDocumentTitle, useI18n } from "../i18n";
 import {
+  isTransientSsoResult,
   testServer,
   validateCode,
+  validateKey,
   validateSsoCredential,
+  validateSsoKey,
 } from "../shared/api";
+import { oauthErrorKey } from "../shared/errors";
 import {
   ACTIVE_ENV_KEY,
   CODE_KEY,
@@ -67,8 +71,10 @@ const ENV_STATUS_KEYS: Record<EnvStatus, string> = {
   fail: "options.envStatusFail",
 };
 
+type MessageRenderer = (t: Translator) => string;
+
 interface StatusState {
-  text: string | null;
+  render: MessageRenderer | null;
   tone: "idle" | "ok" | "fail";
 }
 
@@ -115,8 +121,8 @@ export function OptionsApp() {
   const [environments, setEnvironments] = useState<ServerProfile[]>([]);
   const [activeEnvId, setActiveEnvId] = useState("");
   const [envStatus, setEnvStatus] = useState<Record<string, EnvStatus>>({});
-  const [connectError, setConnectError] = useState("");
-  const [status, setStatus] = useState<StatusState>({ text: null, tone: "idle" });
+  const [connectError, setConnectError] = useState<MessageRenderer | null>(null);
+  const [status, setStatus] = useState<StatusState>({ render: null, tone: "idle" });
   const [authMode, setAuthMode] = useState<AuthMode>("sso");
   const [showEnvForm, setShowEnvForm] = useState(false);
   const [ssoLoading, setSsoLoading] = useState(false);
@@ -130,8 +136,8 @@ export function OptionsApp() {
   const environmentsRef = useRef<ServerProfile[]>([]);
   const activeEnvIdRef = useRef("");
   const envStatusRef = useRef<Record<string, EnvStatus>>({});
-  const connectErrorRef = useRef("");
-  const statusTextRef = useRef("");
+  const connectErrorRef = useRef<MessageRenderer | null>(null);
+  const statusRenderRef = useRef<MessageRenderer | null>(null);
   const initializedRef = useRef(false);
   const envNameRef = useRef<InputRef>(null);
   const [envForm] = Form.useForm<EnvFormValues>();
@@ -171,15 +177,23 @@ export function OptionsApp() {
     setEnvStatus(next);
   }, []);
 
-  const updateConnectError = useCallback((value: string) => {
-    connectErrorRef.current = value;
-    setConnectError(value);
+  const updateConnectError = useCallback((render: MessageRenderer | null) => {
+    connectErrorRef.current = render;
+    setConnectError(render);
   }, []);
 
-  const updateStatus = useCallback((text: string, ok: boolean) => {
-    statusTextRef.current = text;
-    setStatus({ text, tone: ok ? "ok" : "fail" });
+  const updateStatus = useCallback((render: MessageRenderer, ok: boolean) => {
+    statusRenderRef.current = render;
+    setStatus({ render, tone: ok ? "ok" : "fail" });
   }, []);
+
+  const appendStatus = useCallback((suffixKey: string) => {
+    const previous = statusRenderRef.current;
+    updateStatus((t) => {
+      const base = previous ? previous(t) : t("options.statusUntested");
+      return `${base} · ${t(suffixKey)}`;
+    }, true);
+  }, [updateStatus]);
 
   const persistEnvs = useCallback(async () => {
     await chrome.storage.local.set({
@@ -201,17 +215,8 @@ export function OptionsApp() {
       const data = result.data;
       if (!data || !data.valid) {
         const reason = data?.reason;
-        let message = t("common.msgSsoInvalid");
-        if (reason === "banned") {
-          message = t("common.msgBanned");
-        } else if (result.status === 410 || reason === "expired") {
-          message = t("common.msgSsoExpired");
-        } else if (result.status === 403 || reason === "disabled") {
-          message = data?.message || t("common.msgSsoInvalid");
-        } else if (result.status >= 500) {
-          message = t("common.msgValidateFailed");
-        }
-        const transient = result.status >= 500 || result.status === 429 || reason === "maintenance";
+        const messageKey = validateSsoKey(result);
+        const transient = isTransientSsoResult(result);
         ssoFailureRef.current = {
           status: result.status,
           reason: reason || "",
@@ -219,85 +224,85 @@ export function OptionsApp() {
         };
         updateSsoInfo(null);
         if (!silent) {
-          const retained = transient ? ` · ${t("common.msgSsoRetained")}` : "";
-          updateConnectError(message + retained);
-          updateStatus(message + retained, false);
+          const render: MessageRenderer = (t) => {
+            const base = t(messageKey);
+            return transient ? `${base} · ${t("common.msgSsoRetained")}` : base;
+          };
+          updateConnectError(render);
+          updateStatus(render, false);
         }
         return null;
       }
-      updateConnectError("");
+      updateConnectError(null);
       ssoFailureRef.current = null;
       updateSsoInfo(data);
-      const line = t("options.msgSsoConnectedLine", {
-        account: data.displayName || data.username || "",
-      });
-      const expiry = data.expiresOn ? t("options.msgExpiresOn", { date: data.expiresOn }) : "";
-      updateStatus(line + expiry, true);
+      const account = data.displayName || data.username || "";
+      const expiresOn = data.expiresOn;
+      updateStatus((t) => {
+        const line = t("options.msgSsoConnectedLine", { account });
+        return line + (expiresOn ? t("options.msgExpiresOn", { date: expiresOn }) : "");
+      }, true);
       return data;
     } catch {
       ssoFailureRef.current = { status: 0, reason: "network", transient: true };
       updateSsoInfo(null);
       if (!silent) {
-        const offline = `${t("common.msgOffline")} · ${t("common.msgSsoRetained")}`;
-        updateConnectError(offline);
-        updateStatus(offline, false);
+        const render: MessageRenderer = (t) => (
+          `${t("common.msgOffline")} · ${t("common.msgSsoRetained")}`
+        );
+        updateConnectError(render);
+        updateStatus(render, false);
       }
       return null;
     }
-  }, [t, updateConnectError, updateSsoInfo, updateStatus]);
+  }, [updateConnectError, updateSsoInfo, updateStatus]);
 
   const validate = useCallback(async (silent = false): Promise<boolean> => {
     const code = accessCodeRef.current.trim();
     if (!code) {
-      updateStatus(t("common.msgCodeRequired"), false);
+      updateStatus((t) => t("common.msgCodeRequired"), false);
       return false;
     }
     try {
       const result = await validateCode(serverUrlRef.current, code);
       const data = result.data;
       if (!result.ok || !data || !data.valid) {
-        const reason = data?.reason;
-        let message = t("common.msgInvalidCode");
-        if (reason === "banned") {
-          message = t("common.msgBanned");
-        } else if (result.status === 410 || reason === "expired") {
-          message = t("common.msgExpired");
-        } else if (result.status === 403 || reason === "disabled") {
-          message = t("common.msgDisabled");
-        } else if (result.status === 400) {
-          message = t("common.msgInvalidShort");
-        } else if (result.status >= 500) {
-          message = t("common.msgValidateFailed");
-        }
+        const messageKey = validateKey(result);
         if (!silent) {
-          updateConnectError(message);
-          updateStatus(message, false);
+          const render: MessageRenderer = (t) => t(messageKey);
+          updateConnectError(render);
+          updateStatus(render, false);
         }
         return false;
       }
       if (data.scope !== "read" && data.scope !== "readwrite") {
-        updateConnectError(t("common.msgWriteOnlyConnect"));
-        updateStatus(t("options.msgOnlyWriteInvalid"), false);
+        updateConnectError((t) => t("common.msgWriteOnlyConnect"));
+        updateStatus((t) => t("options.msgOnlyWriteInvalid"), false);
         return false;
       }
-      updateConnectError("");
-      const line = t("options.msgConnectedLine", {
-        account: data.displayName || data.username || "",
-        scope: scopeLabel(data.scope, t),
-      });
-      const expiry = data.expiresOn
-        ? t("options.msgExpiresOn", { date: data.expiresOn })
-        : t("options.msgLongTerm");
-      updateStatus(line + expiry, true);
+      updateConnectError(null);
+      const account = data.displayName || data.username || "";
+      const scope = data.scope;
+      const expiresOn = data.expiresOn;
+      updateStatus((t) => {
+        const line = t("options.msgConnectedLine", {
+          account,
+          scope: scopeLabel(scope, t),
+        });
+        const expiry = expiresOn
+          ? t("options.msgExpiresOn", { date: expiresOn })
+          : t("options.msgLongTerm");
+        return line + expiry;
+      }, true);
       return true;
     } catch {
       if (!silent) {
-        updateConnectError(t("common.msgOffline"));
+        updateConnectError((t) => t("common.msgOffline"));
       }
-      updateStatus(t("common.msgOffline"), false);
+      updateStatus((t) => t("common.msgOffline"), false);
       return false;
     }
-  }, [t, updateConnectError, updateStatus]);
+  }, [updateConnectError, updateStatus]);
 
   const load = useCallback(async () => {
     const stored = await chrome.storage.local.get([
@@ -375,36 +380,36 @@ export function OptionsApp() {
       updateSsoToken("");
       updateSsoInfo(null);
       void clearCredential();
-      updateConnectError("");
-      updateStatus(t("options.ssoCleared"), false);
+      updateConnectError(null);
+      updateStatus((t) => t("options.ssoCleared"), false);
     };
     chrome.runtime.onMessage.addListener(listener);
     return () => chrome.runtime.onMessage.removeListener(listener);
-  }, [t, updateConnectError, updateStatus, updateSsoInfo, updateSsoToken]);
+  }, [updateConnectError, updateStatus, updateSsoInfo, updateSsoToken]);
 
   const startSsoLogin = async () => {
-    updateConnectError("");
+    updateConnectError(null);
     const env = environmentsRef.current.find((item) => item.id === activeEnvIdRef.current);
     if (!env) {
-      updateConnectError(t("options.needEnv"));
+      updateConnectError((t) => t("options.needEnv"));
       return;
     }
     const url = normalizeServer(env.host, env.port);
     updateServerUrl(url);
     setAuthMode("sso");
     setSsoLoading(true);
-    updateStatus(t("options.ssoLoggingIn"), true);
+    updateStatus((t) => t("options.ssoLoggingIn"), true);
     try {
       // 已有本地 OAuth 凭证时先直接重试校验，避免让用户重新登录授权。
       if (ssoTokenRef.current) {
         const existing = await validateSso(ssoTokenRef.current, false);
         if (existing) {
           updateEnvStatus(env.id, "ok");
-          updateStatus(`${statusTextRef.current} · ${t("options.ssoLoginSuccess")}`, true);
+          appendStatus("options.ssoLoginSuccess");
           return;
         }
         if (ssoFailureRef.current && ssoFailureRef.current.transient) {
-          updateConnectError(t("common.msgSsoRetained"));
+          updateConnectError((t) => t("common.msgSsoRetained"));
           return;
         }
       }
@@ -414,12 +419,13 @@ export function OptionsApp() {
       await saveCredential(result.token, url);
       const data = await validateSso(result.token, false);
       if (!data) {
-        const reason = connectErrorRef.current;
-        updateConnectError(
-          reason
-            ? `${reason} · ${t("common.msgSsoRetained")}`
-            : t("common.msgSsoRetained"),
-        );
+        const previous = connectErrorRef.current;
+        updateConnectError((t) => {
+          const retained = t("common.msgSsoRetained");
+          const base = previous ? previous(t) : "";
+          if (!base) return retained;
+          return base.includes(retained) ? base : `${base} · ${retained}`;
+        });
         return;
       }
       updateAccessCode("");
@@ -429,47 +435,48 @@ export function OptionsApp() {
         [ACTIVE_ENV_KEY]: activeEnvIdRef.current,
       });
       updateEnvStatus(env.id, "ok");
-      updateStatus(`${statusTextRef.current} · ${t("options.ssoLoginSuccess")}`, true);
+      appendStatus("options.ssoLoginSuccess");
     } catch (error) {
-      if (error instanceof Error && error.message === "auth_cancelled") {
-        updateStatus(t("options.ssoCancelled"), false);
+      const errorKey = oauthErrorKey(error);
+      if (errorKey === "common.msgOAuthCancelled") {
+        updateStatus((t) => t("options.ssoCancelled"), false);
         return;
       }
-      const detail = error instanceof Error && error.message ? ` (${error.message})` : "";
-      updateConnectError(t("options.ssoFailed") + detail);
-      updateStatus(t("options.ssoFailed"), false);
+      updateConnectError((t) => t(errorKey));
+      updateStatus((t) => t(errorKey), false);
     } finally {
       setSsoLoading(false);
     }
   };
 
   const reloginWithLocalToken = async () => {
-    updateConnectError("");
+    updateConnectError(null);
     const token = ssoTokenRef.current.trim();
     if (!token) {
-      updateConnectError(t("common.msgSsoInvalid"));
+      updateConnectError((t) => t("common.msgSsoInvalid"));
       return;
     }
     const env = environmentsRef.current.find((item) => item.id === activeEnvIdRef.current);
     if (!env) {
-      updateConnectError(t("options.needEnv"));
+      updateConnectError((t) => t("options.needEnv"));
       return;
     }
     const url = normalizeServer(env.host, env.port);
     updateServerUrl(url);
     setAuthMode("sso");
     setSsoLoading(true);
-    updateStatus(t("options.ssoReloggingIn"), true);
+    updateStatus((t) => t("options.ssoReloggingIn"), true);
     try {
       // 直接携带本地已保存的 OAuth2.1 JWT 去服务端校验并重新登录，不发起新的授权流程。
       const data = await validateSso(token, false);
       if (!data) {
-        message.error(connectErrorRef.current || t("common.msgSsoInvalid"));
+        const renderer = connectErrorRef.current;
+        message.error(renderer ? renderer(t) : t("common.msgSsoInvalid"));
         return;
       }
       await saveCredential(token, url);
       updateEnvStatus(env.id, "ok");
-      updateStatus(`${statusTextRef.current} · ${t("options.ssoLoginSuccess")}`, true);
+      appendStatus("options.ssoLoginSuccess");
       message.success(t("options.ssoLoginSuccess"));
     } finally {
       setSsoLoading(false);
@@ -480,15 +487,15 @@ export function OptionsApp() {
     updateSsoToken("");
     updateSsoInfo(null);
     await clearCredential();
-    updateConnectError("");
-    updateStatus(t("options.ssoCleared"), false);
+    updateConnectError(null);
+    updateStatus((t) => t("options.ssoCleared"), false);
   };
 
   const handleSave = async () => {
-    updateConnectError("");
+    updateConnectError(null);
     const env = environmentsRef.current.find((item) => item.id === activeEnvIdRef.current);
     if (!env) {
-      updateConnectError(t("options.needEnv"));
+      updateConnectError((t) => t("options.needEnv"));
       return;
     }
     const url = normalizeServer(env.host, env.port);
@@ -510,7 +517,7 @@ export function OptionsApp() {
         [ACTIVE_ENV_KEY]: activeEnvIdRef.current,
       });
       updateEnvStatus(env.id, "ok");
-      updateStatus(`${statusTextRef.current} · ${t("common.saved")}`, true);
+      appendStatus("common.saved");
     } finally {
       setConnectLoading(false);
     }
@@ -530,11 +537,9 @@ export function OptionsApp() {
       updateSsoInfo(null);
       await clearCredential();
       const cleared = !result || result.ok || result.status === 401;
-      updateConnectError("");
-      updateStatus(
-        cleared ? t("options.ssoCleared") : t("options.ssoLogoutFailed"),
-        cleared,
-      );
+      const messageKey = cleared ? "options.ssoCleared" : "options.ssoLogoutFailed";
+      updateConnectError(null);
+      updateStatus((t) => t(messageKey), cleared);
       setLogoutLoading(false);
     }
   };
@@ -555,7 +560,7 @@ export function OptionsApp() {
     updateActiveEnvId(env.id);
     const url = normalizeServer(env.host, env.port);
     updateServerUrl(url);
-    updateConnectError("");
+    updateConnectError(null);
     updateEnvStatus(env.id, "testing");
     await persistEnvs();
     try {
@@ -566,9 +571,10 @@ export function OptionsApp() {
 
     const ok = await testServer(env.host, env.port);
     if (!environmentsRef.current.some((item) => item.id === id)) return;
+    const envName = env.name;
     if (!ok) {
       updateEnvStatus(id, "fail");
-      updateStatus(t("options.msgSwitchedFail", { name: env.name }), false);
+      updateStatus((t) => t("options.msgSwitchedFail", { name: envName }), false);
       return;
     }
     updateEnvStatus(id, "ok");
@@ -578,7 +584,7 @@ export function OptionsApp() {
     } else if (accessCodeRef.current) {
       await validate(true);
     } else {
-      updateStatus(t("options.msgSwitchedOk", { name: env.name }), true);
+      updateStatus((t) => t("options.msgSwitchedOk", { name: envName }), true);
     }
   };
 
@@ -641,13 +647,14 @@ export function OptionsApp() {
   const handleClearCode = async () => {
     updateAccessCode("");
     await chrome.storage.local.set({ [CODE_KEY]: "" });
-    updateConnectError("");
-    updateStatus(t("options.msgCleared"), false);
+    updateConnectError(null);
+    updateStatus((t) => t("options.msgCleared"), false);
   };
 
   const connected = Boolean(ssoToken && ssoInfo);
   const activeEnv = environments.find((env) => env.id === activeEnvId);
-  const statusText = status.text ?? t("options.statusUntested");
+  const statusText = status.render ? status.render(t) : t("options.statusUntested");
+  const connectErrorText = connectError ? connectError(t) : "";
 
   const columns: TableColumnsType<ServerProfile> = [
     {
@@ -843,8 +850,8 @@ export function OptionsApp() {
             </>
           )}
 
-          {connectError ? (
-            <Alert className="error" type="error" showIcon message={connectError} />
+          {connectErrorText ? (
+            <Alert className="error" type="error" showIcon message={connectErrorText} />
           ) : null}
           <div className={`status-line tone-${status.tone}`}>
             <span className="dot" />

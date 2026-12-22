@@ -172,6 +172,9 @@ public interface ErrorCodes {
     public static final String JOB_FAIR_SHARE_INSERT_FAILED = "job_fair_share_insert_failed";
     public static final String JOB_FAIR_SHARE_UPDATE_FAILED = "job_fair_share_update_failed";
     public static final String JOB_FAIR_COMMENT_INSERT_FAILED = "job_fair_comment_insert_failed";
+    public static final String JOB_FAIR_PRIVATE_LOGIN_REQUIRED = "job_fair_private_login_required";
+    public static final String JOB_FAIR_PRIVATE_FORBIDDEN = "job_fair_private_forbidden";
+    public static final String JOB_FAIR_PRIVATE_NOT_SUPPORTED = "job_fair_private_not_supported";
     public static final String LOCATION_REQUIRED = "location_required";
     public static final String ADDRESS_REQUIRED = "address_required";
     public static final String BOOTH_REQUIRED = "booth_required";

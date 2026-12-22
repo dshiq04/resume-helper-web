@@ -324,6 +324,29 @@
   font-size: 11px;
 }
 
+/* ---------- 私人投递：列表操作、岗位投递标记与加入弹窗 ---------- */
+.job-fair-private-actions,
+.job-fair-private-list-actions {
+  justify-content: center;
+  flex-wrap: nowrap;
+}
+.job-fair-position-faired {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.job-fair-position-faired .ant-tag {
+  margin-inline-end: 0;
+}
+.job-fair-private-modal-hint {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
 /* ---------- 招聘会打印模板（A4 / A5 竖版可选） ---------- */
 /* PrintKit 会克隆打印源到预览 / 打印窗口，源本身保持在视口外渲染。 */
 .job-fair-print-source {

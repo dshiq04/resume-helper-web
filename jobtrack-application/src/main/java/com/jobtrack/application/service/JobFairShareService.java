@@ -3,6 +3,7 @@ package com.jobtrack.application.service;
 import com.jobtrack.application.pojo.dto.JobFairCommentDTO;
 import com.jobtrack.application.pojo.dto.JobFairReactionDTO;
 import com.jobtrack.application.pojo.dto.JobFairShareSettingsDTO;
+import com.jobtrack.application.pojo.dto.PrivateJobFairCreateDTO;
 import com.jobtrack.application.pojo.vo.JobFairCommentVO;
 import com.jobtrack.application.pojo.vo.JobFairPublicVO;
 import com.jobtrack.application.pojo.vo.JobFairShareVO;
@@ -37,4 +38,7 @@ public interface JobFairShareService {
 
     /** 公开页：读取评论者头像；匿名评论返回「未设置头像」。 */
     AvatarService.AvatarData commentAvatar(String commentId);
+
+    /** 加入私人投递：从公开招聘会复制所选企业与岗位，并生成仅本人登录后可见的专属链接。 */
+    JobFairShareVO createPrivateDelivery(PrivateJobFairCreateDTO request, String requestId);
 }

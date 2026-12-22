@@ -19,9 +19,12 @@ import java.util.List;
  */
 public interface JobFairService {
 
-    /** 分页查询招聘会，search 模糊匹配名称、地点与备注，province/city/district 精确筛选。 */
+    /**
+     * 分页查询招聘会，search 模糊匹配名称、地点与备注，province/city/district 精确筛选。
+     * type 为空或 all 返回全部类型，normal 只返回普通招聘会，private 只返回私人投递。
+     */
     PageResult<JobFairVO> list(String search, String province, String city, String district,
-                               int page, int pageSize);
+                               String type, int page, int pageSize);
 
     /** 查看详情：招聘会基本信息 + 意向企业列表，组合封装后返回。 */
     JobFairVO detail(String id);
@@ -73,4 +76,11 @@ public interface JobFairService {
 
     /** 管理员代用户删除意向企业，忽略公开链接启用限制。 */
     void deleteCompanyAsAdmin(String id, String companyId, String requestId);
+
+    /** 私人投递：将企业及其全部岗位标记为投递完毕 / 未投递。 */
+    JobFairCompanyVO setCompanyFaired(String id, String companyId, boolean faired, String requestId);
+
+    /** 私人投递：标记单个岗位是否投递完毕，并同步企业的整体投递状态。 */
+    JobFairCompanyVO setPositionFaired(String id, String companyId, String positionId,
+                                       boolean faired, String requestId);
 }

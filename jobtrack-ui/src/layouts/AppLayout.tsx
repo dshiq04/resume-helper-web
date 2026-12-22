@@ -290,8 +290,8 @@ export function AppLayout() {
       return ["/job-fairs"];
     }
     const known = ["/dashboard", "/all", "/spring", "/autumn", "/internship", "/social",
-      "/resumes", "/job-fairs", "/shares", "/statistics", "/trash", "/settings",
-      "/admin/users", "/admin/operations", "/admin/online", "/admin/permissions",
+      "/resumes", "/job-fairs", "/shares", "/statistics", "/trash",
+      "/settings", "/admin/users", "/admin/operations", "/admin/online", "/admin/permissions",
       "/admin/maintenance"];
     return known.includes(path) ? [path] : [];
   }, [location.pathname]);
