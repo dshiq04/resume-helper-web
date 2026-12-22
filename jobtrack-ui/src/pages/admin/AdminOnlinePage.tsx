@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { App as AntdApp, Avatar, Button, Table, Tag, Tooltip } from "antd";
+import { App as AntdApp, Avatar, Button, Tag, Tooltip } from "antd";
+import { ResponsiveTable } from "../../components/ResponsiveTable";
 import type { ColumnsType } from "antd/es/table";
 import { ReloadOutlined, ThunderboltOutlined, UserOutlined } from "@ant-design/icons";
 import { adminApi } from "../../api/admin";
@@ -118,7 +119,7 @@ export function AdminOnlinePage() {
           <Button icon={<ReloadOutlined />} onClick={load}>{t("admin.refresh")}</Button>
         </div>
       </div>
-      <Table<OnlineUser>
+      <ResponsiveTable<OnlineUser>
         rowKey="userId"
         size="middle"
         loading={loading}

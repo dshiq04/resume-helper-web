@@ -1,19 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  App as AntdApp,
-  Button,
-  DatePicker,
-  Form,
-  Input,
-  Modal,
-  Popconfirm,
-  Select,
-  Switch,
-  Table,
-  Tag,
-  Tooltip,
-  Typography,
-} from "antd";
+  App as AntdApp, Button, DatePicker, Form, Input, Modal, Popconfirm, Select, Switch, Tag, Tooltip, Typography } from "antd";
+import { ResponsiveTable } from "../components/ResponsiveTable";
 import type { ColumnsType } from "antd/es/table";
 import {
   CheckCircleFilled,
@@ -364,7 +352,7 @@ export function AccountTokensPage() {
           </div>
         )}
 
-        <Table<AccessToken>
+        <ResponsiveTable<AccessToken>
           rowKey="id"
           size="middle"
           loading={loading}
@@ -422,7 +410,7 @@ export function AccountTokensPage() {
             </Button>
           </div>
         </div>
-        <Table<AccessTokenLog>
+        <ResponsiveTable<AccessTokenLog>
           rowKey="id"
           size="middle"
           loading={logsLoading}

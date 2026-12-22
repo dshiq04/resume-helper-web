@@ -1,18 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  Alert,
-  App as AntdApp,
-  Button,
-  DatePicker,
-  Descriptions,
-  Form,
-  Input,
-  Modal,
-  Popconfirm,
-  Space,
-  Table,
-  Tag,
-} from "antd";
+  Alert, App as AntdApp, Button, DatePicker, Descriptions, Form, Input, Modal, Popconfirm, Space, Tag } from "antd";
+import { ResponsiveTable } from "../../components/ResponsiveTable";
 import type { ColumnsType } from "antd/es/table";
 import { EditOutlined, ReloadOutlined, SafetyCertificateOutlined, StopOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
@@ -512,7 +501,7 @@ export function AdminMaintenancePage() {
             {t("admin.refresh")}
           </Button>
         </div>
-        <Table<MaintenanceRecord>
+        <ResponsiveTable<MaintenanceRecord>
           rowKey="id"
           size="middle"
           loading={loadingRecords}

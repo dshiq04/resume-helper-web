@@ -194,11 +194,7 @@
     gap: 10px;
   }
   .service-status-records-table {
-    display: none;
-  }
-  .service-status-records-mobile {
-    display: grid;
-    gap: 12px;
+    display: block;
   }
 }
 @media (max-width: 420px) {

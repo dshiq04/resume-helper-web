@@ -1,13 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  App as AntdApp,
-  Button,
-  Popconfirm,
-  Table,
-  Tag,
-  Tooltip,
-  Typography,
-} from "antd";
+  App as AntdApp, Button, Popconfirm, Tag, Tooltip, Typography } from "antd";
+import { ResponsiveTable } from "../../components/ResponsiveTable";
 import type { ColumnsType } from "antd/es/table";
 import { DeleteOutlined, GlobalOutlined, ReloadOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
@@ -187,7 +181,7 @@ export function AdminUserSsoPanel({ userId }: { userId: string }) {
           {t("sso.refresh")}
         </Button>
       </div>
-      <Table<SsoSession>
+      <ResponsiveTable<SsoSession>
         rowKey="id"
         size="middle"
         loading={loading}

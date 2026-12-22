@@ -1,0 +1,177 @@
+// 统一响应式表格：手机 / 平板模式下每个条目呈现投递台账条目的卡片样式。
+.responsive-table {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.responsive-table .ant-spin-nested-loading,
+.responsive-table .ant-spin-container {
+  width: 100%;
+  min-width: 0;
+}
+.responsive-table-cards {
+  display: flex;
+  flex-direction: column;
+}
+.responsive-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+}
+.responsive-card:last-child {
+  border-bottom: 0;
+}
+.responsive-card.is-pinned-row {
+  background: rgba(200, 162, 74, 0.05);
+}
+.responsive-card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.responsive-card-select {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+.responsive-card-primary {
+  flex: 1;
+  min-width: 0;
+}
+.responsive-card-primary strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  word-break: break-word;
+}
+.responsive-card-primary .company-sub-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.responsive-card-primary .company-sub-wrap .muted,
+.responsive-card-primary > span {
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.5;
+  word-break: break-word;
+}
+.responsive-card-primary .job-fair-company-link,
+.responsive-card-primary .inline-text {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  word-break: break-word;
+  cursor: pointer;
+}
+.responsive-card-primary .job-fair-company-link {
+  color: var(--accent);
+}
+.responsive-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 12px;
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1.5;
+}
+/* 字段模块宽高由内容决定，不再强制等宽网格或固定高度。 */
+.responsive-card-meta-item {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+.responsive-card-meta-label {
+  flex: none;
+  color: var(--muted);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+.responsive-card-meta-value {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--ink);
+  font-size: 11.5px;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+.responsive-card-meta-value .ant-tag {
+  margin-inline-end: 0;
+  max-width: 100%;
+  white-space: normal;
+  word-break: break-word;
+}
+.responsive-card-meta-value .ant-select {
+  max-width: 100%;
+}
+.responsive-card-meta-value .ant-select-selector {
+  padding-inline: 0 !important;
+}
+.responsive-card-meta-value .job-fair-positions {
+  max-width: 100%;
+}
+.responsive-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.responsive-card-action {
+  display: inline-flex;
+  align-items: center;
+}
+.responsive-card-action .row-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.responsive-table-empty {
+  padding: 32px 16px;
+  text-align: center;
+}
+.responsive-table-pagination {
+  display: flex;
+  justify-content: center;
+  padding: 12px 8px 4px;
+}
+.responsive-table-pagination .ant-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  row-gap: 6px;
+}
+
+@media (max-width: 620px) {
+  .responsive-card {
+    padding: 12px;
+    gap: 8px;
+  }
+  .responsive-card-meta {
+    gap: 4px 10px;
+  }
+  .responsive-table-pagination .ant-pagination-options {
+    display: none;
+  }
+}

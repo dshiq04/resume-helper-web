@@ -1,15 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  App as AntdApp,
-  Button,
-  Empty,
-  Input,
-  Popconfirm,
-  Spin,
-  Table,
-  Tooltip,
-  type TableColumnsType,
-} from "antd";
+  App as AntdApp, Button, Empty, Input, Popconfirm, Spin, Tooltip, type TableColumnsType } from "antd";
+import { ResponsiveTable } from "../components/ResponsiveTable";
 import {
   ArrowLeftOutlined,
   DeleteOutlined,
@@ -452,7 +444,7 @@ export function JobFairDetailPage({ adminUserId }: { adminUserId?: string } = {}
         </Empty>
       ) : (
         <section className="ledger-panel">
-          <Table
+          <ResponsiveTable
             rowKey="id"
             size="middle"
             className="ledger-table"

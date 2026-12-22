@@ -1,13 +1,8 @@
 import { useState } from "react";
 import {
-  DeleteOutlined,
-  EditOutlined,
-  EyeOutlined,
-  LinkOutlined,
-  StarFilled,
-  StarOutlined,
-} from "@ant-design/icons";
-import { Input, Popconfirm, Select, Table, Tooltip, type TableColumnsType } from "antd";
+  DeleteOutlined, EditOutlined, EyeOutlined, LinkOutlined, StarFilled, StarOutlined, } from "@ant-design/icons";
+import { Input, Popconfirm, Select, Tooltip, type TableColumnsType } from "antd";
+import { ResponsiveTable } from "./ResponsiveTable";
 import type { Application, Category, Status } from "../api/types";
 import { useI18n } from "../i18n";
 import { formatDate, openExternalLink } from "../utils/format";
@@ -215,7 +210,7 @@ export function ApplicationTable(props: Props) {
   ];
 
   return (
-    <Table
+    <ResponsiveTable
       rowKey="id"
       size="middle"
       className="ledger-table"

@@ -1,22 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  App as AntdApp,
-  Avatar,
-  Button,
-  Checkbox,
-  DatePicker,
-  Dropdown,
-  Empty,
-  Input,
-  Modal,
-  Popconfirm,
-  Select,
-  Space,
-  Table,
-  Tag,
-  Tooltip,
-  Typography,
-} from "antd";
+  App as AntdApp, Avatar, Button, Checkbox, DatePicker, Dropdown, Empty, Input, Modal, Popconfirm, Select, Space, Tag, Tooltip, Typography } from "antd";
+import { ResponsiveTable } from "../components/ResponsiveTable";
 import type { MenuProps } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import {
@@ -600,7 +585,7 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
       </div>
 
       <section className="ledger-panel">
-        <Table
+        <ResponsiveTable
           rowKey="id"
           rowSelection={{
             selectedRowKeys,

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
-import { App as AntdApp, Button, Input, Popconfirm, Table, Tag, Tooltip } from "antd";
+import { App as AntdApp, Button, Input, Popconfirm, Tag, Tooltip } from "antd";
+import { ResponsiveTable } from "../../components/ResponsiveTable";
 import type { ColumnsType } from "antd/es/table";
 import {
   DeleteOutlined,
@@ -205,7 +206,7 @@ export function AdminUserResumesPanel({ userId }: { userId: string }) {
           </Button>
         </div>
       </div>
-      <Table<Resume>
+      <ResponsiveTable<Resume>
         rowKey="id"
         size="small"
         loading={loading}

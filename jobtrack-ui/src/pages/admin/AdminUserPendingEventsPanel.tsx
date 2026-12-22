@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { App as AntdApp, Button, Input, Popconfirm, Select, Table, Tag, Tooltip } from "antd";
+import { App as AntdApp, Button, Input, Popconfirm, Select, Tag, Tooltip } from "antd";
+import { ResponsiveTable } from "../../components/ResponsiveTable";
 import type { ColumnsType } from "antd/es/table";
 import { DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined } from "@ant-design/icons";
 import { adminApi } from "../../api/admin";
@@ -204,7 +205,7 @@ export function AdminUserPendingEventsPanel({ userId }: { userId: string }) {
           </Button>
         </div>
       </div>
-      <Table<PendingEvent>
+      <ResponsiveTable<PendingEvent>
         rowKey="id"
         size="small"
         loading={loading}

@@ -783,7 +783,7 @@ const dictionary: Record<string, string> = {
   "jobFair.private.markPositionDone": "지원 완료로 표시",
   "jobFair.private.markedDone": "지원 완료로 표시했습니다",
   "jobFair.private.markedUndone": "지원 완료 표시를 취소했습니다",
-  "jobFair.private.notFaired": "미지원",
+  "jobFair.private.notFaired": "미완료",
   "jobFair.private.openLink": "링크 열기",
   "jobFair.private.pageHint": "비공개 지원 · 본인만 로그인 후 볼 수 있습니다",
   "jobFair.private.selectHint": "비공개 지원에 추가할 기업을 선택하세요. 확인하면 설명회·기업·직무가 다시 생성됩니다.",

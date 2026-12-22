@@ -1,17 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  App as AntdApp,
-  Button,
-  Drawer,
-  Empty,
-  Input,
-  Pagination,
-  Segmented,
-  Spin,
-  Table,
-  Tag,
-  Typography,
-} from "antd";
+  App as AntdApp, Button, Drawer, Empty, Input, Pagination, Segmented, Spin, Tag, Typography } from "antd";
+import { ResponsiveTable } from "../components/ResponsiveTable";
 import type { ColumnsType } from "antd/es/table";
 import {
   DislikeFilled,
@@ -556,7 +546,7 @@ export function SharedApplicationPage() {
 
         {collectionMode && collectionView === "table" ? (
           <div className="share-table-wrap">
-            <Table<SharedCollectionItem>
+            <ResponsiveTable<SharedCollectionItem>
               rowKey="itemId"
               size="middle"
               className="share-collection-table"

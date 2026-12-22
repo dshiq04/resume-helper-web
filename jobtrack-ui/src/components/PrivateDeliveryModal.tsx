@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { App as AntdApp, Button, Modal, Table, type TableColumnsType } from "antd";
+import { App as AntdApp, Button, Modal, type TableColumnsType } from "antd";
+import { ResponsiveTable } from "./ResponsiveTable";
 import { jobFairApi } from "../api/jobFairs";
 import type { JobFairCompany, JobFairShare } from "../api/types";
 import { useI18n } from "../i18n";
@@ -107,7 +108,7 @@ export function PrivateDeliveryModal({
       }
     >
       <p className="job-fair-private-modal-hint">{t("jobFair.private.selectHint")}</p>
-      <Table<JobFairCompany>
+      <ResponsiveTable<JobFairCompany>
         rowKey="id"
         size="small"
         columns={columns}

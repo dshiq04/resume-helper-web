@@ -845,7 +845,7 @@ const dictionary: Record<string, string> = {
   "jobFair.private.markPositionDone": "Mark delivered",
   "jobFair.private.markedDone": "Marked as delivered",
   "jobFair.private.markedUndone": "Marked as not delivered",
-  "jobFair.private.notFaired": "Not delivered",
+  "jobFair.private.notFaired": "Not completed",
   "jobFair.private.openLink": "Open link",
   "jobFair.private.pageHint": "Private delivery · Visible only to you after signing in",
   "jobFair.private.selectHint": "Select companies to add to private deliveries. The job fair, companies and positions will be regenerated.",

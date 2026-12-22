@@ -783,7 +783,7 @@ const dictionary: Record<string, string> = {
   "jobFair.private.markPositionDone": "応募済みにする",
   "jobFair.private.markedDone": "応募完了にしました",
   "jobFair.private.markedUndone": "応募完了を取り消しました",
-  "jobFair.private.notFaired": "未応募",
+  "jobFair.private.notFaired": "未完了",
   "jobFair.private.openLink": "リンクを開く",
   "jobFair.private.pageHint": "プライベート応募 · 本人がログインした場合のみ表示",
   "jobFair.private.selectHint": "プライベート応募に追加する企業を選択してください。確認後に説明会・企業・職種を再生成します。",

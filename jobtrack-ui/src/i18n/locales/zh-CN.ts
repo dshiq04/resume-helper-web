@@ -845,7 +845,7 @@ const dictionary: Record<string, string> = {
   "jobFair.private.markPositionDone": "标记投递",
   "jobFair.private.markedDone": "已标记为投递完毕",
   "jobFair.private.markedUndone": "已取消投递完毕",
-  "jobFair.private.notFaired": "未投递",
+  "jobFair.private.notFaired": "未完成",
   "jobFair.private.openLink": "打开链接",
   "jobFair.private.pageHint": "私人投递 · 仅自己登录后可查看",
   "jobFair.private.selectHint": "请选择要加入私人投递的企业，确认后将重新生成招聘会、企业与岗位。",

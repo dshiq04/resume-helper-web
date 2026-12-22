@@ -1,14 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  App as AntdApp,
-  Button,
-  Form,
-  Popconfirm,
-  Select,
-  Space,
-  Table,
-  Tag,
-} from "antd";
+  App as AntdApp, Button, Form, Popconfirm, Select, Space, Tag } from "antd";
+import { ResponsiveTable } from "../../components/ResponsiveTable";
 import type { ColumnsType } from "antd/es/table";
 import { ReloadOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
 import { adminApi } from "../../api/admin";
@@ -221,7 +214,7 @@ export function AdminPermissionsPage() {
         <div className="admin-toolbar">
           <h2 className="admin-section-title">{t("admin.userPermissions")}</h2>
         </div>
-        <Table<AdminUser>
+        <ResponsiveTable<AdminUser>
           rowKey="id"
           size="middle"
           loading={loading}

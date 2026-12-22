@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { App as AntdApp, Button, Empty, Popconfirm, Spin, Table, Tooltip, type TableColumnsType } from "antd";
+import { App as AntdApp, Button, Empty, Popconfirm, Spin, Tooltip, type TableColumnsType } from "antd";
+import { ResponsiveTable } from "../components/ResponsiveTable";
 import { DeleteOutlined, UndoOutlined } from "@ant-design/icons";
 import { useSearchParams } from "react-router-dom";
 import { trashApi } from "../api/trash";
@@ -196,7 +197,7 @@ export function TrashPage() {
         />
       ) : (
         <section className="ledger-panel">
-          <Table
+          <ResponsiveTable
             rowKey="id"
             size="middle"
             className="ledger-table"

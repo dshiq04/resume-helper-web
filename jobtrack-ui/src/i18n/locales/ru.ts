@@ -783,7 +783,7 @@ const dictionary: Record<string, string> = {
   "jobFair.private.markPositionDone": "Отметить отклик",
   "jobFair.private.markedDone": "Отмечено как отправленное",
   "jobFair.private.markedUndone": "Отметка снята",
-  "jobFair.private.notFaired": "Не отправлено",
+  "jobFair.private.notFaired": "Не завершено",
   "jobFair.private.openLink": "Открыть ссылку",
   "jobFair.private.pageHint": "Личный отклик · Виден только вам после входа",
   "jobFair.private.selectHint": "Выберите компании для добавления в личные отклики. Ярмарка, компании и должности будут созданы заново.",

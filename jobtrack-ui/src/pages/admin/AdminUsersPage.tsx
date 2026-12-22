@@ -1,21 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  App as AntdApp,
-  Avatar,
-  Button,
-  DatePicker,
-  Dropdown,
-  Form,
-  Input,
-  Modal,
-  Radio,
-  Select,
-  Space,
-  Table,
-  Tag,
-  Tooltip,
-  Typography,
-} from "antd";
+  App as AntdApp, Avatar, Button, DatePicker, Dropdown, Form, Input, Modal, Radio, Select, Space, Tag, Tooltip, Typography } from "antd";
+import { ResponsiveTable } from "../../components/ResponsiveTable";
 import type { ColumnsType } from "antd/es/table";
 import type { MenuProps } from "antd";
 import { MoreOutlined, ReloadOutlined, TeamOutlined } from "@ant-design/icons";
@@ -393,7 +379,7 @@ export function AdminUsersPage() {
         </Button>
       </div>
 
-      <Table<AdminUser>
+      <ResponsiveTable<AdminUser>
         rowKey="id"
         size="middle"
         loading={loading}

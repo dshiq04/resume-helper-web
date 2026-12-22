@@ -1,22 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  App as AntdApp,
-  Button,
-  Checkbox,
-  DatePicker,
-  Empty,
-  Form,
-  Input,
-  Modal,
-  Popconfirm,
-  Segmented,
-  Select,
-  Space,
-  Table,
-  Tag,
-  Tooltip,
-  Typography,
-} from "antd";
+  App as AntdApp, Button, Checkbox, DatePicker, Empty, Form, Input, Modal, Popconfirm, Segmented, Select, Space, Tag, Tooltip, Typography } from "antd";
+import { ResponsiveTable } from "./ResponsiveTable";
 import { DeleteOutlined } from "@ant-design/icons";
 import type { ColumnsType } from "antd/es/table";
 import dayjs, { type Dayjs } from "dayjs";
@@ -489,7 +474,7 @@ export function CollectionEditModal({
           </Button>
         </div>
 
-        <Table
+        <ResponsiveTable
           rowKey="id"
           size="small"
           className="ledger-table"
@@ -568,7 +553,7 @@ export function CollectionEditModal({
             {t("collection.selectedCount", { count: selectedCandidateKeys.length })}
           </Tag>
         </div>
-        <Table
+        <ResponsiveTable
           rowKey="id"
           size="small"
           className="ledger-table"

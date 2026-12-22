@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { Button, Empty, Spin, Table, Tag } from "antd";import type { ColumnsType } from "antd/es/table";
+import { Button, Empty, Spin, Tag } from "antd";
+import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import { maintenanceApi } from "../api/maintenance";
 import type { MaintenancePublicRecord, MaintenancePublicStatus } from "../api/types";
+import { ResponsiveTable } from "../components/ResponsiveTable";
 import { StandaloneShell } from "../components/StandaloneHeader";
 import { useI18n } from "../i18n";
 import { errorMessage } from "../utils/errors";
@@ -173,7 +175,7 @@ export function ServiceStatusPage() {
                 </div>
               </div>
               <div className="service-status-records-table">
-                <Table<MaintenancePublicRecord>
+                <ResponsiveTable<MaintenancePublicRecord>
                   rowKey="id"
                   size="middle"
                   className="service-status-table"
@@ -184,42 +186,7 @@ export function ServiceStatusPage() {
                   locale={{ emptyText: t("admin.maintenanceNoRecords") }}
                 />
               </div>
-              <div className="service-status-records-mobile">
-                {records.length === 0 ? (
-                  <Empty
-                    image={Empty.PRESENTED_IMAGE_SIMPLE}
-                    description={t("admin.maintenanceNoRecords")}
-                  />
-                ) : records.map((record) => (
-                  <article key={record.id} className="service-status-record-card">
-                    <div className="service-status-record-head">
-                      <Tag color={recordStatusColor(record.status)}>
-                        {recordStatusLabel(record.status)}
-                      </Tag>
-                      <span className="muted">{formatTime(record.createdAt)}</span>
-                    </div>
-                    <p className="service-status-record-reason">{record.reason || "—"}</p>
-                    <dl className="service-status-record-times">
-                      <div>
-                        <dt>{t("admin.maintenanceStartAt")}</dt>
-                        <dd>{formatTime(record.startAt)}</dd>
-                      </div>
-                      <div>
-                        <dt>{t("admin.maintenanceEndAt")}</dt>
-                        <dd>{formatTime(record.endAt)}</dd>
-                      </div>
-                      <div>
-                        <dt>{t("admin.maintenanceActualStart")}</dt>
-                        <dd>{formatTime(record.actualStartAt)}</dd>
-                      </div>
-                      <div>
-                        <dt>{t("admin.maintenanceActualEnd")}</dt>
-                        <dd>{formatTime(record.actualEndAt)}</dd>
-                      </div>
-                    </dl>
-                  </article>
-                ))}
-              </div>
+
             </section>
           </>
         )}

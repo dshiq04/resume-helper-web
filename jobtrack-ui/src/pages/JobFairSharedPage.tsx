@@ -1,15 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  App as AntdApp,
-  Button,
-  Empty,
-  Input,
-  Spin,
-  Table,
-  Tag,
-  Tooltip,
-  type TableColumnsType,
-} from "antd";
+  App as AntdApp, Button, Empty, Input, Spin, Tag, Tooltip, type TableColumnsType } from "antd";
+import { ResponsiveTable } from "../components/ResponsiveTable";
 import {
   ArrowLeftOutlined,
   CheckCircleOutlined,
@@ -486,7 +478,7 @@ export function JobFairSharedPage() {
             />
           ) : (
             <div className="ledger-panel">
-              <Table
+              <ResponsiveTable
                 rowKey="id"
                 size="middle"
                 className="ledger-table"
