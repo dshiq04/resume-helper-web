@@ -1,0 +1,112 @@
+import {
+  AimOutlined,
+  ArrowLeftOutlined,
+  FileTextOutlined,
+  MessageOutlined,
+  RobotOutlined,
+  ThunderboltOutlined,
+} from "@ant-design/icons";
+import { useNavigate } from "react-router-dom";
+import { useI18n } from "../i18n";
+
+const FEATURES = [
+  {
+    key: "resume",
+    icon: <FileTextOutlined />,
+    titleKey: "ai.feature1.title",
+    descKey: "ai.feature1.desc",
+  },
+  {
+    key: "match",
+    icon: <AimOutlined />,
+    titleKey: "ai.feature2.title",
+    descKey: "ai.feature2.desc",
+  },
+  {
+    key: "interview",
+    icon: <MessageOutlined />,
+    titleKey: "ai.feature3.title",
+    descKey: "ai.feature3.desc",
+  },
+];
+
+/**
+ * AI 功能预留页：以独立的未来感暗色视觉呈现「AI模式正在开发中」，
+ * 与其余暖色编辑风业务页面形成明显区分。
+ */
+export function AiPage() {
+  const { t } = useI18n();
+  const navigate = useNavigate();
+
+  return (
+    <section className="ai-page" aria-labelledby="ai-page-title">
+      <div className="ai-page-bg" aria-hidden="true">
+        <span className="ai-orb ai-orb-one" />
+        <span className="ai-orb ai-orb-two" />
+        <span className="ai-orb ai-orb-three" />
+        <span className="ai-stars" />
+        <span className="ai-grid" />
+      </div>
+
+      <div className="ai-page-content">
+        <div className="ai-topline">
+          <span className="ai-pill">
+            <span className="ai-pill-dot" />
+            {t("ai.badge")}
+          </span>
+          <button
+            type="button"
+            className="ai-back"
+            onClick={() => navigate("/dashboard")}
+          >
+            <ArrowLeftOutlined />
+            <span>{t("ai.back")}</span>
+          </button>
+        </div>
+
+        <div className="ai-hero">
+          <div className="ai-emblem" aria-hidden="true">
+            <span className="ai-ring ai-ring-outer" />
+            <span className="ai-ring ai-ring-inner" />
+            <span className="ai-core">
+              <RobotOutlined />
+            </span>
+            <span className="ai-spark ai-spark-one" />
+            <span className="ai-spark ai-spark-two" />
+            <span className="ai-spark ai-spark-three" />
+          </div>
+
+          <p className="ai-eyebrow">
+            <ThunderboltOutlined />
+            <span>{t("ai.eyebrow")}</span>
+          </p>
+          <h1 id="ai-page-title" className="ai-title">
+            {t("ai.title")}
+          </h1>
+          <p className="ai-subtitle">{t("ai.subtitle")}</p>
+
+          <div className="ai-progress" role="status">
+            <span className="ai-progress-track" aria-hidden="true">
+              <span className="ai-progress-bar" />
+            </span>
+            <span>{t("ai.progress")}</span>
+          </div>
+        </div>
+
+        <ul className="ai-features">
+          {FEATURES.map((feature) => (
+            <li key={feature.key} className="ai-feature">
+              <span className="ai-feature-icon" aria-hidden="true">
+                {feature.icon}
+              </span>
+              <div className="ai-feature-text">
+                <h2 className="ai-feature-title">{t(feature.titleKey)}</h2>
+                <p className="ai-feature-desc">{t(feature.descKey)}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}

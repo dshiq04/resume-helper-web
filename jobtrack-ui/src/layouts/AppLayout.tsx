@@ -22,6 +22,7 @@ import {
   MenuUnfoldOutlined,
   MoonOutlined,
   ProfileOutlined,
+  RobotOutlined,
   SearchOutlined,
   SettingOutlined,
   ShareAltOutlined,
@@ -85,6 +86,7 @@ const PATH_KEYS: Record<string, string> = {
   "/job-fairs": "nav.jobFairs",
   "/shares": "nav.shares",
   "/notifications": "nav.notifications",
+  "/ai": "nav.ai",
   "/statistics": "nav.statistics",
   "/trash": "nav.trash",
   "/settings": "nav.settings",
@@ -115,6 +117,7 @@ const PATH_CRUMB: Record<string, { group?: string; key: string }> = {
   "/job-fairs": { key: "nav.jobFairs" },
   "/shares": { key: "nav.shares" },
   "/notifications": { key: "nav.notifications" },
+  "/ai": { key: "nav.ai" },
   "/statistics": { key: "nav.statistics" },
   "/trash": { key: "nav.trash" },
   "/settings": { key: "nav.settings" },
@@ -215,6 +218,7 @@ export function AppLayout() {
       // 一级菜单：仪表盘，位于菜单最顶部，默认打开；普通用户的通知紧跟在仪表盘下方。
       { key: "/dashboard", icon: <DashboardOutlined />, label: t("nav.overview") },
       { key: "/notifications", icon: <BellOutlined />, label: t("nav.notifications") },
+      { key: "/ai", icon: <RobotOutlined />, label: t("nav.ai") },
       {
         key: "group:applications",
         icon: <InboxOutlined />,
@@ -301,7 +305,7 @@ export function AppLayout() {
       return ["/job-fairs"];
     }
     const known = ["/dashboard", "/all", "/spring", "/autumn", "/internship", "/social",
-      "/resumes", "/job-fairs", "/shares", "/notifications", "/statistics", "/trash",
+      "/resumes", "/job-fairs", "/shares", "/notifications", "/ai", "/statistics", "/trash",
       "/settings", "/admin/users", "/admin/operations", "/admin/online", "/admin/notifications",
       "/admin/permissions", "/admin/maintenance"];
     return known.includes(path) ? [path] : [];

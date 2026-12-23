@@ -88,6 +88,9 @@ const ApplicationDetailPage = lazy(() =>
 const DashboardPage = lazy(() =>
   import("../pages/DashboardPage").then((module) => ({ default: module.DashboardPage })),
 );
+const AiPage = lazy(() =>
+  import("../pages/AiPage").then((module) => ({ default: module.AiPage })),
+);
 const JobFairSharedPage = lazy(() =>
   import("../pages/JobFairSharedPage").then((module) => ({ default: module.JobFairSharedPage })),
 );
@@ -254,6 +257,7 @@ export const appRoutes: RouteObject[] = [
       // 进入页面默认打开仪表盘。
       { index: true, element: <Navigate to="/dashboard" replace /> },
       { path: "dashboard", element: page(<OverviewPage />) },
+      { path: "ai", element: page(<AiPage />) },
       { path: "all", element: page(<DashboardPage category="all" />) },
       { path: "spring", element: page(<DashboardPage category="spring" />) },
       { path: "autumn", element: page(<DashboardPage category="autumn" />) },
