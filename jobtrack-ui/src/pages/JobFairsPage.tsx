@@ -254,7 +254,10 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
           );
         }
         const linkLocked = !adminUserId && Boolean(record.publicLinkEnabled);
-        const editDisabled = record.status !== "not_started" || linkLocked;
+        // 管理员代管不受招聘会状态与公开链接限制，可直接修改。
+        const editDisabled = adminUserId
+          ? false
+          : record.status !== "not_started" || linkLocked;
         return (
           <div className="row-actions">
             <Tooltip title={t("jobFair.view")}>
@@ -267,11 +270,13 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
             </Tooltip>
             <Tooltip
               title={
-                linkLocked
-                  ? t("jobFair.editLinkEnabledHint")
-                  : record.status !== "not_started"
-                    ? t("jobFair.editClosedHint")
-                    : t("jobFair.edit")
+                adminUserId
+                  ? t("jobFair.edit")
+                  : linkLocked
+                    ? t("jobFair.editLinkEnabledHint")
+                    : record.status !== "not_started"
+                      ? t("jobFair.editClosedHint")
+                      : t("jobFair.edit")
               }
             >
               <span className="table-action-wrap">

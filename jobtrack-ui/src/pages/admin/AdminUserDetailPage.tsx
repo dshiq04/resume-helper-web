@@ -29,12 +29,15 @@ import { canViewOperations } from "../../utils/permissions";
 import { AdminUserApplicationsPanel } from "./AdminUserApplicationsPanel";
 import { AdminUserAgreementPanel } from "./AdminUserAgreementPanel";
 import { AdminUserJobFairsPanel } from "./AdminUserJobFairsPanel";
+import { AdminUserNotificationsPanel } from "./AdminUserNotificationsPanel";
 import { AdminUserOperationsPanel } from "./AdminUserOperationsPanel";
 import { AdminUserPendingEventsPanel } from "./AdminUserPendingEventsPanel";
 import { AdminUserResumeSetsPanel } from "./AdminUserResumeSetsPanel";
 import { AdminUserResumesPanel } from "./AdminUserResumesPanel";
 import { AdminUserSharesPanel } from "./AdminUserSharesPanel";
 import { AdminUserSsoPanel } from "./AdminUserSsoPanel";
+import { AdminUserStatisticsPanel } from "./AdminUserStatisticsPanel";
+import { AdminUserTrashPanel } from "./AdminUserTrashPanel";
 import { AdminUserTokensPanel } from "./AdminUserTokensPanel";
 
 interface AccountValues {
@@ -626,6 +629,11 @@ export function AdminUserDetailPage() {
               children: <AdminUserSsoPanel userId={user.id} />,
             },
             {
+              key: "notifications",
+              label: t("admin.tabNotifications"),
+              children: <AdminUserNotificationsPanel userId={user.id} />,
+            },
+            {
               key: "applications",
               label: t("admin.tabApplications"),
               children: <AdminUserApplicationsPanel userId={user.id} />,
@@ -654,6 +662,16 @@ export function AdminUserDetailPage() {
               key: "resume-sets",
               label: t("admin.tabResumeSets"),
               children: <AdminUserResumeSetsPanel userId={user.id} />,
+            },
+            {
+              key: "statistics",
+              label: t("admin.tabStatistics"),
+              children: <AdminUserStatisticsPanel userId={user.id} />,
+            },
+            {
+              key: "trash",
+              label: t("admin.tabTrash"),
+              children: <AdminUserTrashPanel userId={user.id} />,
             },
             { key: "security", label: t("admin.tabSecurity"), children: securityTab },
             {

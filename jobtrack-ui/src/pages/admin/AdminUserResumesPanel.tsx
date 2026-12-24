@@ -212,7 +212,6 @@ export function AdminUserResumesPanel({ userId }: { userId: string }) {
         loading={loading}
         columns={columns}
         dataSource={rows}
-        pagination={false}
         scroll={{ x: "max-content" }}
         locale={{ emptyText: t("admin.noResumes") }}
       />

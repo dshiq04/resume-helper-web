@@ -244,11 +244,14 @@ public class JobFairServiceImpl implements JobFairService {
         requestGuard.checkUnused(normalizedRequestId);
         JobFair fair = requireFair(id);
         // 只有「未开始」可以修改；即将开始（开始前 1 天内）、进行中、已结束都拒绝。
-        String status = JobFairVO.resolveStatus(fair.getStartAt(), fair.getEndAt(),
-                LocalDateTime.now());
-        if (!JobFairVO.STATUS_NOT_STARTED.equals(status)) {
-            throw BusinessException.conflict(ErrorCodes.JOB_FAIR_UPDATE_FORBIDDEN,
-                    "招聘会即将开始、进行中或已结束，不能修改基本信息");
+        // 管理员代管时不受状态限制，便于直接修改他人内容。
+        if (!ignorePublicLink) {
+            String status = JobFairVO.resolveStatus(fair.getStartAt(), fair.getEndAt(),
+                    LocalDateTime.now());
+            if (!JobFairVO.STATUS_NOT_STARTED.equals(status)) {
+                throw BusinessException.conflict(ErrorCodes.JOB_FAIR_UPDATE_FORBIDDEN,
+                        "招聘会即将开始、进行中或已结束，不能修改基本信息");
+            }
         }
         // 公开链接启用期间禁止修改基本信息，避免访客看到的内容在分享过程中变化。
         // 管理员代管时忽略该限制，便于处置违规内容。
@@ -634,9 +637,12 @@ public class JobFairServiceImpl implements JobFairService {
         }
     }
 
-    /** 公开链接启用或招聘会开始后（含进行中与已结束）不允许新增、修改意向企业。 */
+    /** 公开链接启用或招聘会开始后（含进行中与已结束）不允许新增、修改意向企业；管理员代管不受限制。 */
     private void assertCompanyEditable(JobFair fair, boolean ignorePublicLink) {
-        if (!ignorePublicLink && isPublicLinkEnabled(fair.getId())) {
+        if (ignorePublicLink) {
+            return;
+        }
+        if (isPublicLinkEnabled(fair.getId())) {
             throw BusinessException.conflict(ErrorCodes.JOB_FAIR_PUBLIC_LINK_ENABLED,
                     "公开链接已开启，请先关闭公开链接后再维护意向企业");
         }

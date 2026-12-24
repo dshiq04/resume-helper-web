@@ -5,6 +5,7 @@ import com.jobtrack.application.pojo.vo.UserNotificationVO;
 import com.jobtrack.application.service.NotificationImageService;
 import com.jobtrack.application.service.NotificationService;
 import com.jobtrack.application.service.NotificationSseService;
+import com.jobtrack.common.api.PageResult;
 import com.jobtrack.common.api.Result;
 import com.jobtrack.system.security.SecurityUtils;
 import io.swagger.v3.oas.annotations.Operation;
@@ -20,11 +21,12 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
-import java.util.List;
+import java.util.Map;
 
 /**
  * 普通用户通知中心：查看已发布且启用的通知，打开详情并停留 5 秒后上报已读。
@@ -53,10 +55,26 @@ public class NotificationController {
     }
 
     @Operation(summary = "查询我的通知列表", operationId = "listNotifications", description = """
-            返回当前已发布且启用的通知列表，按发布时间倒序；每项只包含名称、是否已查看与发布时间。""")
+            分页返回当前已发布且启用的通知列表，按发布时间倒序；每项只包含名称、是否已查看与发布时间。
+            search 按标题使用 MySQL ngram 分词检索，status 支持 READ / UNREAD 筛选。""")
     @GetMapping("/notifications")
-    public Result<List<UserNotificationVO>> list() {
-        return Result.success(notificationService.listForUser(SecurityUtils.current()));
+    public Result<PageResult<UserNotificationVO>> list(
+            @Parameter(description = "页码，从 1 开始", example = "1")
+            @RequestParam(defaultValue = "1") int page,
+            @Parameter(description = "每页条数，最大 100", example = "10")
+            @RequestParam(defaultValue = "10") int pageSize,
+            @Parameter(description = "按通知标题分词搜索") @RequestParam(required = false) String search,
+            @Parameter(description = "阅读状态筛选：READ / UNREAD，空表示全部")
+            @RequestParam(required = false) String status) {
+        return Result.success(notificationService.pageForUser(
+                SecurityUtils.current(), page, pageSize, search, status));
+    }
+
+    @Operation(summary = "查询我的未读通知数量", operationId = "getUnreadNotificationCount")
+    @GetMapping("/notifications/unread-count")
+    public Result<Map<String, Long>> unreadCount() {
+        return Result.success(Map.of(
+                "count", notificationService.unreadCountForUser(SecurityUtils.current())));
     }
 
     @Operation(summary = "查看通知详情", operationId = "getNotificationDetail", description = """

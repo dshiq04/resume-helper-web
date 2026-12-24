@@ -39,6 +39,13 @@ public interface NotificationService {
 
     List<UserNotificationVO> listForUser(AuthPrincipal principal);
 
+    /** 用户端通知分页查询：标题按 ngram 分词搜索，状态支持 READ / UNREAD。 */
+    PageResult<UserNotificationVO> pageForUser(
+            AuthPrincipal principal, int page, int pageSize, String search, String status);
+
+    /** 用户端未读通知数量。 */
+    long unreadCountForUser(AuthPrincipal principal);
+
     UserNotificationDetailVO detailForUser(String id, AuthPrincipal principal);
 
     UserNotificationDetailVO markRead(String id, AuthPrincipal principal);

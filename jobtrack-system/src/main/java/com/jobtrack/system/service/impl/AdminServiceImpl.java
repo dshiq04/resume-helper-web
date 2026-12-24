@@ -453,9 +453,19 @@ public class AdminServiceImpl implements AdminService {
     }
 
     @Override
-    public PageResult<OAuthSsoSessionVO> ssoSessions(String userId, int page, int pageSize) {
+    public PageResult<OAuthSsoSessionVO> ssoSessions(String userId, int page, int pageSize,
+                                                     java.util.List<String> clientIds,
+                                                     java.util.List<String> scopes,
+                                                     String from, String to) {
         requireUser(userId);
-        return oauthSsoService.listAllForUser(userId, page, pageSize);
+        return oauthSsoService.listAllForUser(userId, page, pageSize,
+                clientIds, scopes, from, to);
+    }
+
+    @Override
+    public void logoutSsoSession(String userId, String sessionId) {
+        requireUser(userId);
+        oauthSsoService.logoutForAdmin(userId, sessionId);
     }
 
     @Override

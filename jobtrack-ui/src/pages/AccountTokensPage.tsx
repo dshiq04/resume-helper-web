@@ -358,7 +358,6 @@ export function AccountTokensPage() {
           loading={loading}
           columns={columns}
           dataSource={tokens}
-          pagination={false}
           scroll={{ x: "max-content" }}
           locale={{
             emptyText: (

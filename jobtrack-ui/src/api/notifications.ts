@@ -135,6 +135,30 @@ export const notificationAdminApi = {
   readers(id: string) {
     return request<NotificationReaders>(`/admin/notifications/${id}/readers`);
   },
+  /** 管理员查看指定用户收到的通知（与用户端通知中心规则一致）。 */
+  userNotifications(
+    userId: string,
+    params: {
+      page?: number;
+      pageSize?: number;
+      search?: string;
+      status?: string;
+    } = {},
+  ) {
+    const query = new URLSearchParams();
+    query.set("page", String(params.page ?? 1));
+    query.set("pageSize", String(params.pageSize ?? 10));
+    if (params.search) query.set("search", params.search);
+    if (params.status) query.set("status", params.status);
+    return request<PageResult<UserNotification>>(
+      `/admin/users/${encodeURIComponent(userId)}/notifications?${query.toString()}`,
+    );
+  },
+  userNotificationDetail(userId: string, notificationId: string) {
+    return request<UserNotificationDetail>(
+      `/admin/users/${encodeURIComponent(userId)}/notifications/${encodeURIComponent(notificationId)}`,
+    );
+  },
   uploadImage(file: File) {
     const data = new FormData();
     data.append("file", file);
@@ -148,8 +172,23 @@ export const notificationAdminApi = {
 
 /** 普通用户通知中心接口，对应后端 /api/notifications。 */
 export const notificationApi = {
-  list() {
-    return request<UserNotification[]>("/notifications");
+  list(
+    params: {
+      page?: number;
+      pageSize?: number;
+      search?: string;
+      status?: string;
+    } = {},
+  ) {
+    const query = new URLSearchParams();
+    query.set("page", String(params.page ?? 1));
+    query.set("pageSize", String(params.pageSize ?? 10));
+    if (params.search) query.set("search", params.search);
+    if (params.status) query.set("status", params.status);
+    return request<PageResult<UserNotification>>(`/notifications?${query.toString()}`);
+  },
+  unreadCount() {
+    return request<{ count: number }>("/notifications/unread-count");
   },
   detail(id: string) {
     return request<UserNotificationDetail>(`/notifications/${id}`);

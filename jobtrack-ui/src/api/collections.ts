@@ -81,3 +81,49 @@ export const collectionApi = {
     );
   },
 };
+
+/** 管理员代管指定用户的投递集时切换接口前缀（修改/删子项不受启用状态限制）。 */
+export function collectionApiFor(adminUserId?: string) {
+  if (!adminUserId) return collectionApi;
+  const base = `/admin/users/${encodeURIComponent(adminUserId)}/application-collections`;
+  return {
+    create: collectionApi.create,
+    list: collectionApi.list,
+    get(id: string) {
+      return request<ApplicationCollection>(`${base}/${id}`);
+    },
+    update(id: string, input: ApplicationCollectionUpdateInput, requestId?: string) {
+      return request<ApplicationCollection>(`${base}/${id}`, {
+        method: "PUT",
+        data: input,
+        headers: requestIdHeaders(requestId),
+      });
+    },
+    items(
+      id: string,
+      params: { search?: string; category?: string; page?: number; pageSize?: number } = {},
+    ) {
+      const search = new URLSearchParams();
+      if (params.search) search.set("search", params.search);
+      if (params.category) search.set("category", params.category);
+      search.set("page", String(params.page ?? 1));
+      search.set("pageSize", String(params.pageSize ?? 10));
+      return request<ApplicationCollectionItemPage>(
+        `${base}/${id}/items?${search.toString()}`,
+      );
+    },
+    addItems(id: string, applicationIds: string[], requestId?: string) {
+      return request<{ added: number }>(`${base}/${id}/items`, {
+        method: "POST",
+        data: { applicationIds },
+        headers: requestIdHeaders(requestId),
+      });
+    },
+    removeItem(id: string, itemId: string, requestId?: string) {
+      return request<{ deleted: number }>(`${base}/${id}/items/${itemId}`, {
+        method: "DELETE",
+        headers: requestIdHeaders(requestId),
+      });
+    },
+  };
+}

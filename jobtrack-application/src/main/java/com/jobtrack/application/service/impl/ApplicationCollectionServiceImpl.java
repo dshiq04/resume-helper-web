@@ -172,6 +172,20 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
     @CacheEvict(cacheNames = CacheNames.SHARE_LINKS, allEntries = true)
     public ApplicationCollectionVO update(String id, ApplicationCollectionUpdateDTO request,
                                           String headerRequestId) {
+        return updateInternal(id, request, headerRequestId, false);
+    }
+
+    @Override
+    @Transactional
+    @CacheEvict(cacheNames = CacheNames.SHARE_LINKS, allEntries = true)
+    public ApplicationCollectionVO updateAsAdmin(String id, ApplicationCollectionUpdateDTO request,
+                                                 String headerRequestId) {
+        return updateInternal(id, request, headerRequestId, true);
+    }
+
+    private ApplicationCollectionVO updateInternal(String id, ApplicationCollectionUpdateDTO request,
+                                                   String headerRequestId,
+                                                   boolean ignoreEnabledLock) {
         String requestId = requestGuard.normalizeRequired(headerRequestId);
         requestGuard.checkUnused(requestId);
 
@@ -197,8 +211,8 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
                     "开启匿名评论前请先开启评论");
         }
 
-        // 已开启的投递集禁止修改；需先在分享管理页关闭链接。
-        if (Boolean.TRUE.equals(collection.getEnabled())) {
+        // 已开启的投递集禁止修改；需先在分享管理页关闭链接；管理员代管不受限制。
+        if (!ignoreEnabledLock && Boolean.TRUE.equals(collection.getEnabled())) {
             throw BusinessException.badRequest(ErrorCodes.LINK_NOT_CLOSED,
                     "分享链接已开启，请先关闭后再修改或删除");
         }
@@ -362,6 +376,18 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
     @Transactional
     @CacheEvict(cacheNames = CacheNames.SHARE_LINKS, allEntries = true)
     public void removeItem(String id, String itemId, String headerRequestId) {
+        removeItemInternal(id, itemId, headerRequestId, false);
+    }
+
+    @Override
+    @Transactional
+    @CacheEvict(cacheNames = CacheNames.SHARE_LINKS, allEntries = true)
+    public void removeItemAsAdmin(String id, String itemId, String headerRequestId) {
+        removeItemInternal(id, itemId, headerRequestId, true);
+    }
+
+    private void removeItemInternal(String id, String itemId, String headerRequestId,
+                                    boolean ignoreEnabledLock) {
         String requestId = requestGuard.normalizeOptional(headerRequestId);
         requestGuard.checkUnused(requestId);
         // ① 投递集必须存在。
@@ -376,8 +402,8 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
             throw BusinessException.notFound(ErrorCodes.COLLECTION_ITEM_MISMATCH,
                     "该投递不属于此投递集");
         }
-        // ④ 公开链接已开启时禁止删除，避免公开页内容与投递集不一致。
-        if (Boolean.TRUE.equals(collection.getEnabled())) {
+        // ④ 公开链接已开启时禁止删除，避免公开页内容与投递集不一致；管理员代管不受限制。
+        if (!ignoreEnabledLock && Boolean.TRUE.equals(collection.getEnabled())) {
             throw BusinessException.badRequest(ErrorCodes.LINK_NOT_CLOSED,
                     "公开链接已开启，请先关闭后再删除投递");
         }

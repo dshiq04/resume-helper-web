@@ -75,6 +75,17 @@ function withCount(label: string, count?: number) {
   );
 }
 
+function withUnreadCount(label: string, count: number) {
+  return (
+    <span className="menu-label">
+      <span>{label}</span>
+      <span className={`menu-count${count > 0 ? " is-unread" : ""}`}>
+        {count > 99 ? "99+" : count}
+      </span>
+    </span>
+  );
+}
+
 const PATH_KEYS: Record<string, string> = {
   "/dashboard": "nav.overview",
   "/all": "nav.all",
@@ -168,6 +179,7 @@ export function AppLayout() {
   const isMobile = useMediaQuery("(max-width: 900px)");
   const isTablet = useMediaQuery("(min-width: 901px) and (max-width: 1180px)");
   const stats = useAppSelector((state) => state.meta.stats);
+  const unreadNotificationCount = useAppSelector((state) => state.notifications.unreadCount);
   const themeMode = useAppSelector((state) => state.ui.themeMode);
   const uiStyle = useAppSelector((state) => state.ui.uiStyle);
   const collapsed = useAppSelector((state) => state.ui.sidebarCollapsed);
@@ -216,7 +228,11 @@ export function AppLayout() {
     () => [
       // 一级菜单：仪表盘，位于菜单最顶部，默认打开；普通用户的通知紧跟在仪表盘下方。
       { key: "/dashboard", icon: <DashboardOutlined />, label: t("nav.overview") },
-      { key: "/notifications", icon: <BellOutlined />, label: t("nav.notifications") },
+      {
+        key: "/notifications",
+        icon: <BellOutlined />,
+        label: withUnreadCount(t("nav.notifications"), unreadNotificationCount),
+      },
       {
         key: "/ai",
         icon: <img className="nav-ai-logo" src={aigcLogo} alt="" aria-hidden="true" />,
@@ -296,7 +312,7 @@ export function AppLayout() {
           }]
         : []),
     ],
-    [stats, t, user],
+    [stats, t, unreadNotificationCount, user],
   );
 
   const selectedKeys = useMemo(() => {

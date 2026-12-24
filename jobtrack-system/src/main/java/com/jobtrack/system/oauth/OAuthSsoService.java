@@ -3,6 +3,7 @@ package com.jobtrack.system.oauth;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.jobtrack.common.api.PageResult;
 import com.jobtrack.common.exception.BusinessException;
+import com.jobtrack.common.util.FlexibleTimes;
 import com.jobtrack.system.mapper.OAuthSsoSessionMapper;
 import com.jobtrack.system.mapper.SysUserMapper;
 import com.jobtrack.system.mapper.UserProfileMapper;
@@ -243,18 +244,35 @@ public class OAuthSsoService {
 
     /** 普通用户视角：分页查询当前账号在线中的 OAuth 单点登录会话，其他状态不可见。 */
     public PageResult<OAuthSsoSessionVO> listActiveForUser(String userId, int page, int pageSize) {
-        return listPaged(userId, page, pageSize, true);
+        return listPaged(userId, page, pageSize, true, null, null, null, null);
     }
 
     /** 管理员视角：分页查询指定用户的全部 OAuth 单点登录会话（含已退出、已过期）。 */
     public PageResult<OAuthSsoSessionVO> listAllForUser(String userId, int page, int pageSize) {
-        return listPaged(userId, page, pageSize, false);
+        return listAllForUser(userId, page, pageSize, null, null, null, null);
+    }
+
+    /**
+     * 管理员视角：按应用/客户端、授权范围与登录时间筛选指定用户的全部单点登录会话。
+     */
+    public PageResult<OAuthSsoSessionVO> listAllForUser(String userId, int page, int pageSize,
+                                                        List<String> clientIds,
+                                                        List<String> scopes,
+                                                        String from, String to) {
+        return listPaged(userId, page, pageSize, false, clientIds, scopes,
+                parseTime(from, false), parseTime(to, true));
     }
 
     private PageResult<OAuthSsoSessionVO> listPaged(String userId, int page, int pageSize,
-                                                    boolean onlyActive) {
+                                                    boolean onlyActive,
+                                                    List<String> clientIds,
+                                                    List<String> scopes,
+                                                    LocalDateTime from,
+                                                    LocalDateTime to) {
         int safePage = Math.max(1, page);
         int safeSize = Math.min(100, Math.max(1, pageSize));
+        Set<String> clientFilter = normalizeFilter(clientIds);
+        Set<String> scopeFilter = normalizeFilter(scopes);
         List<OAuthSsoSession> records = sessionMapper.selectList(
                 Wrappers.<OAuthSsoSession>lambdaQuery()
                         .eq(OAuthSsoSession::getUserId, userId)
@@ -262,16 +280,64 @@ public class OAuthSsoService {
         Instant now = Instant.now();
         List<OAuthSsoSessionVO> views = new ArrayList<>();
         for (OAuthSsoSession record : records) {
+            if (!clientFilter.isEmpty() && !clientFilter.contains(record.getClientId())) {
+                continue;
+            }
+            if (!scopeFilter.isEmpty()) {
+                List<String> sessionScopes = splitScopes(record.getScopes());
+                if (sessionScopes.stream().noneMatch(scopeFilter::contains)) {
+                    continue;
+                }
+            }
+            if (from != null && (record.getCreatedAt() == null
+                    || record.getCreatedAt().isBefore(from))) {
+                continue;
+            }
+            if (to != null && (record.getCreatedAt() == null
+                    || record.getCreatedAt().isAfter(to))) {
+                continue;
+            }
             OAuthSsoSessionVO view = toView(record, now);
             if (onlyActive && !view.isActive()) {
                 continue;
             }
             views.add(view);
         }
-        int from = Math.min((safePage - 1) * safeSize, views.size());
-        int to = Math.min(from + safeSize, views.size());
-        return PageResult.of(new ArrayList<>(views.subList(from, to)), views.size(),
+        int fromIndex = Math.min((safePage - 1) * safeSize, views.size());
+        int toIndex = Math.min(fromIndex + safeSize, views.size());
+        return PageResult.of(new ArrayList<>(views.subList(fromIndex, toIndex)), views.size(),
                 safePage, safeSize);
+    }
+
+    private Set<String> normalizeFilter(List<String> values) {
+        if (values == null || values.isEmpty()) {
+            return Set.of();
+        }
+        java.util.LinkedHashSet<String> result = new java.util.LinkedHashSet<>();
+        for (String value : values) {
+            if (value == null) {
+                continue;
+            }
+            for (String part : value.split(",")) {
+                String trimmed = part.trim();
+                if (!trimmed.isEmpty()) {
+                    result.add(trimmed);
+                }
+            }
+        }
+        return result;
+    }
+
+    private LocalDateTime parseTime(String raw, boolean endOfDay) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String value = raw.trim();
+        LocalDateTime parsed = FlexibleTimes.parse(value);
+        if (endOfDay && value.length() == 10) {
+            return parsed.toLocalDate().atTime(23, 59, 59);
+        }
+        return parsed;
     }
 
     private OAuthSsoSessionVO toView(OAuthSsoSession record, Instant now) {
@@ -304,6 +370,20 @@ public class OAuthSsoService {
         }
         removeRuntimeSession(record);
         sessionMapper.deleteById(sessionId);
+    }
+
+    /** 管理员退出指定用户的单点登录会话：效果与普通用户退出登录一致，保留已退出记录。 */
+    public void logoutForAdmin(String userId, String sessionId) {
+        OAuthSsoSession record = sessionMapper.selectById(sessionId);
+        if (record == null || !record.getUserId().equals(userId)) {
+            throw BusinessException.notFound("oauth_session_not_found", "单点登录会话不存在");
+        }
+        OAuthSsoSession update = new OAuthSsoSession();
+        update.setId(sessionId);
+        update.setRevokedAt(LocalDateTime.ofInstant(Instant.now(), ZoneId.systemDefault()));
+        update.setStatus(STATUS_LOGOUT);
+        sessionMapper.updateById(update);
+        removeRuntimeSession(record);
     }
 
     /**

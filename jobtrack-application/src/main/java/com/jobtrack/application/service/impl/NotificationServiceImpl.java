@@ -24,6 +24,7 @@ import com.jobtrack.common.exception.BusinessException;
 import com.jobtrack.common.exception.ErrorCodes;
 import com.jobtrack.common.util.JsonUtils;
 import com.jobtrack.system.config.AppProperties;
+import com.jobtrack.system.config.DatabaseDialect;
 import com.jobtrack.system.mapper.SysUserMapper;
 import com.jobtrack.system.mapper.UserProfileMapper;
 import com.jobtrack.system.messaging.AsyncTaskPublisher;
@@ -87,6 +88,7 @@ public class NotificationServiceImpl implements NotificationService {
     private final AvatarService avatarService;
     private final RabbitTemplate rabbitTemplate;
     private final AppProperties appProperties;
+    private final DatabaseDialect databaseDialect;
     private final AsyncTaskPublisher publisher;
     private final NotificationSseService sseService;
     private final NotificationImageService imageService;
@@ -98,7 +100,11 @@ public class NotificationServiceImpl implements NotificationService {
         String keyword = search == null ? "" : search.trim();
         var query = Wrappers.<Notification>lambdaQuery();
         if (!keyword.isEmpty()) {
-            query.like(Notification::getTitle, keyword);
+            if (databaseDialect.useFullText(keyword)) {
+                query.apply("MATCH(title) AGAINST ({0} IN NATURAL LANGUAGE MODE)", keyword);
+            } else {
+                query.apply("LOWER(title) LIKE {0}", "%" + keyword.toLowerCase(Locale.ROOT) + "%");
+            }
         }
         query.orderByDesc(Notification::getCreatedAt).orderByDesc(Notification::getId);
         Page<Notification> result = notificationMapper.selectPage(new Page<>(current, size), query);
@@ -387,6 +393,36 @@ public class NotificationServiceImpl implements NotificationService {
 
     @Override
     public List<UserNotificationVO> listForUser(AuthPrincipal principal) {
+        return listForUser(principal, null);
+    }
+
+    @Override
+    public PageResult<UserNotificationVO> pageForUser(
+            AuthPrincipal principal, int page, int pageSize, String search, String status) {
+        int current = Math.max(1, page);
+        int size = Math.min(100, Math.max(1, pageSize));
+        String keyword = search == null ? "" : search.trim();
+        List<UserNotificationVO> rows = listForUser(principal, keyword);
+        String state = status == null ? "" : status.trim().toUpperCase(Locale.ROOT);
+        if ("READ".equals(state)) {
+            rows = rows.stream().filter(UserNotificationVO::isRead).toList();
+        } else if ("UNREAD".equals(state)) {
+            rows = rows.stream().filter(item -> !item.isRead()).toList();
+        }
+        int total = rows.size();
+        int from = Math.min((current - 1) * size, total);
+        int to = Math.min(from + size, total);
+        return PageResult.of(new ArrayList<>(rows.subList(from, to)), total, current, size);
+    }
+
+    @Override
+    public long unreadCountForUser(AuthPrincipal principal) {
+        return listForUser(principal, null).stream()
+                .filter(item -> !item.isRead())
+                .count();
+    }
+
+    private List<UserNotificationVO> listForUser(AuthPrincipal principal, String search) {
         LocalDateTime now = LocalDateTime.now();
         String userId = principal == null ? null : principal.id();
         var query = Wrappers.<Notification>lambdaQuery()
@@ -401,6 +437,14 @@ public class NotificationServiceImpl implements NotificationService {
                     + "WHERE nr.notification_id = notification.id) OR EXISTS "
                     + "(SELECT 1 FROM notification_recipient nr "
                     + "WHERE nr.notification_id = notification.id AND nr.user_id = {0}))", userId);
+        }
+        if (search != null && !search.isBlank()) {
+            String keyword = search.trim();
+            if (databaseDialect.useFullText(keyword)) {
+                query.apply("MATCH(title) AGAINST ({0} IN NATURAL LANGUAGE MODE)", keyword);
+            } else {
+                query.apply("LOWER(title) LIKE {0}", "%" + keyword.toLowerCase(Locale.ROOT) + "%");
+            }
         }
         query.orderByDesc(Notification::getPublishedAt)
                 .orderByDesc(Notification::getId);

@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { App as AntdApp, Button, Empty, Popconfirm, Spin, Tooltip, type TableColumnsType } from "antd";
 import { ResponsiveTable } from "../components/ResponsiveTable";
 import { DeleteOutlined, UndoOutlined } from "@ant-design/icons";
 import { useSearchParams } from "react-router-dom";
-import { trashApi } from "../api/trash";
+import { trashApiFor } from "../api/trash";
 import type { TrashItem } from "../api/types";
 import { PageHeader } from "../components/PageHeader";
 import { StatusChip } from "../components/StatusChip";
@@ -11,9 +11,10 @@ import { useI18n } from "../i18n";
 import { errorMessage } from "../utils/errors";
 import { formatDate, notifyDataChanged } from "../utils/format";
 
-export function TrashPage() {
+export function TrashPage({ adminUserId }: { adminUserId?: string } = {}) {
   const { t } = useI18n();
   const { message } = AntdApp.useApp();
+  const api = useMemo(() => trashApiFor(adminUserId), [adminUserId]);
   const [searchParams, setSearchParams] = useSearchParams();
   const rawPage = Number(searchParams.get("page"));
   const page = Number.isInteger(rawPage) && rawPage > 0 ? rawPage : 1;
@@ -47,7 +48,7 @@ export function TrashPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const result = await trashApi.list({ page, pageSize });
+      const result = await api.list({ page, pageSize });
       if (result.items.length === 0 && result.total > 0 && page > 1) {
         updateQuery({ page: Math.max(1, Math.ceil(result.total / pageSize)), pageSize }, true);
         return;
@@ -59,7 +60,7 @@ export function TrashPage() {
     } finally {
       setLoading(false);
     }
-  }, [message, page, pageSize, updateQuery]);
+  }, [api, message, page, pageSize, updateQuery]);
 
   useEffect(() => {
     void load();
@@ -67,7 +68,7 @@ export function TrashPage() {
 
   const restore = async (item: TrashItem) => {
     try {
-      await trashApi.restore(item.id);
+      await api.restore(item.id);
       message.success(t("trash.restored"));
       notifyDataChanged();
       await load();
@@ -78,7 +79,7 @@ export function TrashPage() {
 
   const remove = async (item: TrashItem) => {
     try {
-      await trashApi.remove(item.id);
+      await api.remove(item.id);
       message.success(t("trash.deleted"));
       notifyDataChanged();
       await load();
@@ -89,7 +90,7 @@ export function TrashPage() {
 
   const empty = async () => {
     try {
-      await trashApi.empty();
+      await api.empty();
       message.success(t("trash.cleared"));
       notifyDataChanged();
       await load();
@@ -159,27 +160,31 @@ export function TrashPage() {
     },
   ];
 
+  const clearAction = items.length > 0 ? (
+    <Popconfirm
+      title={t("trash.clearConfirm")}
+      onConfirm={() => void empty()}
+      okText={t("common.confirm")}
+      cancelText={t("common.cancel")}
+    >
+      <Button danger icon={<DeleteOutlined />}>
+        {t("trash.clear")}
+      </Button>
+    </Popconfirm>
+  ) : undefined;
+
   return (
     <>
-      <PageHeader
-        eyebrow={t("nav.trash")}
-        title={t("trash.title")}
-        subtitle={t("trash.subtitle")}
-        actions={
-          items.length > 0 ? (
-            <Popconfirm
-              title={t("trash.clearConfirm")}
-              onConfirm={() => void empty()}
-              okText={t("common.confirm")}
-              cancelText={t("common.cancel")}
-            >
-              <Button danger icon={<DeleteOutlined />}>
-                {t("trash.clear")}
-              </Button>
-            </Popconfirm>
-          ) : undefined
-        }
-      />
+      {adminUserId ? (
+        <div className="admin-embedded-actions">{clearAction}</div>
+      ) : (
+        <PageHeader
+          eyebrow={t("nav.trash")}
+          title={t("trash.title")}
+          subtitle={t("trash.subtitle")}
+          actions={clearAction}
+        />
+      )}
 
       {loading ? (
         <div className="page-loading">

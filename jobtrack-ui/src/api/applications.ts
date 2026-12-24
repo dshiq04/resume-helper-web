@@ -32,8 +32,12 @@ export const applicationApi = {
     if (params.to) query.to = params.to;
     return request<ApplicationList>("/applications", { params: query });
   },
-  years() {
-    return request<YearList>("/applications/years");
+  years(adminUserId?: string) {
+    return request<YearList>(
+      adminUserId
+        ? `/admin/users/${encodeURIComponent(adminUserId)}/applications/years`
+        : "/applications/years",
+    );
   },
   create(input: ApplicationInput) {
     return request<Application>("/applications", { method: "POST", data: input });

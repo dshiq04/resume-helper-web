@@ -177,10 +177,10 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
   };
 
   /**
-   * 打开编辑窗口：已开启的分享链接禁止修改，点击时直接提示用户先关闭。
+   * 打开编辑窗口：普通用户修改已开启链接前需先关闭；管理员代管不受限制。
    */
   const startEdit = (link: ShareLinkManage) => {
-    if (link.enabled) {
+    if (link.enabled && !adminUserId) {
       message.warning(t("share.manage.enabledLocked"));
       return;
     }
@@ -207,7 +207,7 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
    * 并清理 Redis）；点击「取消」不做任何操作。
    */
   const confirmDelete = (link: ShareLinkManage) => {
-    if (link.enabled) {
+    if (link.enabled && !adminUserId) {
       message.warning(t("share.manage.enabledLocked"));
       return;
     }
@@ -297,7 +297,7 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
 
   const batchDelete = () => {
     if (selectedLinks.length === 0) return;
-    if (selectedEnabledLinks.length > 0) {
+    if (selectedEnabledLinks.length > 0 && !adminUserId) {
       message.warning(t("share.manage.enabledLocked"));
       return;
     }
@@ -336,7 +336,9 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
       icon: <DeleteOutlined />,
       label: t("share.manage.batchDelete"),
       danger: true,
-      disabled: selectedLinks.length === 0 || selectedEnabledLinks.length > 0,
+      disabled:
+        selectedLinks.length === 0
+        || (!adminUserId && selectedEnabledLinks.length > 0),
     },
   ];
 
@@ -638,6 +640,7 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
               }
             : null
         }
+        adminUserId={adminUserId}
         onClose={() => setEditingCollection(null)}
         onSaved={() => void load()}
       />

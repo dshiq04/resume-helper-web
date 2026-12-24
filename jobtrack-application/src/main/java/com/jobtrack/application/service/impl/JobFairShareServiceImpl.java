@@ -28,6 +28,7 @@ import com.jobtrack.common.exception.ErrorCodes;
 import com.jobtrack.system.security.AuthPrincipal;
 import com.jobtrack.system.security.SecurityUtils;
 import com.jobtrack.system.service.AvatarService;
+import com.jobtrack.system.service.PermissionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
@@ -67,6 +68,7 @@ public class JobFairShareServiceImpl implements JobFairShareService {
     private final RequestRecordGuard requestGuard;
     private final CommentAvatarResolver avatarResolver;
     private final AvatarService avatarService;
+    private final PermissionService permissionService;
 
     @Override
     @Transactional
@@ -449,7 +451,8 @@ public class JobFairShareServiceImpl implements JobFairShareService {
                 throw BusinessException.unauthorized(ErrorCodes.JOB_FAIR_PRIVATE_LOGIN_REQUIRED,
                         "私人投递链接需要登录后查看");
             }
-            if (!share.getTenantId().equals(principal.tenantId())) {
+            if (!share.getTenantId().equals(principal.tenantId())
+                    && !isAdminPrincipal(principal)) {
                 throw BusinessException.forbidden(ErrorCodes.JOB_FAIR_PRIVATE_FORBIDDEN,
                         "无权查看该私人投递链接");
             }
@@ -501,6 +504,21 @@ public class JobFairShareServiceImpl implements JobFairShareService {
             throw BusinessException.forbidden(ErrorCodes.LINK_EXPIRED, "分享链接已过期");
         }
         return share;
+    }
+
+    /** 管理员可跨工作区查看他人的私人招聘会链接。 */
+    private boolean isAdminPrincipal(AuthPrincipal principal) {
+        if (principal == null) {
+            return false;
+        }
+        if ("ADMIN".equalsIgnoreCase(principal.role())) {
+            return true;
+        }
+        List<String> permissions = permissionService.permissionsOf(principal.id());
+        return permissions.stream()
+                .filter(Objects::nonNull)
+                .map(code -> code.trim().toUpperCase(java.util.Locale.ROOT))
+                .anyMatch(code -> "ADMIN".equals(code) || code.startsWith("ADMIN_"));
     }
 
     /** 在链接所属租户下读取招聘会，读取完成后恢复原租户上下文。 */

@@ -568,6 +568,7 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
                   showSizeChanger
                   showQuickJumper
                   pageSizeOptions={[10, 20, 50, 100]}
+                  showTotal={(count) => `${count} ${t("common.items")}`}
                   onChange={(nextPage, nextSize) => {
                     if (nextSize !== filters.pageSize) {
                       changePageSize(nextSize);

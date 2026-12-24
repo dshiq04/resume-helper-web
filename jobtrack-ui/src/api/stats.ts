@@ -7,28 +7,36 @@ export interface StatsQuery {
   to?: string;
 }
 
+/** 按用户创建统计接口：本人端 /stats，管理员代管 /admin/users/{id}/stats。 */
+export function statsApiFor(adminUserId?: string) {
+  const base = adminUserId
+    ? `/admin/users/${encodeURIComponent(adminUserId)}/stats`
+    : "/stats";
+  return {
+    overview(query?: StatsQuery) {
+      return request<Stats>(base, { params: normalize(query) });
+    },
+    daily(query?: StatsQuery) {
+      return request<DailyStats>(`${base}/daily`, { params: normalize(query) });
+    },
+    funnel(query?: StatsQuery) {
+      return request<FunnelStats>(`${base}/funnel`, { params: normalize(query) });
+    },
+    enhanced(query?: StatsQuery) {
+      return request<EnhancedStats>(`${base}/enhanced`, { params: normalize(query) });
+    },
+    goal() {
+      return request<GoalInfo>(`${base}/goal`);
+    },
+    /** 更新周投递目标，0 表示清除目标；返回最新打卡状态。 */
+    updateGoal(weeklyGoal: number) {
+      return request<GoalInfo>(`${base}/goal`, { method: "PUT", data: { weeklyGoal } });
+    },
+  };
+}
+
 /** 对应后端 StatsController。 */
-export const statsApi = {
-  overview(query?: StatsQuery) {
-    return request<Stats>("/stats", { params: normalize(query) });
-  },
-  daily(query?: StatsQuery) {
-    return request<DailyStats>("/stats/daily", { params: normalize(query) });
-  },
-  funnel(query?: StatsQuery) {
-    return request<FunnelStats>("/stats/funnel", { params: normalize(query) });
-  },
-  enhanced(query?: StatsQuery) {
-    return request<EnhancedStats>("/stats/enhanced", { params: normalize(query) });
-  },
-  goal() {
-    return request<GoalInfo>("/stats/goal");
-  },
-  /** 更新周投递目标，0 表示清除目标；返回最新打卡状态。 */
-  updateGoal(weeklyGoal: number) {
-    return request<GoalInfo>("/stats/goal", { method: "PUT", data: { weeklyGoal } });
-  },
-};
+export const statsApi = statsApiFor();
 
 function normalize(query?: StatsQuery) {
   if (!query) return undefined;

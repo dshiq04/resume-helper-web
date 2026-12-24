@@ -10,6 +10,7 @@ import { appRoutes } from "./route";
 import { APP_NAME } from "./utils/appInfo";
 import { useAppDispatch, useAppSelector } from "./store/hooks";
 import { loadPreferences, refreshStats } from "./store/slices/metaSlice";
+import { refreshUnreadCount, resetUnreadCount } from "./store/slices/notificationsSlice";
 
 function AppShell() {
   const { user, loading, logout } = useAuth();
@@ -31,9 +32,25 @@ function AppShell() {
   // 不再随每次路由切换重复请求；统计刷新由 jobtrack:data-changed 事件驱动。
   const userId = user?.id;
   useEffect(() => {
-    if (!userId) return;
+    if (!userId) {
+      dispatch(resetUnreadCount());
+      return;
+    }
     void dispatch(refreshStats());
     void dispatch(loadPreferences());
+    void dispatch(refreshUnreadCount());
+  }, [dispatch, userId]);
+
+  // 收到实时通知或标记已读后刷新侧边栏与仪表盘的未读通知数量。
+  useEffect(() => {
+    if (!userId) return;
+    const refresh = () => void dispatch(refreshUnreadCount());
+    window.addEventListener("jobtrack:notification", refresh);
+    window.addEventListener("jobtrack:notification-read", refresh);
+    return () => {
+      window.removeEventListener("jobtrack:notification", refresh);
+      window.removeEventListener("jobtrack:notification-read", refresh);
+    };
   }, [dispatch, userId]);
 
   useEffect(() => {

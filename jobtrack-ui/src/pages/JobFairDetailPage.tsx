@@ -166,7 +166,8 @@ export function JobFairDetailPage({ adminUserId }: { adminUserId?: string } = {}
     await refresh();
   };
 
-  const closed = fair ? isJobFairClosed(fair.status) : false;
+  // 管理员代管不受招聘会状态与公开链接限制，可直接维护意向企业。
+  const closed = !adminUserId && fair ? isJobFairClosed(fair.status) : false;
   const linkLocked = !adminUserId && Boolean(fair?.publicLinkEnabled);
   const companyLocked = closed || linkLocked;
 

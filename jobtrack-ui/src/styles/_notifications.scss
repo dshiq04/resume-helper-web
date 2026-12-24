@@ -5,6 +5,14 @@
   padding: 16px;
 }
 
+.notification-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
 .browser-notify-toggle.is-on {
   color: var(--accent-ink);
 }

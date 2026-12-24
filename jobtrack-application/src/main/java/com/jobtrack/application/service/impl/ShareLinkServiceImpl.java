@@ -245,12 +245,25 @@ public class ShareLinkServiceImpl implements ShareLinkService {
     @Transactional
     @CacheEvict(cacheNames = CacheNames.SHARE_LINKS, allEntries = true)
     public ShareLinkVO update(String shareUuid, ShareLinkUpdateDTO request, String headerRequestId) {
+        return updateInternal(shareUuid, request, headerRequestId, false);
+    }
+
+    @Override
+    @Transactional
+    @CacheEvict(cacheNames = CacheNames.SHARE_LINKS, allEntries = true)
+    public ShareLinkVO updateAsAdmin(String shareUuid, ShareLinkUpdateDTO request,
+                                     String headerRequestId) {
+        return updateInternal(shareUuid, request, headerRequestId, true);
+    }
+
+    private ShareLinkVO updateInternal(String shareUuid, ShareLinkUpdateDTO request,
+                                       String headerRequestId, boolean ignoreEnabledLock) {
         String requestId = requestGuard.normalizeRequired(headerRequestId);
         requestGuard.checkUnused(requestId);
 
         ShareLink link = requireOwnedLink(shareUuid);
-        // 已开启的链接禁止修改；仅允许本次请求将 enabled 置为 false 以关闭链接。
-        if (Boolean.TRUE.equals(link.getEnabled())
+        // 已开启的链接禁止修改；仅允许本次请求将 enabled 置为 false 以关闭链接；管理员代管不受限制。
+        if (!ignoreEnabledLock && Boolean.TRUE.equals(link.getEnabled())
                 && !Boolean.FALSE.equals(request.getEnabled())) {
             throw BusinessException.badRequest(ErrorCodes.LINK_NOT_CLOSED,
                     "链接已开启，请先关闭后再修改");
@@ -391,13 +404,25 @@ public class ShareLinkServiceImpl implements ShareLinkService {
     @Transactional
     @CacheEvict(cacheNames = CacheNames.SHARE_LINKS, allEntries = true)
     public Map<String, Object> batchDelete(List<String> uuids, String headerRequestId) {
+        return batchDeleteInternal(uuids, headerRequestId, false);
+    }
+
+    @Override
+    @Transactional
+    @CacheEvict(cacheNames = CacheNames.SHARE_LINKS, allEntries = true)
+    public Map<String, Object> batchDeleteAsAdmin(List<String> uuids, String headerRequestId) {
+        return batchDeleteInternal(uuids, headerRequestId, true);
+    }
+
+    private Map<String, Object> batchDeleteInternal(List<String> uuids, String headerRequestId,
+                                                    boolean ignoreEnabledLock) {
         String requestId = requestGuard.normalizeOptional(headerRequestId);
         requestGuard.checkUnused(requestId);
         List<String> normalized = normalizeUuids(uuids);
         List<String> deleted = new ArrayList<>();
         for (String uuid : normalized) {
             ShareLink link = requireOwnedLink(uuid);
-            deleteInternal(link);
+            deleteInternal(link, ignoreEnabledLock);
             deleted.add(link.getId());
         }
         requestGuard.record(requestId, "share_link", requestGuard.joinTargetIds(deleted),
@@ -431,16 +456,28 @@ public class ShareLinkServiceImpl implements ShareLinkService {
     @Transactional
     @CacheEvict(cacheNames = CacheNames.SHARE_LINKS, allEntries = true)
     public void delete(String shareUuid, String headerRequestId) {
+        deleteInternal(shareUuid, headerRequestId, false);
+    }
+
+    @Override
+    @Transactional
+    @CacheEvict(cacheNames = CacheNames.SHARE_LINKS, allEntries = true)
+    public void deleteAsAdmin(String shareUuid, String headerRequestId) {
+        deleteInternal(shareUuid, headerRequestId, true);
+    }
+
+    private void deleteInternal(String shareUuid, String headerRequestId,
+                                boolean ignoreEnabledLock) {
         String requestId = requestGuard.normalizeOptional(headerRequestId);
         requestGuard.checkUnused(requestId);
         // ① 链接存在（含归属校验），否则 404。
         ShareLink link = requireOwnedLink(shareUuid);
-        deleteInternal(link);
+        deleteInternal(link, ignoreEnabledLock);
         requestGuard.record(requestId, "share_link", link.getId(), "share_link.delete");
     }
 
     /** 删除单条链接的业务实现（不含 requestId 记录，供单条与批量接口复用）。 */
-    private void deleteInternal(ShareLink link) {
+    private void deleteInternal(ShareLink link, boolean ignoreEnabledLock) {
         String shareUuid = link.getShareUuid();
         boolean collectionShare = ShareLink.TYPE_COLLECTION.equals(link.getShareType());
         if (!collectionShare) {
@@ -450,8 +487,8 @@ public class ShareLinkServiceImpl implements ShareLinkService {
                 throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "投递记录不存在");
             }
         }
-        // ② 仅已关闭（停用）的链接允许删除。
-        if (Boolean.TRUE.equals(link.getEnabled())) {
+        // ② 仅已关闭（停用）的链接允许删除；管理员代管不受限制。
+        if (!ignoreEnabledLock && Boolean.TRUE.equals(link.getEnabled())) {
             throw BusinessException.badRequest(ErrorCodes.LINK_NOT_CLOSED, "链接仍在启用中，请先关闭再删除");
         }
 

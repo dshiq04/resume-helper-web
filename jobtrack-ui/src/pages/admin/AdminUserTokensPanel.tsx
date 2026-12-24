@@ -354,7 +354,6 @@ export function AdminUserTokensPanel({ userId }: { userId: string }) {
           loading={loading}
           columns={columns}
           dataSource={tokens}
-          pagination={false}
           scroll={{ x: "max-content" }}
           locale={{ emptyText: t("admin.noTokens") }}
         />

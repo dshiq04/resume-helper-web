@@ -557,6 +557,21 @@
 .board-today-row .metric-value {
   font-size: 30px;
 }
+.board-notification-card {
+  padding-top: 11px;
+}
+.board-notification-link {
+  align-self: flex-start;
+  margin-bottom: 3px;
+  color: var(--accent-ink);
+  font-size: 10.5px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.board-notification-link:hover {
+  color: var(--accent);
+}
 .board-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

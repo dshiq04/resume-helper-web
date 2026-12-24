@@ -27,6 +27,9 @@ public interface ApplicationCollectionService {
     /** 修改投递集基本信息；链接已开启时禁止修改。requestId 来自请求头 X-Request-Id。 */
     ApplicationCollectionVO update(String id, ApplicationCollectionUpdateDTO request, String requestId);
 
+    /** 管理员代管修改投递集：忽略“链接已开启禁止修改”限制。 */
+    ApplicationCollectionVO updateAsAdmin(String id, ApplicationCollectionUpdateDTO request, String requestId);
+
     /** 投递集子项分页：支持关键字搜索与投递类型筛选。 */
     PageResult<ApplicationCollectionItemVO> items(String id, String search, String category,
                                                   int page, int pageSize);
@@ -36,4 +39,7 @@ public interface ApplicationCollectionService {
 
     /** 删除投递集子项：校验记录存在且属于当前投递集。 */
     void removeItem(String id, String itemId, String requestId);
+
+    /** 管理员代管删除投递集子项：忽略“链接已开启禁止删除”限制。 */
+    void removeItemAsAdmin(String id, String itemId, String requestId);
 }

@@ -177,15 +177,35 @@ public class AdminUserController {
 
     @Operation(summary = "分页查询用户单点登录会话", operationId = "listAdminUserSsoSessions", description = """
             管理员查看指定用户的全部 OAuth 2.1 单点登录会话（含在线、已退出与已过期），
-            支持通过 page / pageSize 查询参数分页。""")
+            支持通过 page / pageSize 查询参数分页，并可按应用/客户端、授权范围与登录时间筛选。""")
     @GetMapping("/{id}/sso")
     public Result<PageResult<OAuthSsoSessionVO>> ssoSessions(
             @Parameter(description = "用户 ID", required = true) @PathVariable String id,
             @Parameter(description = "页码，从 1 开始", example = "1")
             @RequestParam(defaultValue = "1") int page,
             @Parameter(description = "每页条数", example = "10")
-            @RequestParam(defaultValue = "10") int pageSize) {
-        return Result.success(adminService.ssoSessions(id, page, pageSize));
+            @RequestParam(defaultValue = "10") int pageSize,
+            @Parameter(description = "应用 / 客户端 ID 筛选（可多选）")
+            @RequestParam(required = false) List<String> clientIds,
+            @Parameter(description = "授权范围筛选（可多选）")
+            @RequestParam(required = false) List<String> scopes,
+            @Parameter(description = "登录时间起（含）")
+            @RequestParam(required = false) String from,
+            @Parameter(description = "登录时间止（含）")
+            @RequestParam(required = false) String to) {
+        return Result.success(adminService.ssoSessions(id, page, pageSize,
+                clientIds, scopes, from, to));
+    }
+
+    @Operation(summary = "退出用户单点登录会话", operationId = "logoutAdminUserSsoSession", description = """
+            管理员退出指定用户的一条单点登录会话，效果与用户本人在单点登录管理中退出登录一致：
+            写入已退出状态并清理 Redis 中的 OAuth 会话、登录会话及授权服务器授权记录。""")
+    @PostMapping("/{id}/sso/{sessionId}/logout")
+    public Result<Map<String, Object>> logoutSsoSession(
+            @Parameter(description = "用户 ID", required = true) @PathVariable String id,
+            @Parameter(description = "单点登录会话 ID", required = true) @PathVariable String sessionId) {
+        adminService.logoutSsoSession(id, sessionId);
+        return Result.success(Map.of("revoked", true));
     }
 
     @Operation(summary = "删除用户单点登录会话", operationId = "deleteAdminUserSsoSession", description = """

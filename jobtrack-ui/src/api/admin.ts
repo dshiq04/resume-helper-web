@@ -118,12 +118,33 @@ export const adminApi = {
   disableTwoFactor(id: string) {
     return request<AdminUser>(`/admin/users/${id}/2fa/disable`, { method: "POST" });
   },
-  /** 管理员分页查看用户全部 OAuth 2.1 单点登录会话（含已退出/已过期）。 */
-  ssoSessions(id: string, params: { page?: number; pageSize?: number } = {}) {
+  /** 管理员分页查看用户全部 OAuth 2.1 单点登录会话（含已退出/已过期），支持多条件筛选。 */
+  ssoSessions(
+    id: string,
+    params: {
+      page?: number;
+      pageSize?: number;
+      clientIds?: string[];
+      scopes?: string[];
+      from?: string;
+      to?: string;
+    } = {},
+  ) {
     const search = new URLSearchParams();
     search.set("page", String(params.page ?? 1));
     search.set("pageSize", String(params.pageSize ?? 10));
+    (params.clientIds ?? []).forEach((value) => search.append("clientIds", value));
+    (params.scopes ?? []).forEach((value) => search.append("scopes", value));
+    if (params.from) search.set("from", params.from);
+    if (params.to) search.set("to", params.to);
     return request<PageResult<SsoSession>>(`/admin/users/${id}/sso?${search.toString()}`);
+  },
+  /** 管理员退出指定用户的一条单点登录会话（效果与普通用户退出登录一致）。 */
+  logoutSsoSession(id: string, sessionId: string) {
+    return request<{ revoked: boolean }>(
+      `/admin/users/${id}/sso/${encodeURIComponent(sessionId)}/logout`,
+      { method: "POST" },
+    );
   },
   /** 管理员删除指定用户的一条单点登录会话记录。 */
   deleteSsoSession(id: string, sessionId: string) {

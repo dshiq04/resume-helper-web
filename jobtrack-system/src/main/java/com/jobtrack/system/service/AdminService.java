@@ -50,7 +50,13 @@ public interface AdminService {
     void deleteUser(String operatorId, String userId);
 
     /** 管理员分页查询指定用户的全部 OAuth 2.1 单点登录会话（含已退出/过期）。 */
-    PageResult<OAuthSsoSessionVO> ssoSessions(String userId, int page, int pageSize);
+    PageResult<OAuthSsoSessionVO> ssoSessions(String userId, int page, int pageSize,
+                                              java.util.List<String> clientIds,
+                                              java.util.List<String> scopes,
+                                              String from, String to);
+
+    /** 管理员退出指定用户的单点登录会话（效果与普通用户退出登录一致）。 */
+    void logoutSsoSession(String userId, String sessionId);
 
     /** 管理员删除指定用户的单点登录会话记录（在线会话同时作废令牌）。 */
     void deleteSsoSession(String userId, String sessionId);

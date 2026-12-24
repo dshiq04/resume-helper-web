@@ -117,7 +117,6 @@ export function PrivateDeliveryModal({
           selectedRowKeys,
           onChange: setSelectedRowKeys,
         }}
-        pagination={false}
         scroll={{ y: 360, x: 620 }}
       />
     </Modal>

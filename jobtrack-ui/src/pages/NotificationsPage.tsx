@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { App as AntdApp, Button, Modal, Tag } from "antd";
+import { App as AntdApp, Button, Input, Modal, Select, Tag } from "antd";
 import { ResponsiveTable } from "../components/ResponsiveTable";
 import type { ColumnsType } from "antd/es/table";
 import { BellOutlined, ReloadOutlined } from "@ant-design/icons";
@@ -7,7 +7,10 @@ import dayjs from "dayjs";
 import { notificationApi, type UserNotification, type UserNotificationDetail } from "../api/notifications";
 import { NotificationMarkdownPreview } from "../components/NotificationMarkdownPreview";
 import { PageHeader } from "../components/PageHeader";
+import { useTableQuery } from "../hooks/useTableQuery";
 import { useI18n } from "../i18n";
+import { useAppDispatch } from "../store/hooks";
+import { refreshUnreadCount } from "../store/slices/notificationsSlice";
 import { errorMessage } from "../utils/errors";
 
 /** 用户打开通知详情后停留 5 秒才向服务器上报已读。 */
@@ -22,13 +25,27 @@ const READ_DWELL_MS = 5000;
 export function NotificationsPage() {
   const { t } = useI18n();
   const { message } = AntdApp.useApp();
+  const dispatch = useAppDispatch();
   const [rows, setRows] = useState<UserNotification[]>([]);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  // 搜索、阅读状态与分页同步到地址栏，并作为查询参数传给后端。
+  const [query, setQuery] = useTableQuery({
+    search: "",
+    status: "",
+    page: 1,
+    pageSize: 10,
+  });
+  const [searchInput, setSearchInput] = useState(query.search);
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detail, setDetail] = useState<UserNotificationDetail | null>(null);
   const timerRef = useRef<number | null>(null);
   const sequenceRef = useRef(0);
+
+  useEffect(() => {
+    setSearchInput(query.search);
+  }, [query.search]);
 
   const clearReadTimer = useCallback(() => {
     if (timerRef.current !== null) {
@@ -40,11 +57,19 @@ export function NotificationsPage() {
   const load = useCallback(() => {
     setLoading(true);
     void notificationApi
-      .list()
-      .then(setRows)
+      .list({
+        page: query.page,
+        pageSize: query.pageSize,
+        search: query.search || undefined,
+        status: query.status || undefined,
+      })
+      .then((data) => {
+        setRows(data.items);
+        setTotal(data.total);
+      })
       .catch((error) => message.error(errorMessage(error)))
       .finally(() => setLoading(false));
-  }, [message]);
+  }, [message, query.page, query.pageSize, query.search, query.status]);
 
   useEffect(() => {
     load();
@@ -104,6 +129,10 @@ export function NotificationsPage() {
                   item.id === record.id ? { ...item, read: true } : item,
                 ),
               );
+              void dispatch(refreshUnreadCount());
+              if (query.status === "UNREAD") {
+                load();
+              }
               message.success(t("notification.readRecorded"));
             })
             .catch((error) => {
@@ -176,13 +205,44 @@ export function NotificationsPage() {
       />
 
       <section className="setting-card admin-card notification-center-card">
+        <div className="notification-toolbar">
+          <Input.Search
+            allowClear
+            placeholder={t("notification.searchPlaceholder")}
+            style={{ width: 240 }}
+            value={searchInput}
+            onChange={(event) => setSearchInput(event.target.value)}
+            onSearch={(value) => setQuery({ search: value.trim(), page: 1 })}
+          />
+          <Select
+            value={query.status}
+            style={{ width: 140 }}
+            onChange={(value) => setQuery({ status: value, page: 1 })}
+            options={[
+              { value: "", label: t("common.all") },
+              { value: "UNREAD", label: t("notification.statusUnread") },
+              { value: "READ", label: t("notification.statusRead") },
+            ]}
+          />
+        </div>
         <ResponsiveTable<UserNotification>
           rowKey="id"
           size="middle"
           loading={loading}
           columns={columns}
           dataSource={rows}
-          pagination={false}
+          pagination={{
+            current: query.page,
+            pageSize: query.pageSize,
+            total,
+            onChange: (page, size) => {
+              if (size !== query.pageSize) {
+                setQuery({ page: 1, pageSize: size });
+              } else {
+                setQuery({ page });
+              }
+            },
+          }}
           scroll={{ x: "max-content" }}
           locale={{ emptyText: t("notification.empty") }}
         />

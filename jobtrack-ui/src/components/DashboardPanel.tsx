@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { App as AntdApp, Avatar, Modal, Skeleton, Tag } from "antd";
 import { UserOutlined } from "@ant-design/icons";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { dashboardApi, pendingEventApi } from "../api/dashboard";
 import type { DashboardData, PendingEvent } from "../api/types";
 import { CalendarBoard } from "./CalendarBoard";
@@ -25,6 +25,7 @@ export function DashboardPanel() {
   const { message } = AntdApp.useApp();
   const navigate = useNavigate();
   const user = useAppSelector((state) => state.auth.user);
+  const unreadNotificationCount = useAppSelector((state) => state.notifications.unreadCount);
 
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -190,12 +191,20 @@ export function DashboardPanel() {
         ))}
       </div>
 
-      {/* 今日已投递单独一行 */}
+      {/* 今日已投递与未读通知卡片 */}
       <div className="board-today-row">
         <article className="metric-card board-metric tone-ink">
           <span className="metric-label">{t("board.today")}</span>
           <strong className="metric-value">{data ? data.summary.todayCount : "-"}</strong>
           <span className="metric-note">{t("board.todayNote")}</span>
+        </article>
+        <article className="metric-card board-metric tone-clay board-notification-card">
+          <Link to="/notifications" className="board-notification-link">
+            {t("notification.viewLink")}
+          </Link>
+          <span className="metric-label">{t("notification.unreadSummary")}</span>
+          <strong className="metric-value">{unreadNotificationCount}</strong>
+          <span className="metric-note">{t("notification.unreadSummaryNote")}</span>
         </article>
       </div>
 

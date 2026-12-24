@@ -1,4 +1,4 @@
-import { useState, type Key, type ReactNode } from "react";
+import { useEffect, useState, type Key, type ReactNode } from "react";
 import {
   Checkbox,
   Empty,
@@ -10,6 +10,7 @@ import {
 } from "antd";
 import type { ColumnType, ColumnsType } from "antd/es/table";
 import { useMediaQuery } from "../hooks/useMediaQuery";
+import { useI18n } from "../i18n";
 
 /**
  * 统一响应式表格：
@@ -21,10 +22,67 @@ export function ResponsiveTable<RecordType extends object = Record<string, unkno
   props: TableProps<RecordType>,
 ) {
   const compact = useMediaQuery("(max-width: 1180px)");
-  if (!compact) {
-    return <Table<RecordType> {...props} />;
+  const { t } = useI18n();
+  const [clientPage, setClientPage] = useState(1);
+  const [clientPageSize, setClientPageSize] = useState(10);
+  const allRows = (props.dataSource ?? []) as RecordType[];
+  const disabled = props.pagination === false;
+  const controlled = Boolean(props.pagination && typeof props.pagination === "object");
+  const clientPaged = !disabled && !controlled;
+
+  useEffect(() => {
+    if (!clientPaged) return;
+    const maxPage = Math.max(1, Math.ceil(allRows.length / clientPageSize));
+    if (clientPage > maxPage) {
+      setClientPage(maxPage);
+    }
+  }, [allRows.length, clientPage, clientPageSize, clientPaged]);
+
+  // 所有分页表格统一展示总条数、每页条数切换、页码与快速跳页；
+  // 未传分页配置的表格补充前端分页，只有一页时自动隐藏分页条。
+  type PaginationConfig = NonNullable<
+    Exclude<TableProps<RecordType>["pagination"], boolean>
+  >;
+  let pagination: PaginationConfig | false | undefined;
+  let dataSource: TableProps<RecordType>["dataSource"] = props.dataSource;
+  if (disabled) {
+    pagination = false;
+  } else if (controlled) {
+    const config = props.pagination as PaginationConfig;
+    pagination = {
+      ...config,
+      showSizeChanger: true,
+      showQuickJumper: true,
+      pageSizeOptions: [10, 20, 50, 100],
+      showTotal: (total: number) => `${total} ${t("common.items")}`,
+    };
+  } else {
+    const start = (clientPage - 1) * clientPageSize;
+    dataSource = allRows.slice(start, start + clientPageSize);
+    pagination = {
+      current: clientPage,
+      pageSize: clientPageSize,
+      total: allRows.length,
+      showSizeChanger: true,
+      showQuickJumper: true,
+      pageSizeOptions: [10, 20, 50, 100],
+      showTotal: (total: number) => `${total} ${t("common.items")}`,
+      hideOnSinglePage: true,
+      onChange: (page, size) => {
+        if (size !== clientPageSize) {
+          setClientPageSize(size);
+          setClientPage(1);
+        } else {
+          setClientPage(page);
+        }
+      },
+    };
   }
-  return <CompactTable<RecordType> {...props} />;
+  const tableProps = { ...props, dataSource, pagination } as TableProps<RecordType>;
+  if (!compact) {
+    return <Table<RecordType> {...tableProps} />;
+  }
+  return <CompactTable<RecordType> {...tableProps} />;
 }
 
 function flattenColumns<RecordType>(
@@ -168,7 +226,11 @@ function CompactTable<RecordType extends object>(props: TableProps<RecordType>) 
   if (pagination && (pagination.total ?? rows.length) > 0) {
     const config = pagination;
     const total = config.total ?? rows.length;
-    paginationNode = (
+    const shouldHide =
+      Boolean(config.hideOnSinglePage)
+      && total <= (config.pageSize ?? rows.length ?? 10);
+    if (!shouldHide) {
+      paginationNode = (
       <div className="responsive-table-pagination">
         <Pagination
           current={config.current}
@@ -181,7 +243,8 @@ function CompactTable<RecordType extends object>(props: TableProps<RecordType>) 
           onChange={(page, pageSize) => config.onChange?.(page, pageSize)}
         />
       </div>
-    );
+      );
+    }
   }
 
   return (
