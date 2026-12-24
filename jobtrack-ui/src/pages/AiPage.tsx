@@ -3,11 +3,11 @@ import {
   ArrowLeftOutlined,
   FileTextOutlined,
   MessageOutlined,
-  RobotOutlined,
   ThunderboltOutlined,
 } from "@ant-design/icons";
 import { useNavigate } from "react-router-dom";
 import { useI18n } from "../i18n";
+import aigcLogo from "../assets/aigc-logo.svg";
 
 const FEATURES = [
   {
@@ -69,7 +69,7 @@ export function AiPage() {
             <span className="ai-ring ai-ring-outer" />
             <span className="ai-ring ai-ring-inner" />
             <span className="ai-core">
-              <RobotOutlined />
+              <img className="ai-core-logo" src={aigcLogo} alt="" aria-hidden="true" />
             </span>
             <span className="ai-spark ai-spark-one" />
             <span className="ai-spark ai-spark-two" />

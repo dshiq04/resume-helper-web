@@ -22,7 +22,6 @@ import {
   MenuUnfoldOutlined,
   MoonOutlined,
   ProfileOutlined,
-  RobotOutlined,
   SearchOutlined,
   SettingOutlined,
   ShareAltOutlined,
@@ -56,6 +55,7 @@ import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { closeAllTabs, closeTab, syncRoute } from "../store/slices/tabsSlice";
 import { setSidebarCollapsed, toggleTheme } from "../store/slices/uiSlice";
 import { APP_NAME } from "../utils/appInfo";
+import aigcLogo from "../assets/aigc-logo.svg";
 import {
   canGrantPermissions,
   canManageMaintenance,
@@ -218,7 +218,11 @@ export function AppLayout() {
       // 一级菜单：仪表盘，位于菜单最顶部，默认打开；普通用户的通知紧跟在仪表盘下方。
       { key: "/dashboard", icon: <DashboardOutlined />, label: t("nav.overview") },
       { key: "/notifications", icon: <BellOutlined />, label: t("nav.notifications") },
-      { key: "/ai", icon: <RobotOutlined />, label: t("nav.ai") },
+      {
+        key: "/ai",
+        icon: <img className="nav-ai-logo" src={aigcLogo} alt="" aria-hidden="true" />,
+        label: t("nav.ai"),
+      },
       {
         key: "group:applications",
         icon: <InboxOutlined />,
