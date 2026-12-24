@@ -65,4 +65,5 @@ docker run -d --name jobtrack-nginx -p 81:81 -d nginx:stable-alpine
 - 后端镜像名/容器名/nginx 容器名：改 `.gitlab-ci.yml` 顶部 `variables`
 - 前端部署目录：`DEPLOY_HOST_DIR`（默认 `/opt/resume-helper`）
 - nginx 代理后端地址：`BACKEND_UPSTREAM`（默认 `http://172.17.0.1:18080`，即 docker0 网关；nginx 容器为 host 网络时改为 `http://127.0.0.1:18080`）
+- nginx 代理 AIGC 服务地址：`AIGC_UPSTREAM`（默认 `http://127.0.0.1:18090`，对应 jobtrack-aigc；`/api/aigc/` 会转发到该地址）
 - 其他分支触发：把 `workflow.rules` 中的 main 限制放开

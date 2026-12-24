@@ -12,7 +12,7 @@ import {
   ReloadOutlined,
 } from "@ant-design/icons";
 import { authApi } from "../api/auth";
-import { ApiError } from "../api/client";
+import { ApiError } from "../utils/request";
 import { configApi } from "../api/config";
 import { sharePublicApi, visitorId } from "../api/share";
 import type { CaptchaResponse, SharedApplicationView, SharedCollectionItem, SharedComment } from "../api/types";

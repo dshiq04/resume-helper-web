@@ -28,6 +28,11 @@ export default defineConfig(({ mode }) => {
       port: 5173,
       strictPort: true,
       proxy: {
+        // AIGC 独立服务（jobtrack-aigc，路由前缀 /api/aigc），优先于 /api 匹配。
+        "/api/aigc": {
+          target: env.VITE_AIGC_API_PROXY_TARGET || "http://127.0.0.1:18090",
+          changeOrigin: true,
+        },
         "/api": {
           target: env.VITE_API_PROXY_TARGET || "http://127.0.0.1:18080",
           changeOrigin: true,

@@ -6,7 +6,7 @@ import { adminApi } from "../api/admin";
 import { resumeApi } from "../api/resumes";
 import type { Resume } from "../api/types";
 import { useI18n } from "../i18n";
-import { downloadBlob } from "../api/client";
+import { downloadBlob } from "../utils/request";
 import { useAppSelector } from "../store/hooks";
 import { errorMessage } from "../utils/errors";
 

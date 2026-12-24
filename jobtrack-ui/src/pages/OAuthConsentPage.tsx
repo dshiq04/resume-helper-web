@@ -9,7 +9,7 @@ import {
   LogoutOutlined,
 } from "@ant-design/icons";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { oauthUrl } from "../api/client";
+import { oauthUrl } from "../utils/request";
 import { useAuth } from "../context/AuthContext";
 import { LANGUAGES, useI18n } from "../i18n";
 import { APP_NAME } from "../utils/appInfo";

@@ -1,4 +1,4 @@
-import { REQUEST_ID_HEADER, request } from "./client";
+import { REQUEST_ID_HEADER, request } from "../utils/request";
 import { encryptedRequest } from "../utils/secureForm";
 import type { ResumeContent } from "../features/profile/resumeTypes";
 import type { UserResumeResponse, UserResumeSummary } from "./profile";

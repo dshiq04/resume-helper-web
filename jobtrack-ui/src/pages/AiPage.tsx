@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useState } from "react";
 import {
   AimOutlined,
   ArrowLeftOutlined,
@@ -6,6 +7,7 @@ import {
   ThunderboltOutlined,
 } from "@ant-design/icons";
 import { useNavigate } from "react-router-dom";
+import { aigcApi, type AigcHealth } from "../api/aigc";
 import { useI18n } from "../i18n";
 import aigcLogo from "../assets/aigc-logo.svg";
 
@@ -37,6 +39,36 @@ const FEATURES = [
 export function AiPage() {
   const { t } = useI18n();
   const navigate = useNavigate();
+  const [serviceState, setServiceState] = useState<"checking" | "online" | "offline">(
+    "checking",
+  );
+  const [health, setHealth] = useState<AigcHealth | null>(null);
+
+  const checkService = useCallback(async () => {
+    setServiceState("checking");
+    try {
+      const result = await aigcApi.health();
+      if (result.status !== "ok") {
+        throw new Error("AIGC service is not healthy");
+      }
+      setHealth(result);
+      setServiceState("online");
+    } catch {
+      setHealth(null);
+      setServiceState("offline");
+    }
+  }, []);
+
+  useEffect(() => {
+    void checkService();
+  }, [checkService]);
+
+  const serviceLabel =
+    serviceState === "checking"
+      ? t("ai.service.checking")
+      : serviceState === "online"
+        ? t("ai.service.online")
+        : t("ai.service.offline");
 
   return (
     <section className="ai-page" aria-labelledby="ai-page-title">
@@ -90,6 +122,30 @@ export function AiPage() {
               <span className="ai-progress-bar" />
             </span>
             <span>{t("ai.progress")}</span>
+          </div>
+
+          <div
+            className={`ai-service ai-service-${serviceState}`}
+            role="status"
+            aria-live="polite"
+          >
+            <span className="ai-service-dot" aria-hidden="true" />
+            <span className="ai-service-label">{t("ai.service.title")}</span>
+            <span className="ai-service-state">{serviceLabel}</span>
+            {serviceState === "online" && health && (
+              <span className="ai-service-meta">
+                {health.version} · {health.env}
+              </span>
+            )}
+            {serviceState === "offline" && (
+              <button
+                type="button"
+                className="ai-service-retry"
+                onClick={() => void checkService()}
+              >
+                {t("common.retry")}
+              </button>
+            )}
           </div>
         </div>
 

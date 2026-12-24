@@ -332,6 +332,84 @@
   animation: aiScan 2.4s ease-in-out infinite alternate;
 }
 
+/* ---------- AIGC 服务状态 ---------- */
+.ai-service {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 7px 14px;
+  border: 1px solid rgba(148, 163, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(13, 15, 38, 0.42);
+  color: rgba(203, 213, 255, 0.72);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  backdrop-filter: blur(12px);
+}
+.ai-service-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(148, 163, 255, 0.6);
+}
+.ai-service-label {
+  color: rgba(224, 231, 255, 0.62);
+}
+.ai-service-state {
+  color: rgba(238, 242, 255, 0.92);
+  font-weight: 600;
+}
+.ai-service-meta {
+  padding-left: 8px;
+  border-left: 1px solid rgba(148, 163, 255, 0.2);
+  color: rgba(165, 243, 252, 0.75);
+  font-variant-numeric: tabular-nums;
+}
+.ai-service-checking .ai-service-dot {
+  background: #facc15;
+  box-shadow: 0 0 10px rgba(250, 204, 21, 0.7);
+  animation: aiPulse 1.4s ease-in-out infinite;
+}
+.ai-service-online {
+  border-color: rgba(52, 211, 153, 0.3);
+}
+.ai-service-online .ai-service-dot {
+  background: #34d399;
+  box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.14), 0 0 12px rgba(52, 211, 153, 0.85);
+}
+.ai-service-online .ai-service-state {
+  color: #6ee7b7;
+}
+.ai-service-offline {
+  border-color: rgba(248, 113, 113, 0.32);
+}
+.ai-service-offline .ai-service-dot {
+  background: #f87171;
+  box-shadow: 0 0 0 4px rgba(248, 113, 113, 0.14), 0 0 12px rgba(248, 113, 113, 0.8);
+}
+.ai-service-offline .ai-service-state {
+  color: #fca5a5;
+}
+.ai-service-retry {
+  padding: 2px 8px;
+  border: 1px solid rgba(252, 165, 165, 0.35);
+  border-radius: 999px;
+  background: rgba(248, 113, 113, 0.12);
+  color: #fecaca;
+  font: inherit;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+.ai-service-retry:hover {
+  border-color: rgba(252, 165, 165, 0.65);
+  background: rgba(248, 113, 113, 0.22);
+}
+.ai-service-retry:focus-visible {
+  outline: 2px solid var(--ai-cyan);
+  outline-offset: 2px;
+}
+
 /* ---------- 功能预告卡片 ---------- */
 .ai-features {
   display: grid;
@@ -508,6 +586,12 @@
     margin-top: 20px;
     font-size: 11px;
   }
+  .ai-service {
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-top: 10px;
+    font-size: 10.5px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -519,7 +603,8 @@
   .ai-spark,
   .ai-pill-dot,
   .ai-title,
-  .ai-progress-bar {
+  .ai-progress-bar,
+  .ai-service-checking .ai-service-dot {
     animation: none;
   }
   .ai-feature {

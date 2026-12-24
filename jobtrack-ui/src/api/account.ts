@@ -1,4 +1,4 @@
-import { request } from "./client";
+import { request } from "../utils/request";
 import { encryptedRequest } from "../utils/secureForm";
 import type {
   AccessToken,

@@ -1,7 +1,7 @@
 import { createAsyncThunk, createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { authApi } from "../../api/auth";
 import { notifyExtensionLogout } from "../../api/oauth";
-import { ApiError, clearToken, getToken, setToken } from "../../api/client";
+import { ApiError, clearToken, getToken, setToken } from "../../utils/request";
 import type { AuthResponse, User } from "../../api/types";
 
 interface LoginInput {

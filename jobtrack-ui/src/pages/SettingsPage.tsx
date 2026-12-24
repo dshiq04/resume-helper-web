@@ -16,7 +16,6 @@ import {
   CopyOutlined,
   DownloadOutlined,
   InfoCircleOutlined,
-  LogoutOutlined,
   UploadOutlined,
   UserOutlined,
 } from "@ant-design/icons";
@@ -45,7 +44,7 @@ interface ProfileValues {
 export function SettingsPage() {
   const { t, lang, setLang } = useI18n();
   const { message } = AntdApp.useApp();
-  const { user, logout, refreshUser } = useAuth();
+  const { user, refreshUser } = useAuth();
   const dispatch = useAppDispatch();
   const themeMode = useAppSelector((state) => state.ui.themeMode);
   const uiStyle = useAppSelector((state) => state.ui.uiStyle);
@@ -447,12 +446,6 @@ export function SettingsPage() {
             </div>
           </div>
         </section>
-      </div>
-
-      <div className="settings-foot">
-        <Button danger icon={<LogoutOutlined />} onClick={() => void logout()}>
-          {t("settings.logout")}
-        </Button>
       </div>
     </>
   );

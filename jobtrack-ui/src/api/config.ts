@@ -1,4 +1,4 @@
-import { request } from "./client";
+import { request } from "../utils/request";
 import type { PublicConfig } from "./types";
 
 /** 对应后端 PublicConfigController。 */

@@ -10,7 +10,7 @@ import {
 } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { adminApi } from "../../api/admin";
-import { downloadBlob } from "../../api/client";
+import { downloadBlob } from "../../utils/request";
 import type { Resume } from "../../api/types";
 import { ResumeUploadModal } from "../../components/ResumeUploadModal";
 import { useTableQuery } from "../../hooks/useTableQuery";

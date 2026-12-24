@@ -1,4 +1,4 @@
-import { request } from "./client";
+import { request } from "../utils/request";
 import type { PageResult } from "./types";
 
 export type NotificationMode = "IMMEDIATE" | "SCHEDULED";

@@ -11,7 +11,7 @@ import {
   StarOutlined,
   UploadOutlined,
 } from "@ant-design/icons";
-import { downloadBlob } from "../api/client";
+import { downloadBlob } from "../utils/request";
 import { resumeApi } from "../api/resumes";
 import type { Resume } from "../api/types";
 import { PageHeader } from "../components/PageHeader";

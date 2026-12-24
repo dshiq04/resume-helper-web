@@ -1,4 +1,4 @@
-import { request } from "./client";
+import { request } from "../utils/request";
 import type { PageResult, SsoSession } from "./types";
 
 /** 浏览器扩展固定 ID（与 extension/manifest.json 的 key 对应），用于回调页通知扩展。 */

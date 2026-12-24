@@ -1,4 +1,4 @@
-import { ApiError } from "../api/client";
+import { ApiError } from "./request";
 
 const LANG_KEY = "jobtrack.lang";
 

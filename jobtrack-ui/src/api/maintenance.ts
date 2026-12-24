@@ -1,4 +1,4 @@
-import { request } from "./client";
+import { request } from "../utils/request";
 import type { MaintenancePublicRecord, MaintenancePublicStatus } from "./types";
 
 /** 对应后端 MaintenancePublicController：登录页与服务状态页可读。 */

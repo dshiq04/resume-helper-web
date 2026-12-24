@@ -1,5 +1,5 @@
 import { uuidv4 } from "../utils/uuid";
-import { REQUEST_ID_HEADER, request } from "./client";
+import { REQUEST_ID_HEADER, request } from "../utils/request";
 import type {
   ShareInfo,
   ShareLink,

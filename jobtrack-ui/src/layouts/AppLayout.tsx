@@ -167,7 +167,6 @@ export function AppLayout() {
   const pageRef = useRef<HTMLDivElement>(null);
   const isMobile = useMediaQuery("(max-width: 900px)");
   const isTablet = useMediaQuery("(min-width: 901px) and (max-width: 1180px)");
-  const isPhone = useMediaQuery("(max-width: 767px)");
   const stats = useAppSelector((state) => state.meta.stats);
   const themeMode = useAppSelector((state) => state.ui.themeMode);
   const uiStyle = useAppSelector((state) => state.ui.uiStyle);
@@ -608,35 +607,6 @@ export function AppLayout() {
           </div>
         </main>
       </div>
-
-      {isPhone && (
-        <nav className="mobile-bottom-nav">
-          <NavLink to="/dashboard" className={({ isActive }) => (isActive ? "is-active" : "")}>
-            <DashboardOutlined />
-            <span>{t("nav.overview")}</span>
-          </NavLink>
-          <NavLink to="/all" end className={({ isActive }) => (isActive ? "is-active" : "")}>
-            <InboxOutlined />
-            <span>{t("nav.all")}</span>
-          </NavLink>
-          <NavLink to="/resumes" className={({ isActive }) => (isActive ? "is-active" : "")}>
-            <FileTextOutlined />
-            <span>{t("nav.resumes")}</span>
-          </NavLink>
-          <NavLink to="/statistics" className={({ isActive }) => (isActive ? "is-active" : "")}>
-            <BarChartOutlined />
-            <span>{t("nav.statistics")}</span>
-          </NavLink>
-          <NavLink to="/trash" className={({ isActive }) => (isActive ? "is-active" : "")}>
-            <DeleteOutlined />
-            <span>{t("nav.trash")}</span>
-          </NavLink>
-          <NavLink to="/settings" className={({ isActive }) => (isActive ? "is-active" : "")}>
-            <SettingOutlined />
-            <span>{t("nav.settings")}</span>
-          </NavLink>
-        </nav>
-      )}
 
       <Drawer
         placement="left"

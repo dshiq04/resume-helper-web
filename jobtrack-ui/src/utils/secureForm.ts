@@ -1,5 +1,5 @@
 import { JSEncrypt } from "jsencrypt";
-import { ApiError, request, type RequestOptions } from "../api/client";
+import { ApiError, request, type RequestOptions } from "./request";
 
 /** 后端 /api/auth/public-key 的返回结构。 */
 interface FormKey {

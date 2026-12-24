@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { setToken } from "../api/client";
+import { setToken } from "../utils/request";
 import type { AuthResponse } from "../api/types";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import {

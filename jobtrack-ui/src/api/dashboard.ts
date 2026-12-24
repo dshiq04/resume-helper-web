@@ -1,4 +1,4 @@
-import { REQUEST_ID_HEADER, request } from "./client";
+import { REQUEST_ID_HEADER, request } from "../utils/request";
 import type {
   DashboardData,
   DashboardDayDetail,

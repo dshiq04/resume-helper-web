@@ -125,7 +125,7 @@ resume-helper-web/
 
 ### 前端请求拆分
 
-`jobtrack-ui/src/api/client.ts` 只保留 axios 实例、token、错误处理与通用请求方法。接口按后端 Controller 拆分：
+`jobtrack-ui/src/utils/request.ts` 只保留主后端 axios 实例、token、错误处理与通用请求方法；`jobtrack-ui/src/utils/aigc-request.ts` 以相同模式独立处理 AIGC 模块（`/api/aigc`）请求。接口按后端 Controller 拆分：
 
 | 文件 | 对应 Controller |
 | --- | --- |
@@ -138,6 +138,7 @@ resume-helper-web/
 | `api/preferences.ts` | `PreferencesController` |
 | `api/config.ts` | `PublicConfigController` |
 | `api/quickEntry.ts` | `QuickEntryController` |
+| `api/aigc.ts` | `jobtrack-aigc` 模块（health 等） |
 
 ### 前端样式（Sass）
 

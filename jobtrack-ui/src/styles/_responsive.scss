@@ -598,46 +598,7 @@ body {
   border-color: var(--line);
 }
 
-/* Mobile bottom navigation */
-.mobile-bottom-nav {
-  display: none;
-}
 @include m.respond-down(767px) {
-  .mobile-bottom-nav {
-    position: fixed;
-    left: 10px;
-    right: 10px;
-    bottom: 10px;
-    z-index: 60;
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    gap: 2px;
-    padding: 6px;
-    border: 1px solid var(--line);
-    border-radius: 18px;
-    background: color-mix(in srgb, var(--bg-elev) 92%, transparent);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    box-shadow: 0 16px 40px rgba(22, 22, 29, 0.12);
-  }
-  .mobile-bottom-nav a {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 3px;
-    padding: 6px 2px;
-    border-radius: 12px;
-    color: var(--muted);
-    font-size: 9px;
-    text-decoration: none;
-  }
-  .mobile-bottom-nav a .anticon {
-    font-size: 17px;
-  }
-  .mobile-bottom-nav a.is-active {
-    color: var(--accent);
-    background: var(--accent-soft);
-  }
   .page-inner {
     padding: 5px;
   }

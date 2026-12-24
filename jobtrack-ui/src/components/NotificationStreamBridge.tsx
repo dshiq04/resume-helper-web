@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { App as AntdApp } from "antd";
 import { useNavigate } from "react-router-dom";
-import { apiUrl, getToken } from "../api/client";
+import { apiUrl, getToken } from "../utils/request";
 import { useAuth } from "../context/AuthContext";
 import { useI18n } from "../i18n";
 import { useAppSelector } from "../store/hooks";

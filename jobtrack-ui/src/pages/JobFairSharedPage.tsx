@@ -10,7 +10,7 @@ import {
   UserAddOutlined,
 } from "@ant-design/icons";
 import { useNavigate, useParams } from "react-router-dom";
-import { ApiError } from "../api/client";
+import { ApiError } from "../utils/request";
 import { jobFairApi, jobFairPublicApi } from "../api/jobFairs";
 import { visitorId as getVisitorId } from "../api/share";
 import type { JobFairCompany, JobFairPosition, JobFairPublicView } from "../api/types";

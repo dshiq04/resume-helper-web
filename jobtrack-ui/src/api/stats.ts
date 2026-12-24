@@ -1,4 +1,4 @@
-import { request } from "./client";
+import { request } from "../utils/request";
 import type { DailyStats, EnhancedStats, FunnelStats, GoalInfo, Stats } from "./types";
 
 export interface StatsQuery {
