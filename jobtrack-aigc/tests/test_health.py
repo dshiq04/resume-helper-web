@@ -1,7 +1,11 @@
+import re
+
 from fastapi.testclient import TestClient
 
 from app.core.config import get_settings
 from app.main import app
+
+LOCAL_DATETIME_RE = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$")
 
 
 def test_health_endpoint():
@@ -9,13 +13,17 @@ def test_health_endpoint():
         response = client.get("/api/aigc/health")
 
     assert response.status_code == 200
-    data = response.json()
+    payload = response.json()
+    assert payload["code"] == 200
+    assert payload["message"] == "success"
+    assert "errorCode" not in payload
+    data = payload["data"]
     settings = get_settings()
     assert data["status"] == "ok"
     assert data["service"] == settings.app_name
     assert data["version"] == settings.app_version
     assert data["env"] == settings.app_env
-    assert data["timestamp"]
+    assert LOCAL_DATETIME_RE.fullmatch(data["timestamp"])
 
 
 def test_basic_graph():

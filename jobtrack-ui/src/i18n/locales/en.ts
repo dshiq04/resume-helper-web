@@ -929,7 +929,7 @@ const dictionary: Record<string, string> = {
   "maintenanceNotice.title": "System maintenance",
   "nav.account": "Account",
   "nav.admin": "Admin",
-  "nav.ai": "AI Features",
+  "nav.ai": "Dream Weaver",
   "ai.badge": "COMING SOON",
   "ai.eyebrow": "AI MODE · COMING SOON",
   "ai.title": "AI mode is under development. Stay tuned!",

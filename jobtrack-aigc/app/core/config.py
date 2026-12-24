@@ -20,6 +20,7 @@ ENV_DIR = PROJECT_ROOT / "env"
 
 EnvName = Literal["dev", "test", "prod"]
 DbType = Literal["mysql", "postgresql"]
+LlmProvider = Literal["openai", "anthropic"]
 
 
 def _resolve_env_files() -> tuple[Path, ...]:
@@ -66,6 +67,24 @@ class Settings(BaseSettings):
     db_pool_recycle: int = 1800
     db_echo: bool = False
 
+    # ---- 大模型提供商：默认 langchain-openai，可切换为 langchain-anthropic ----
+    llm_provider: LlmProvider = "openai"
+
+    # ---- JWT / 会话 / 安全 ----
+    jwt_secret: str = "jobtrack-local-dev-secret-change-me-0123456789abcdef"
+    jwt_ttl_hours: int = 72
+    login_max_failures: int = 5
+    login_lock_minutes: int = 15
+    admin_username: str = "admin"
+    idempotency_ttl_seconds: int = 600
+    request_id_freq_max_requests: int = 5
+    request_id_freq_ttl_seconds: int = 600
+
+    # ---- 日志（相对于 jobtrack-aigc 根目录） ----
+    log_dir: str = "logs"
+    log_max_bytes: int = 50 * 1024 * 1024
+    log_backup_count: int = 30
+
     # ---- LangChain OpenAI ----
     openai_api_key: str = ""
     openai_base_url: str = "https://api.openai.com/v1"
@@ -73,6 +92,32 @@ class Settings(BaseSettings):
     openai_temperature: float = 0.7
     openai_timeout_seconds: float = 60.0
     openai_max_retries: int = 2
+
+    # ---- LangChain Anthropic（LLM_PROVIDER=anthropic 时生效） ----
+    anthropic_api_key: str = ""
+    anthropic_base_url: str = "https://api.anthropic.com"
+    anthropic_model: str = "claude-sonnet-4-5"
+    anthropic_temperature: float = 0.7
+    anthropic_max_tokens: int = 4096
+    anthropic_timeout_seconds: float = 60.0
+    anthropic_max_retries: int = 2
+
+    # ---- Embedding（OpenAI，Anthropic 不提供 embedding 接口） ----
+    embedding_model: str = "text-embedding-3-small"
+    embedding_dimensions: int | None = None
+
+    # ---- Redis（langchain-redis：会话内容 RedisChatMessageHistory / 向量 RedisVectorStore） ----
+    # 可直接提供 REDIS_URL，优先级高于下面的分项配置
+    redis_url: str | None = None
+    redis_host: str = "127.0.0.1"
+    redis_port: int = 6379
+    redis_password: str = ""
+    redis_db: int = 2
+    redis_ssl: bool = False
+    redis_key_prefix: str = "jobtrack:aigc:"
+    redis_chat_ttl_seconds: int = 86400
+    redis_chat_index_name: str = "idx:jobtrack:aigc:chat_history"
+    redis_vector_index_name: str = "idx:jobtrack:aigc:embeddings"
 
     @property
     def cors_origin_list(self) -> list[str]:
@@ -110,6 +155,15 @@ class Settings(BaseSettings):
                 "?charset=utf8mb4"
             )
         return f"postgresql+asyncpg://{auth}@{self.db_host}:{port}/{self.db_name}"
+
+    @property
+    def redis_connection_url(self) -> str:
+        """生成 Redis 连接串，未显式配置 REDIS_URL 时按分项字段拼接。"""
+        if self.redis_url:
+            return self.redis_url
+        scheme = "rediss" if self.redis_ssl else "redis"
+        auth = f":{quote_plus(self.redis_password)}@" if self.redis_password else ""
+        return f"{scheme}://{auth}{self.redis_host}:{self.redis_port}/{self.redis_db}"
 
 
 @lru_cache(maxsize=1)

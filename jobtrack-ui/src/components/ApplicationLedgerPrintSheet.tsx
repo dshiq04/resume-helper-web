@@ -25,18 +25,81 @@ function LedgerHead() {
       <div className="lp-brand">
         <svg className="lp-logo" viewBox="0 0 64 64" role="img" aria-label={APP_NAME}>
           <defs>
-            <linearGradient id="lpBrandGradient" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stopColor="#6366f1" />
-              <stop offset="1" stopColor="#8b5cf6" />
+            <linearGradient id="lpBrandBg" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stopColor="#060918" />
+              <stop offset=".55" stopColor="#101235" />
+              <stop offset="1" stopColor="#1d1145" />
             </linearGradient>
+            <linearGradient id="lpBrandNeon" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stopColor="#22d3ee" />
+              <stop offset=".5" stopColor="#6366f1" />
+              <stop offset="1" stopColor="#e879f9" />
+            </linearGradient>
+            <linearGradient id="lpBrandCore" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stopColor="#a5f3fc" />
+              <stop offset=".45" stopColor="#ffffff" />
+              <stop offset="1" stopColor="#e9d5ff" />
+            </linearGradient>
+            <radialGradient id="lpBrandHalo" cx=".5" cy=".5" r=".5">
+              <stop offset="0" stopColor="#818cf8" stopOpacity=".6" />
+              <stop offset=".65" stopColor="#6366f1" stopOpacity=".16" />
+              <stop offset="1" stopColor="#6366f1" stopOpacity="0" />
+            </radialGradient>
           </defs>
-          <rect width="64" height="64" rx="18" fill="url(#lpBrandGradient)" />
-          <path d="M20 13h17.6L48 23.4V51H20z" fill="none" stroke="#fff" strokeWidth="3.2"
-            strokeLinejoin="round" />
-          <path d="M37 13v10.8h10.8" fill="none" stroke="#fff" strokeWidth="3.2"
-            strokeLinejoin="round" />
-          <path d="m26.6 36.2 5.2 5.2 10.6-10.8" fill="none" stroke="#fff" strokeWidth="3.6"
-            strokeLinecap="round" strokeLinejoin="round" />
+          <rect x="1" y="1" width="62" height="62" rx="17" fill="url(#lpBrandBg)" />
+          <rect
+            x="1.6"
+            y="1.6"
+            width="60.8"
+            height="60.8"
+            rx="16.4"
+            fill="none"
+            stroke="url(#lpBrandNeon)"
+            strokeWidth="1.6"
+            opacity=".9"
+          />
+          <path
+            d="M9 22h8M47 42h8M22 9v4M42 51v4"
+            fill="none"
+            stroke="url(#lpBrandNeon)"
+            strokeWidth="1.1"
+            strokeLinecap="round"
+            opacity=".35"
+          />
+          <circle cx="32" cy="32" r="21" fill="url(#lpBrandHalo)" />
+          <path
+            d="M32 8 51.8 19.2v25.6L32 56 12.2 44.8V19.2Z"
+            fill="none"
+            stroke="url(#lpBrandNeon)"
+            strokeWidth="2.2"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M18 27c4.6 5.4 9.4 5.4 14 0s9.4-5.4 14 0"
+            fill="none"
+            stroke="#67e8f9"
+            strokeWidth="2"
+            strokeLinecap="round"
+            opacity=".85"
+          />
+          <path
+            d="M18 37c4.6-5.4 9.4-5.4 14 0s9.4 5.4 14 0"
+            fill="none"
+            stroke="#f0abfc"
+            strokeWidth="2"
+            strokeLinecap="round"
+            opacity=".85"
+          />
+          <path
+            d="M32 17.5c1.5 8.3 6.2 13 14.5 14.5C38.2 33.5 33.5 38.2 32 46.5 30.5 38.2 25.8 33.5 17.5 32 25.8 30.5 30.5 25.8 32 17.5Z"
+            fill="url(#lpBrandCore)"
+          />
+          <path
+            d="m46.5 11.5 1.4 3.1 3.1 1.4-3.1 1.4-1.4 3.1-1.4-3.1-3.1-1.4 3.1-1.4Z"
+            fill="#67e8f9"
+          />
+          <circle cx="12.2" cy="19.2" r="2.1" fill="#0b1026" stroke="#22d3ee" strokeWidth="1.4" />
+          <circle cx="51.8" cy="44.8" r="2.1" fill="#0b1026" stroke="#e879f9" strokeWidth="1.4" />
         </svg>
         <div className="lp-brand-copy">
           <strong>{APP_NAME}</strong>

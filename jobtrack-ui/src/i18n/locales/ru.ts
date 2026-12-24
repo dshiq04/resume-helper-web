@@ -867,7 +867,7 @@ const dictionary: Record<string, string> = {
   "maintenanceNotice.title": "Обслуживание системы",
   "nav.account": "Аккаунт",
   "nav.admin": "Администратор",
-  "nav.ai": "AI-функции",
+  "nav.ai": "Ткач снов",
   "ai.badge": "COMING SOON",
   "ai.eyebrow": "AI MODE · СКОРО",
   "ai.title": "AI-режим в разработке. Оставайтесь с нами",

@@ -867,7 +867,7 @@ const dictionary: Record<string, string> = {
   "maintenanceNotice.title": "システムメンテナンス中",
   "nav.account": "アカウント",
   "nav.admin": "管理者",
-  "nav.ai": "AI機能",
+  "nav.ai": "夢織機",
   "ai.badge": "COMING SOON",
   "ai.eyebrow": "AI MODE · まもなく公開",
   "ai.title": "AIモードは開発中です。お楽しみに",

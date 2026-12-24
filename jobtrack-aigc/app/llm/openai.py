@@ -1,6 +1,7 @@
 """LangChain OpenAI（兼容 OpenAI API 的服务）模型工厂。
 
-使用方式：在业务流程中调用 get_chat_model() 或 build_chat_model()。
+使用方式：通过 app.llm.factory.get_chat_model() 获取当前提供商模型；
+需要强制使用 OpenAI 时调用 build_openai_chat_model()。
 模型在调用时校验 OPENAI_API_KEY，未填写不会影响服务启动。
 """
 
@@ -15,7 +16,7 @@ from pydantic import SecretStr
 from app.core.config import get_settings
 
 
-def build_chat_model(
+def build_openai_chat_model(
     *,
     model: str | None = None,
     temperature: float | None = None,
@@ -42,5 +43,5 @@ def build_chat_model(
 
 
 @lru_cache(maxsize=1)
-def get_chat_model() -> ChatOpenAI:
-    return build_chat_model()
+def get_openai_chat_model() -> ChatOpenAI:
+    return build_openai_chat_model()
