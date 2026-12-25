@@ -94,6 +94,7 @@ public class OAuth2AuthorizationServerConfig {
                 .clientName(oauth.getClientName())
                 .clientAuthenticationMethod(ClientAuthenticationMethod.NONE)
                 .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+                .authorizationGrantType(AuthorizationGrantType.REFRESH_TOKEN)
                 .clientSettings(ClientSettings.builder()
                         .requireProofKey(true)
                         .requireAuthorizationConsent(true)
@@ -102,6 +103,9 @@ public class OAuth2AuthorizationServerConfig {
                         .authorizationCodeTimeToLive(oauth.getAuthorizationCodeTtl())
                         // OAuth 2.1 登录令牌有效期固定为 7 天（Redis 会话 TTL 与令牌一致）。
                         .accessTokenTimeToLive(oauth.getAccessTokenTtl())
+                        // 支持 refresh_token 续期；默认每次刷新轮换新的 refresh_token。
+                        .refreshTokenTimeToLive(oauth.getRefreshTokenTtl())
+                        .reuseRefreshTokens(oauth.isReuseRefreshTokens())
                         .build());
         for (String redirectUri : oauth.getRedirectUris()) {
             if (redirectUri != null && !redirectUri.isBlank()) {

@@ -31,6 +31,7 @@ import org.springframework.security.oauth2.server.authorization.OAuth2Authorizat
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -122,6 +123,11 @@ public class OAuthSsoService {
 
         LocalDateTime issuedLocal = LocalDateTime.ofInstant(
                 issuedAt == null ? now : issuedAt, ZoneId.systemDefault());
+        // refresh_token 换取新访问令牌时 authorizationId 不变：作废该授权下的旧会话，
+        // 确保旧 access_token 立即失效且单点登录管理里不会残留多个活动会话。
+        if (StringUtils.hasText(authorizationId)) {
+            revokePreviousAuthorizationSessions(authorizationId, issuedLocal);
+        }
         OAuthSsoSession entity = new OAuthSsoSession();
         entity.setId(oauthSessionId);
         entity.setTenantId(user.getTenantId());
@@ -431,8 +437,19 @@ public class OAuthSsoService {
 
     /** 删除 Redis 中的 OAuth 会话与登录会话，并清理授权服务器授权记录与授权确认。 */
     private void removeRuntimeSession(OAuthSsoSession record) {
-        sessionStore.delete(record.getId());
-        sessionService.delete(record.getSessionId());
+        List<OAuthSsoSession> related = StringUtils.hasText(record.getAuthorizationId())
+                ? sessionMapper.selectList(Wrappers.<OAuthSsoSession>lambdaQuery()
+                        .eq(OAuthSsoSession::getAuthorizationId, record.getAuthorizationId()))
+                : List.of(record);
+        if (related.isEmpty()) {
+            related = List.of(record);
+        }
+        for (OAuthSsoSession item : related) {
+            sessionStore.delete(item.getId());
+            if (StringUtils.hasText(item.getSessionId())) {
+                sessionService.delete(item.getSessionId());
+            }
+        }
 
         OAuth2AuthorizationService authorizationService = authorizationServiceProvider.getIfAvailable();
         if (authorizationService != null && record.getAuthorizationId() != null) {
@@ -452,6 +469,28 @@ public class OAuthSsoService {
                     consentService.remove(consent);
                 }
             }
+        }
+    }
+
+    private void revokePreviousAuthorizationSessions(String authorizationId,
+                                                     LocalDateTime revokedAt) {
+        List<OAuthSsoSession> previous = sessionMapper.selectList(
+                Wrappers.<OAuthSsoSession>lambdaQuery()
+                        .eq(OAuthSsoSession::getAuthorizationId, authorizationId)
+                        .isNull(OAuthSsoSession::getRevokedAt));
+        for (OAuthSsoSession old : previous) {
+            OAuthSsoSession update = new OAuthSsoSession();
+            update.setId(old.getId());
+            update.setRevokedAt(revokedAt);
+            update.setStatus(STATUS_LOGOUT);
+            sessionMapper.updateById(update);
+            sessionStore.delete(old.getId());
+            if (StringUtils.hasText(old.getSessionId())) {
+                sessionService.delete(old.getSessionId());
+            }
+        }
+        if (!previous.isEmpty()) {
+            log.info("刷新令牌签发新访问令牌，已作废旧单点登录会话 {} 个", previous.size());
         }
     }
 

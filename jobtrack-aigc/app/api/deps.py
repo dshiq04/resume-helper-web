@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import datetime
+import time
 
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -19,7 +20,10 @@ from app.core.security import (
     AuthPrincipal,
     JwtService,
     LoginAttemptService,
+    OAuth2JwtService,
+    OAuthSsoSessionStore,
     SessionService,
+    active_maintenance_message,
 )
 from app.db.session import get_session
 from app.models.system import SysUserBan
@@ -31,6 +35,8 @@ bearer_scheme = HTTPBearer(
 )
 
 _jwt_service = JwtService()
+_oauth_jwt_service = OAuth2JwtService()
+_oauth_sso_store = OAuthSsoSessionStore()
 _session_service = SessionService()
 login_attempt_service = LoginAttemptService()
 
@@ -41,6 +47,24 @@ def get_jwt_service() -> JwtService:
 
 def get_session_service() -> SessionService:
     return _session_service
+
+
+def _parse_principal(token: str) -> AuthPrincipal:
+    """与 Java JwtAuthenticationFilter.parsePrincipal 一致：
+    先按登录 HS256 JWT 解析，失败后再按 OAuth 2.1 RS256 JWT（JWK）解析。
+    """
+    try:
+        return _jwt_service.parse(token)
+    except Exception:
+        return _oauth_jwt_service.parse(token)
+
+
+def _oauth_ttl_seconds(principal: AuthPrincipal) -> int | None:
+    """OAuth 令牌的登录会话续期时长使用令牌剩余有效期（对应 Java 逻辑）。"""
+    if principal.expires_at is None:
+        return None
+    remaining = int(principal.expires_at.timestamp() - time.time())
+    return remaining if remaining > 0 else None
 
 
 async def _active_ban(db: AsyncSession, user_id: str) -> SysUserBan | None:
@@ -72,15 +96,24 @@ async def get_optional_principal(
     if not token or token.startswith("rt_"):
         return None
     try:
-        principal = _jwt_service.parse(token)
+        principal = _parse_principal(token)
     except Exception:
         return None
     if not principal.session_id:
         return None
 
-    session_info = await _session_service.resolve(
-        principal.session_id, _jwt_service.ttl_hours * 3600
-    )
+    if principal.oauth:
+        # OAuth 2.1 单点登录令牌：先核对 Redis 中的 OAuth 会话与 jti/expiresAt，
+        # 与 Java OAuthSsoSessionStore.validate 保持一致。
+        if not await _oauth_sso_store.validate(principal):
+            return None
+        ttl_seconds = _oauth_ttl_seconds(principal)
+        if ttl_seconds is None:
+            return None
+    else:
+        ttl_seconds = _jwt_service.ttl_hours * 3600
+
+    session_info = await _session_service.resolve(principal.session_id, ttl_seconds)
     if session_info is None:
         return None
 
@@ -91,6 +124,9 @@ async def get_optional_principal(
         )
 
     permissions = list(session_info.permissions or [])
+    maintenance_message = await active_maintenance_message(permissions)
+    if maintenance_message is not None:
+        raise BusinessException.unavailable(None, maintenance_message)
     role = session_info.role or principal.role or "USER"
     return AuthPrincipal(
         id=session_info.user_id,
@@ -101,6 +137,9 @@ async def get_optional_principal(
         session_id=principal.session_id,
         permissions=permissions,
         expires_at=principal.expires_at,
+        oauth_session_id=principal.oauth_session_id,
+        token_id=principal.token_id,
+        oauth_scopes=principal.oauth_scopes,
     )
 
 

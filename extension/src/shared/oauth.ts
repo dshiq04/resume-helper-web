@@ -5,6 +5,7 @@ import {
   PENDING_KEY,
   SCOPE,
   SERVER_KEY,
+  SSO_REFRESH_TOKEN_KEY,
   SSO_TOKEN_KEY,
   VALIDATE_PATH,
 } from "./constants";
@@ -58,14 +59,25 @@ export async function clearLegacyTokensKey(): Promise<void> {
  * 保存 OAuth 2.1 登录凭证到单个 jobtrack.ssoToken，并写入扩展存储与 localStorage。
  * 即使后续校验失败也先保留凭证，下次打开时可直接重试校验，无需重新走登录授权。
  */
-export async function saveCredential(token: string, serverUrl?: string): Promise<void> {
+export async function saveCredential(
+  token: string,
+  serverUrl?: string,
+  refreshToken?: string | null,
+): Promise<void> {
   const value = token || "";
   writeLocalItem(SSO_TOKEN_KEY, value || null);
+  const refreshValue = refreshToken === undefined ? undefined : (refreshToken || "");
+  if (refreshValue !== undefined) {
+    writeLocalItem(SSO_REFRESH_TOKEN_KEY, refreshValue || null);
+  }
   try {
     if (typeof chrome !== "undefined" && chrome.storage?.local) {
       const payload: Record<string, string> = { [SSO_TOKEN_KEY]: value };
       if (serverUrl) {
         payload[SERVER_KEY] = normalizeServer(serverUrl);
+      }
+      if (refreshValue !== undefined) {
+        payload[SSO_REFRESH_TOKEN_KEY] = refreshValue;
       }
       await chrome.storage.local.set(payload);
       await chrome.storage.local.remove(LEGACY_SSO_TOKENS_KEY);
@@ -79,6 +91,7 @@ export async function saveCredential(token: string, serverUrl?: string): Promise
 export async function readCredential(): Promise<OAuthCredential> {
   let storedToken = "";
   let storedServer = "";
+  let storedRefreshToken = "";
   let hasStoredKey = false;
   let legacyTokens: unknown = undefined;
   try {
@@ -86,11 +99,13 @@ export async function readCredential(): Promise<OAuthCredential> {
       const stored = await chrome.storage.local.get([
         SSO_TOKEN_KEY,
         SERVER_KEY,
+        SSO_REFRESH_TOKEN_KEY,
         LEGACY_SSO_TOKENS_KEY,
       ]);
       hasStoredKey = Object.prototype.hasOwnProperty.call(stored, SSO_TOKEN_KEY);
       storedToken = (stored[SSO_TOKEN_KEY] as string) || "";
       storedServer = (stored[SERVER_KEY] as string) || "";
+      storedRefreshToken = (stored[SSO_REFRESH_TOKEN_KEY] as string) || "";
       legacyTokens = stored[LEGACY_SSO_TOKENS_KEY];
     }
   } catch {
@@ -132,21 +147,33 @@ export async function readCredential(): Promise<OAuthCredential> {
     if (storedToken !== readLocalItem(SSO_TOKEN_KEY)) {
       writeLocalItem(SSO_TOKEN_KEY, storedToken);
     }
-    return { token: storedToken, serverUrl: storedServer };
+    if (storedRefreshToken && storedRefreshToken !== readLocalItem(SSO_REFRESH_TOKEN_KEY)) {
+      writeLocalItem(SSO_REFRESH_TOKEN_KEY, storedRefreshToken);
+    }
+    return { token: storedToken, serverUrl: storedServer, refreshToken: storedRefreshToken };
   }
   if (hasStoredKey) {
     // chrome.storage.local 已明确清空（退出登录），同步清理 localStorage。
     writeLocalItem(SSO_TOKEN_KEY, null);
-    return { token: "", serverUrl: storedServer };
+    writeLocalItem(SSO_REFRESH_TOKEN_KEY, null);
+    return { token: "", serverUrl: storedServer, refreshToken: "" };
   }
-  return { token: readLocalItem(SSO_TOKEN_KEY) || "", serverUrl: storedServer };
+  return {
+    token: readLocalItem(SSO_TOKEN_KEY) || "",
+    serverUrl: storedServer,
+    refreshToken: storedRefreshToken || readLocalItem(SSO_REFRESH_TOKEN_KEY) || "",
+  };
 }
 
 export async function clearCredential(): Promise<void> {
   writeLocalItem(SSO_TOKEN_KEY, null);
+  writeLocalItem(SSO_REFRESH_TOKEN_KEY, null);
   try {
     if (typeof chrome !== "undefined" && chrome.storage?.local) {
-      await chrome.storage.local.set({ [SSO_TOKEN_KEY]: "" });
+      await chrome.storage.local.set({
+        [SSO_TOKEN_KEY]: "",
+        [SSO_REFRESH_TOKEN_KEY]: "",
+      });
       await chrome.storage.local.remove(LEGACY_SSO_TOKENS_KEY);
     }
   } catch {
@@ -238,12 +265,13 @@ export async function login(serverUrl: string): Promise<OAuthTokenResult> {
       }
       if (message.ok && message.token) {
         // 拿到令牌后立即持久化，即使后续校验失败也保留凭证供下次重试。
-        void saveCredential(message.token, base).then(() => {
+        void saveCredential(message.token, base, message.refreshToken).then(() => {
           finish(resolve, {
             token: message.token as string,
             tokenType: message.tokenType || "Bearer",
             expiresIn: message.expiresIn,
             scope: message.scope || SCOPE,
+            refreshToken: message.refreshToken,
           });
         });
         return;
@@ -262,6 +290,55 @@ export async function login(serverUrl: string): Promise<OAuthTokenResult> {
       }
     })();
   });
+}
+
+/** 使用 refresh_token 换取新的访问令牌；轮换模式下同时返回新的 refresh_token。 */
+export async function refresh(
+  serverUrl: string,
+  refreshToken: string,
+): Promise<OAuthTokenResult> {
+  const base = normalizeServer(serverUrl);
+  if (!base || !refreshToken) {
+    throw new Error("refresh_token_required");
+  }
+  const form = new URLSearchParams();
+  form.set("grant_type", "refresh_token");
+  form.set("refresh_token", refreshToken);
+  form.set("client_id", CLIENT_ID);
+  const response = await http.post(base + "/oauth2/token", form.toString(), {
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      Accept: "application/json",
+    },
+  });
+  const payload = (response.data && typeof response.data === "object"
+    ? response.data
+    : null) as {
+    access_token?: string;
+    token_type?: string;
+    expires_in?: number;
+    scope?: string;
+    refresh_token?: string;
+    error?: string;
+    error_description?: string;
+  } | null;
+  if (response.status < 200 || response.status >= 300 || !payload || !payload.access_token) {
+    const failure = new Error(
+      (payload && (payload.error_description || payload.error)) || "refresh_token_failed",
+    ) as Error & { code?: string };
+    failure.code = payload?.error ?? undefined;
+    throw failure;
+  }
+  const nextRefreshToken = payload.refresh_token || refreshToken;
+  const token = payload.access_token;
+  await saveCredential(token, base, nextRefreshToken);
+  return {
+    token,
+    tokenType: payload.token_type || "Bearer",
+    expiresIn: payload.expires_in,
+    scope: payload.scope,
+    refreshToken: nextRefreshToken,
+  };
 }
 
 /** 退出单点登录：携带 OAuth 访问令牌请求后端删除 OAuth 会话与登录会话，令牌立即失效。 */
@@ -331,7 +408,9 @@ export const JobTrackOAuth = {
   CLIENT_ID,
   SCOPE,
   SSO_TOKEN_KEY,
+  SSO_REFRESH_TOKEN_KEY,
   login,
+  refresh,
   logout,
   validate,
   saveCredential,

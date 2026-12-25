@@ -236,6 +236,10 @@ public class AppProperties {
         private Duration authorizationCodeTtl = Duration.ofMinutes(5);
         /** OAuth 2.1 访问令牌有效期（同时决定 Redis 中 OAuth 会话的失效时间）。 */
         private Duration accessTokenTtl = Duration.ofDays(7);
+        /** OAuth 2.1 刷新令牌有效期。 */
+        private Duration refreshTokenTtl = Duration.ofDays(30);
+        /** 是否复用 refresh_token；false 表示每次刷新轮换新令牌（OAuth 2.1 推荐）。 */
+        private boolean reuseRefreshTokens = false;
         /** JWT 签名 JWK（含私钥）持久化文件；为空时使用 {data-dir}/keys/oauth2-jwk.json。 */
         private String jwkFile = "";
     }

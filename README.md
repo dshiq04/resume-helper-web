@@ -493,9 +493,11 @@ Content-Type: application/json
 后端按 Spring Security 官方文档接入 OAuth 2.1 Authorization Server（`spring-boot-starter-oauth2-authorization-server`），配置位于 `jobtrack-system/.../oauth/OAuth2AuthorizationServerConfig`：
 
 - 标准协议端点由 Spring Security 提供：`/oauth2/authorize`、`/oauth2/token`、`/oauth2/jwks`、`/oauth2/revoke`、`/oauth2/introspect`、`/oauth2/oidc/*` 等；
-- `RegisteredClient` 为公共客户端 `resumetrail-extension`（`ClientAuthenticationMethod.NONE`，Authorization Code + PKCE S256，`requireAuthorizationConsent=true`）；
-- 令牌由 Spring 的标准 `JwtGenerator` + `JWKSource`（RSA）签发，`OAuthSsoTokenCustomizer`（`OAuth2TokenCustomizer<JwtEncodingContext>`）只追加 `sid` / `oauth_sid` 等会话声明；
+- `RegisteredClient` 为公共客户端 `resumetrail-extension`（`ClientAuthenticationMethod.NONE`，Authorization Code + PKCE S256，支持 `refresh_token` 续期，`requireAuthorizationConsent=true`）；
+- 令牌由 Spring 的标准 `JwtGenerator` + `JWKSource`（RSA）签发，`OAuthSsoTokenCustomizer`（`OAuth2TokenCustomizer<JwtEncodingContext>`）只追加 `sid` / `oauth_sid` 等会话声明；令牌响应包含 `access_token`、`token_type`、`expires_in`、`refresh_token`、`scope`，`refresh_token` 默认 30 天有效且每次刷新轮换新令牌（`app.oauth.refresh-token-ttl` / `app.oauth.reuse-refresh-tokens` 可配置）；
+- `POST /oauth2/token` 支持 `grant_type=refresh_token`（公共客户端传 `client_id` + `refresh_token`），刷新时作废旧访问令牌会话并重建新会话；退出单点登录或授权服务器删除授权记录后 refresh_token 同步失效；
 - 资源接口认证使用 Spring `JwtDecoder` 校验 OAuth 令牌签名与有效期，并在 Redis 中核对 OAuth 会话与 JWT ID（`jti`），Redis 键 TTL 与访问令牌有效期一致；
+- Python `jobtrack-aigc` 作为资源服务接入：配置相同的 `JWT_SECRET`、`AUTH_REDIS_KEY_PREFIX=jobtrack:`（同一 Redis 库）以及 `OAUTH_JWK_FILE` 或 `OAUTH_JWKS_URI=http://<host>:18080/oauth2/jwks`，即可直接校验 Spring Boot 签发的登录 JWT / OAuth2 access_token 并执行 AIGC 接口；access_token 过期后客户端用 refresh_token 调 `/oauth2/token` 换取新令牌即可；
 - 登录页与授权确认页为 React 前后端分离页面（`/oauth/login`、`/oauth/consent`），登录沿用现有密码 + 图形验证码 + 2FA 流程。
 
 浏览器扩展设置页在「授权码」上方提供「OAUTH2.1 单点登录」按钮：

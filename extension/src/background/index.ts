@@ -3,6 +3,7 @@ import {
   LEGACY_SSO_TOKENS_KEY,
   PENDING_KEY,
   SERVER_KEY,
+  SSO_REFRESH_TOKEN_KEY,
   SSO_TOKEN_KEY,
 } from "../shared/constants";
 import { http } from "../shared/http";
@@ -72,6 +73,7 @@ async function exchangeToken(pending: StoredOAuthPending, code: string) {
     access_token?: string;
     token_type?: string;
     expires_in?: number;
+    refresh_token?: string;
     scope?: string;
     error?: string;
     error_description?: string;
@@ -87,6 +89,7 @@ async function exchangeToken(pending: StoredOAuthPending, code: string) {
     token: payload.access_token,
     tokenType: payload.token_type || "Bearer",
     expiresIn: payload.expires_in,
+    refreshToken: payload.refresh_token,
     scope: payload.scope,
   };
 }
@@ -120,6 +123,7 @@ async function handleExternalCallback(message: ExternalCallbackPayload) {
     await chrome.storage.local.set({
       [SERVER_KEY]: pending.serverUrl,
       [SSO_TOKEN_KEY]: token.token,
+      [SSO_REFRESH_TOKEN_KEY]: token.refreshToken || "",
       [CODE_KEY]: "",
     });
     await chrome.storage.local.remove([PENDING_KEY, LEGACY_SSO_TOKENS_KEY]);
@@ -130,6 +134,7 @@ async function handleExternalCallback(message: ExternalCallbackPayload) {
       token: token.token,
       tokenType: token.tokenType,
       expiresIn: token.expiresIn,
+      refreshToken: token.refreshToken,
       scope: token.scope,
     });
     return { ok: true };
@@ -178,7 +183,10 @@ async function handleExternalLogout() {
     }
   }
   // 保留空值而不是直接删除，扩展页面据此同步清理 localStorage 中的旧凭证。
-  await chrome.storage.local.set({ [SSO_TOKEN_KEY]: "" });
+  await chrome.storage.local.set({
+    [SSO_TOKEN_KEY]: "",
+    [SSO_REFRESH_TOKEN_KEY]: "",
+  });
   await chrome.storage.local.remove([PENDING_KEY, LEGACY_SSO_TOKENS_KEY]);
   notifyExtensionPages({ type: "jobtrack:oauth-logged-out" });
   return { ok: true };

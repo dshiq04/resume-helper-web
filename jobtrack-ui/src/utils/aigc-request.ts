@@ -2,8 +2,9 @@ import axios from "axios";
 import { v4 as uuidv4 } from "uuid";
 import { ApiError, REQUEST_ID_HEADER, type RequestOptions } from "./request";
 
-/** AIGC 模块独立令牌，避免与主后端会话令牌混用。 */
+/** AIGC 模块独立令牌；未单独登录 AIGC 时复用主后端登录/OAuth2 令牌。 */
 const AIGC_TOKEN_KEY = "jobtrack.aigc.token";
+const MAIN_TOKEN_KEY = "jobtrack.token";
 // 与 i18n.tsx 的 LANG_KEY 一致：后端按 Accept-Language 返回本地化错误提示。
 const LANG_KEY = "jobtrack.lang";
 
@@ -52,7 +53,9 @@ interface AigcResult<T> {
 }
 
 export function getAigcToken() {
-  return localStorage.getItem(AIGC_TOKEN_KEY) ?? "";
+  return localStorage.getItem(AIGC_TOKEN_KEY)
+    || localStorage.getItem(MAIN_TOKEN_KEY)
+    || "";
 }
 
 export function setAigcToken(token: string) {

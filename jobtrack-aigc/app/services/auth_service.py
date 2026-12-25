@@ -19,7 +19,7 @@ from app.api.deps import (
 from app.core.config import get_settings
 from app.core.exceptions import BusinessException, ErrorCodes
 from app.core.i18n import DEFAULT_LANGUAGE
-from app.core.security import AuthPrincipal, SessionInfo
+from app.core.security import AuthPrincipal, SessionInfo, require_maintenance_available
 from app.core.snowflake import next_id
 from app.models.system import (
     SysPermission,
@@ -310,6 +310,7 @@ class AuthService:
             await db.commit()
             permissions = await self._permissions_of(db, user.id)
 
+        await require_maintenance_available(permissions)
         role = role_of(permissions)
         ttl_seconds = self._jwt.ttl_hours * 3600
         info = SessionInfo(
@@ -334,6 +335,8 @@ class AuthService:
 
     # ---------------- 注册 ----------------
     async def register(self, db: AsyncSession, request: RegisterRequest) -> AuthVO:
+        # 维护期间不开放注册：新账号必然是普通用户，无法登录。
+        await require_maintenance_available([])
         contact_type = clean(request.contact_type).lower()
         phone = clean(request.phone)
         email = clean(request.email)

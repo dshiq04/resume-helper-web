@@ -50,11 +50,13 @@ export interface OAuthTokenResult {
   tokenType: string;
   expiresIn?: number;
   scope?: string;
+  refreshToken?: string;
 }
 
 export interface OAuthCredential {
   token: string;
   serverUrl: string;
+  refreshToken?: string;
 }
 
 export interface StoredOAuthPending {
@@ -75,6 +77,7 @@ export interface OAuthResultMessage {
   tokenType?: string;
   expiresIn?: number;
   scope?: string;
+  refreshToken?: string;
   error?: string;
   code?: string;
 }

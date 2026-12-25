@@ -73,6 +73,13 @@ class Settings(BaseSettings):
     # ---- JWT / 会话 / 安全 ----
     jwt_secret: str = "jobtrack-local-dev-secret-change-me-0123456789abcdef"
     jwt_ttl_hours: int = 72
+    # 与 Java 端 redis.key-prefix 保持一致：登录会话、OAuth 会话、封禁/维护状态共用
+    auth_redis_key_prefix: str = "jobtrack:"
+    # 与 Java 端 app.oauth.jwk-file / OAUTH_JWK_FILE 一致；留空时自动查找 Java 模块的 JWK 文件
+    oauth_jwk_file: str | None = None
+    # 与 Spring Boot OAuth 2.1 授权服务器的 /oauth2/jwks 端点一致；配置后优先从服务端拉取公钥
+    oauth_jwks_uri: str | None = None
+    oauth_jwks_cache_seconds: int = 300
     login_max_failures: int = 5
     login_lock_minutes: int = 15
     admin_username: str = "admin"
