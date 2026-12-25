@@ -57,8 +57,8 @@ public class MaintenanceController {
     public Result<MaintenanceRecordPageVO> records(
             @Parameter(description = "页码，从 1 开始", example = "1")
             @RequestParam(defaultValue = "1") int page,
-            @Parameter(description = "每页条数", example = "20")
-            @RequestParam(defaultValue = "20") int pageSize) {
+            @Parameter(description = "每页条数", example = "10")
+            @RequestParam(defaultValue = "10") int pageSize) {
         return Result.success(maintenanceAdminService.records(page, pageSize));
     }
 

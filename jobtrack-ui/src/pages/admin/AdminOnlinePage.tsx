@@ -110,12 +110,10 @@ export function AdminOnlinePage() {
   return (
     <section className="setting-card admin-card">
       <div className="admin-toolbar">
-        <div>
-          <h2 className="admin-section-title">{t("admin.onlineTitle")}</h2>
-          <p className="setting-hint">{t("admin.onlineSubtitle")}</p>
+        <div className="admin-toolbar-left">
+          <Tag color="green">{t("admin.onlineCount", { count: rows.length })}</Tag>
         </div>
         <div className="admin-toolbar-right">
-          <Tag color="green">{t("admin.onlineCount", { count: rows.length })}</Tag>
           <Button icon={<ReloadOutlined />} onClick={load}>{t("admin.refresh")}</Button>
         </div>
       </div>

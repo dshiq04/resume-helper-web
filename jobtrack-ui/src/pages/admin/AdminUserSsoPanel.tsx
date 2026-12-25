@@ -24,12 +24,14 @@ const STATUS_COLORS: Record<string, string> = {
  */
 export function AdminUserSsoPanel({ userId }: { userId: string }) {
   const { t } = useI18n();
-  const { message } = AntdApp.useApp();
+  const { message, modal } = AntdApp.useApp();
   const [sessions, setSessions] = useState<SsoSession[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<string | null>(null);
+  const [selectedRowKeys, setSelectedRowKeys] = useState<string[]>([]);
+  const [batchLoading, setBatchLoading] = useState(false);
   const [allSessions, setAllSessions] = useState<SsoSession[]>([]);
   const [query, setQuery] = useTableQuery({
     ssoPage: 1,
@@ -90,6 +92,9 @@ export function AdminUserSsoPanel({ userId }: { userId: string }) {
       });
       setSessions(data.items);
       setTotal(data.total);
+      setSelectedRowKeys((current) =>
+        current.filter((key) => data.items.some((session) => session.id === key)),
+      );
     } catch (error) {
       message.error(errorMessage(error));
     } finally {
@@ -134,6 +139,69 @@ export function AdminUserSsoPanel({ userId }: { userId: string }) {
     } finally {
       setDeleting(null);
     }
+  };
+
+  const selectedIdSet = useMemo(() => new Set(selectedRowKeys), [selectedRowKeys]);
+  const selectedSessions = useMemo(
+    () => sessions.filter((session) => selectedIdSet.has(session.id)),
+    [sessions, selectedIdSet],
+  );
+  const activeSelectedSessions = selectedSessions.filter(
+    (session) => session.active && session.status === "ACTIVE",
+  );
+
+  const batchLogout = () => {
+    const ids = activeSelectedSessions.map((session) => session.id);
+    if (ids.length === 0) return;
+    modal.confirm({
+      title: t("sso.batchLogoutTitle"),
+      content: t("sso.batchLogoutConfirm", { count: ids.length }),
+      okText: t("sso.batchLogout"),
+      cancelText: t("common.cancel"),
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        setBatchLoading(true);
+        try {
+          const result = await adminApi.batchLogoutSsoSessions(userId, ids);
+          message.success(t("sso.batchLogoutSuccess", { count: result.revoked }));
+          setSelectedRowKeys([]);
+          await load();
+        } catch (error) {
+          message.error(errorMessage(error));
+        } finally {
+          setBatchLoading(false);
+        }
+      },
+    });
+  };
+
+  const batchDelete = () => {
+    const ids = selectedSessions.map((session) => session.id);
+    if (ids.length === 0) return;
+    modal.confirm({
+      title: t("sso.batchDeleteTitle"),
+      content: t("sso.batchDeleteConfirm", { count: ids.length }),
+      okText: t("common.delete"),
+      cancelText: t("common.cancel"),
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        setBatchLoading(true);
+        try {
+          const result = await adminApi.batchDeleteSsoSessions(userId, ids);
+          message.success(t("sso.batchDeleteSuccess", { count: result.deleted }));
+          setSelectedRowKeys([]);
+          if (query.ssoPage > 1 && result.deleted >= sessions.length) {
+            setQuery({ ssoPage: query.ssoPage - 1 });
+          } else {
+            await load();
+          }
+        } catch (error) {
+          message.error(errorMessage(error));
+        } finally {
+          setBatchLoading(false);
+        }
+      },
+    });
   };
 
   const resourceLabel = (scope: string) => {
@@ -265,7 +333,7 @@ export function AdminUserSsoPanel({ userId }: { userId: string }) {
 
   return (
     <section className="admin-detail-card">
-      <div className="admin-toolbar">
+      <div className="admin-toolbar admin-user-sso-toolbar">
         <div className="admin-toolbar-left">
           <Select
             mode="multiple"
@@ -306,9 +374,32 @@ export function AdminUserSsoPanel({ userId }: { userId: string }) {
             }}
           />
         </div>
-        <Button icon={<ReloadOutlined />} onClick={() => void load()}>
-          {t("sso.refresh")}
-        </Button>
+        <div className="admin-toolbar-right">
+          {selectedRowKeys.length > 0 && (
+            <Tag color="blue">{t("sso.selectedCount", { count: selectedRowKeys.length })}</Tag>
+          )}
+          <Button
+            danger
+            icon={<LogoutOutlined />}
+            disabled={activeSelectedSessions.length === 0 || batchLoading}
+            onClick={batchLogout}
+          >
+            {t("sso.batchLogout")}
+            {activeSelectedSessions.length > 0 ? ` (${activeSelectedSessions.length})` : ""}
+          </Button>
+          <Button
+            danger
+            icon={<DeleteOutlined />}
+            disabled={selectedRowKeys.length === 0 || batchLoading}
+            onClick={batchDelete}
+          >
+            {t("sso.batchDelete")}
+            {selectedRowKeys.length > 0 ? ` (${selectedRowKeys.length})` : ""}
+          </Button>
+          <Button icon={<ReloadOutlined />} onClick={() => void load()}>
+            {t("sso.refresh")}
+          </Button>
+        </div>
       </div>
       <ResponsiveTable<SsoSession>
         rowKey="id"
@@ -316,6 +407,10 @@ export function AdminUserSsoPanel({ userId }: { userId: string }) {
         loading={loading}
         columns={columns}
         dataSource={sessions}
+        rowSelection={{
+          selectedRowKeys,
+          onChange: (keys) => setSelectedRowKeys(keys.map(String)),
+        }}
         pagination={{
           current: query.ssoPage,
           pageSize: query.ssoPageSize,

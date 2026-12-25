@@ -7,6 +7,7 @@ import com.jobtrack.system.pojo.po.SysUser;
 import com.jobtrack.system.mapper.SysTenantMapper;
 import com.jobtrack.system.mapper.SysUserMapper;
 import com.jobtrack.system.service.PermissionService;
+import com.jobtrack.system.service.OAuthClientAppService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
@@ -31,11 +32,13 @@ public class DataInitializer implements ApplicationRunner {
     private final SysUserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
     private final PermissionService permissionService;
+    private final OAuthClientAppService oauthClientAppService;
 
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
         AppProperties.Admin admin = appProperties.getAdmin();
+        oauthClientAppService.ensureDefaultApps();
 
         SysTenant tenant = tenantMapper.selectOne(Wrappers.<SysTenant>lambdaQuery()
                 .eq(SysTenant::getCode, "default"));
@@ -70,6 +73,8 @@ public class DataInitializer implements ApplicationRunner {
                 "维护模式", "开启或结束系统维护，维护期间普通账号无法登录");
         permissionService.ensurePermission(PermissionService.ADMIN_NOTIFICATIONS,
                 "通知管理", "发布、修改、删除通知并查看已读 / 未读用户");
+        permissionService.ensurePermission(PermissionService.ADMIN_OAUTH_APPS,
+                "授权应用管理", "维护 OAuth 2.1 单点登录授权应用与图标");
         permissionService.ensurePermission(PermissionService.TESTER,
                 "测试员", "维护期间仍可正常登录并使用授权码与令牌");
 

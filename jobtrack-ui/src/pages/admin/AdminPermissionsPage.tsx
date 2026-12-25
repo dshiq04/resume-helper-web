@@ -24,7 +24,7 @@ export function AdminPermissionsPage() {
   const [loading, setLoading] = useState(true);
   const [granting, setGranting] = useState(false);
   // 表格是前端分页，页码写入地址栏，刷新后仍停留在同一页。
-  const [query, setQuery] = useTableQuery({ permissionPage: 1, permissionPageSize: 20 });
+  const [query, setQuery] = useTableQuery({ permissionPage: 1, permissionPageSize: 10 });
 
   const load = useCallback(() => {
     setLoading(true);
@@ -157,58 +157,54 @@ export function AdminPermissionsPage() {
   return (
     <div className="admin-permissions-layout">
       <section className="setting-card admin-card">
-        <div className="admin-toolbar">
-          <div>
-            <h2 className="admin-section-title">{t("admin.grantTitle")}</h2>
-            <p className="setting-hint">{t("admin.permissionUsersHint")}</p>
-          </div>
+        <div className="admin-permission-toolbar">
+          <Form
+            form={form}
+            layout="inline"
+            onFinish={grant}
+            requiredMark={false}
+            className="admin-grant-form"
+          >
+            <Form.Item
+              name="userId"
+              label={t("admin.selectUser")}
+              rules={[{ required: true, message: t("admin.checkUser") }]}
+            >
+              <Select
+                showSearch
+                optionFilterProp="label"
+                placeholder={t("admin.selectUser")}
+                style={{ width: 260 }}
+                options={userOptions}
+              />
+            </Form.Item>
+            <Form.Item
+              name="code"
+              label={t("admin.selectPermission")}
+              rules={[{ required: true, message: t("admin.checkPermission") }]}
+            >
+              <Select
+                placeholder={t("admin.selectPermission")}
+                style={{ width: 220 }}
+                options={permissions.map((item) => ({
+                  value: item.code,
+                  label: `${item.name} · ${item.code}`,
+                }))}
+              />
+            </Form.Item>
+            <Form.Item>
+              <Button
+                type="primary"
+                htmlType="submit"
+                loading={granting}
+                icon={<SafetyCertificateOutlined />}
+              >
+                {t("admin.grant")}
+              </Button>
+            </Form.Item>
+          </Form>
           <Button icon={<ReloadOutlined />} onClick={load}>{t("admin.refresh")}</Button>
         </div>
-        <Form
-          form={form}
-          layout="inline"
-          onFinish={grant}
-          requiredMark={false}
-          className="admin-grant-form"
-        >
-          <Form.Item
-            name="userId"
-            label={t("admin.selectUser")}
-            rules={[{ required: true, message: t("admin.checkUser") }]}
-          >
-            <Select
-              showSearch
-              optionFilterProp="label"
-              placeholder={t("admin.selectUser")}
-              style={{ width: 260 }}
-              options={userOptions}
-            />
-          </Form.Item>
-          <Form.Item
-            name="code"
-            label={t("admin.selectPermission")}
-            rules={[{ required: true, message: t("admin.checkPermission") }]}
-          >
-            <Select
-              placeholder={t("admin.selectPermission")}
-              style={{ width: 220 }}
-              options={permissions.map((item) => ({
-                value: item.code,
-                label: `${item.name} · ${item.code}`,
-              }))}
-            />
-          </Form.Item>
-          <Form.Item>
-            <Button
-              type="primary"
-              htmlType="submit"
-              loading={granting}
-              icon={<SafetyCertificateOutlined />}
-            >
-              {t("admin.grant")}
-            </Button>
-          </Form.Item>
-        </Form>
         <p className="setting-hint" style={{ marginTop: 12 }}>{t("admin.testerHint")}</p>
       </section>
 

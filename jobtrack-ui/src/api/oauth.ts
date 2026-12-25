@@ -1,5 +1,5 @@
 import { request } from "../utils/request";
-import type { PageResult, SsoSession } from "./types";
+import type { OAuthClientInfo, PageResult, SsoSession } from "./types";
 
 /** 浏览器扩展固定 ID（与 extension/manifest.json 的 key 对应），用于回调页通知扩展。 */
 export const OAUTH_EXTENSION_ID =
@@ -36,6 +36,12 @@ export function notifyExtensionLogout() {
 
 /** 对应后端 OAuthBridgeController / OAuthSsoController。 */
 export const oauthApi = {
+  /** 查询 OAuth 2.1 客户端元数据，供统一登录/授权确认页动态展示。 */
+  clientInfo(clientId: string) {
+    const search = new URLSearchParams();
+    search.set("client_id", clientId);
+    return request<OAuthClientInfo>(`/oauth/client-info?${search.toString()}`);
+  },
   /** 把当前网页登录态桥接为 OAuth 授权服务器的浏览器会话（HttpSession）。 */
   createBrowserSession() {
     return request<{ ok: boolean }>("/oauth/session", { method: "POST" });

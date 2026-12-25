@@ -149,6 +149,19 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             // 由 RestAuthenticationEntryPoint 返回 401「用户未登录」。
             SessionInfo session = sessionService.resolve(principal.sessionId(), ttl);
             if (session != null) {
+                List<String> sessionPermissions = session.getPermissions() == null
+                        ? List.of() : session.getPermissions();
+                // 权限可能由迁移/初始化补充或管理员实时变更；以数据库权限为准刷新会话，
+                // 避免 /me 已显示新菜单但 JWT 过滤器仍使用旧 Redis 权限快照导致 403。
+                List<String> livePermissions = permissionService.permissionsOf(session.getUserId());
+                if (!livePermissions.isEmpty()
+                        && !new java.util.HashSet<>(livePermissions)
+                                .equals(new java.util.HashSet<>(sessionPermissions))) {
+                    session = new SessionInfo(session.getUserId(), session.getTenantId(),
+                            session.getUsername(), session.getDisplayName(),
+                            PermissionService.roleOf(livePermissions), livePermissions);
+                    sessionService.save(principal.sessionId(), session, ttl);
+                }
                 // 维护期间普通账号的 JWT 一律拒绝；管理员权限与 TESTER 正常放行。
                 List<String> permissions = session.getPermissions() == null
                         ? List.of() : session.getPermissions();

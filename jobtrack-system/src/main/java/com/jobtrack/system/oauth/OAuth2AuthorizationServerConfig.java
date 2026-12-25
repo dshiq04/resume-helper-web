@@ -1,6 +1,8 @@
 package com.jobtrack.system.oauth;
 
 import com.jobtrack.system.config.AppProperties;
+import com.jobtrack.system.pojo.po.OAuthClientApp;
+import com.jobtrack.system.service.OAuthClientAppService;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
 import lombok.RequiredArgsConstructor;
@@ -14,6 +16,7 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.annotation.web.configuration.OAuth2AuthorizationServerConfiguration;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
+import org.springframework.security.oauth2.core.OAuth2RefreshToken;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
@@ -26,18 +29,27 @@ import org.springframework.security.oauth2.server.authorization.client.Registere
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 import org.springframework.security.oauth2.server.authorization.context.AuthorizationServerContext;
 import org.springframework.security.oauth2.server.authorization.context.AuthorizationServerContextHolder;
+import org.springframework.security.oauth2.server.authorization.OAuth2TokenType;
 import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings;
 import org.springframework.security.oauth2.server.authorization.settings.ClientSettings;
 import org.springframework.security.oauth2.server.authorization.settings.TokenSettings;
 import org.springframework.security.oauth2.server.authorization.token.DelegatingOAuth2TokenGenerator;
 import org.springframework.security.oauth2.server.authorization.token.JwtGenerator;
 import org.springframework.security.oauth2.server.authorization.token.OAuth2AccessTokenGenerator;
-import org.springframework.security.oauth2.server.authorization.token.OAuth2RefreshTokenGenerator;
+import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenContext;
 import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenGenerator;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
+import org.springframework.security.crypto.keygen.Base64StringKeyGenerator;
+import org.springframework.security.crypto.keygen.StringKeyGenerator;
 
 import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * Spring Security OAuth 2.1 Authorization Server 配置。
@@ -87,39 +99,15 @@ public class OAuth2AuthorizationServerConfig {
     }
 
     @Bean
-    public RegisteredClientRepository registeredClientRepository() {
+    public RegisteredClientRepository registeredClientRepository(OAuthClientAppService appService) {
         AppProperties.OAuth oauth = appProperties.getOauth();
-        RegisteredClient.Builder builder = RegisteredClient.withId(oauth.getClientId())
-                .clientId(oauth.getClientId())
-                .clientName(oauth.getClientName())
-                .clientAuthenticationMethod(ClientAuthenticationMethod.NONE)
-                .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
-                .authorizationGrantType(AuthorizationGrantType.REFRESH_TOKEN)
-                .clientSettings(ClientSettings.builder()
-                        .requireProofKey(true)
-                        .requireAuthorizationConsent(true)
-                        .build())
-                .tokenSettings(TokenSettings.builder()
-                        .authorizationCodeTimeToLive(oauth.getAuthorizationCodeTtl())
-                        // OAuth 2.1 登录令牌有效期固定为 7 天（Redis 会话 TTL 与令牌一致）。
-                        .accessTokenTimeToLive(oauth.getAccessTokenTtl())
-                        // 支持 refresh_token 续期；默认每次刷新轮换新的 refresh_token。
-                        .refreshTokenTimeToLive(oauth.getRefreshTokenTtl())
-                        .reuseRefreshTokens(oauth.isReuseRefreshTokens())
-                        .build());
-        for (String redirectUri : oauth.getRedirectUris()) {
-            if (redirectUri != null && !redirectUri.isBlank()) {
-                builder.redirectUri(redirectUri.trim());
-            }
-        }
-        for (String scope : oauth.getScopes()) {
-            if (scope != null && !scope.isBlank()) {
-                builder.scope(scope.trim());
-            }
-        }
-        RegisteredClient baseClient = builder.build();
-        // 扩展在用户主浏览器标签页中打开授权页，授权完成后回到当前授权服务器域下的回调地址，
-        // 后端再跳转到 React 回调页通知扩展。回调地址按当前 issuer 动态加入，兼容不同部署域名/端口。
+        TokenSettings tokenSettings = TokenSettings.builder()
+                .authorizationCodeTimeToLive(oauth.getAuthorizationCodeTtl())
+                .accessTokenTimeToLive(oauth.getAccessTokenTtl())
+                .refreshTokenTimeToLive(oauth.getRefreshTokenTtl())
+                .reuseRefreshTokens(oauth.isReuseRefreshTokens())
+                .build();
+        String defaultExtensionClientId = oauth.getClientId();
         return new RegisteredClientRepository() {
             @Override
             public void save(RegisteredClient registeredClient) {
@@ -128,32 +116,131 @@ public class OAuth2AuthorizationServerConfig {
 
             @Override
             public RegisteredClient findById(String id) {
-                if (!baseClient.getId().equals(id)) {
-                    return null;
-                }
-                return currentClient();
+                return currentClient(appService.findByBusinessId(id));
             }
 
             @Override
             public RegisteredClient findByClientId(String clientId) {
-                if (!baseClient.getClientId().equals(clientId)) {
-                    return null;
-                }
-                return currentClient();
+                return currentClient(appService.findByBusinessId(clientId));
             }
 
-            private RegisteredClient currentClient() {
+            private RegisteredClient currentClient(OAuthClientApp app) {
+                if (app == null || !Boolean.TRUE.equals(app.getEnabled())) {
+                    return null;
+                }
+                List<String> redirectUris = new ArrayList<>(appService.parseRedirectUris(app));
+                if (redirectUris.isEmpty()) {
+                    redirectUris.addAll(aigcBaseRedirectUris());
+                }
+                List<String> scopes = new ArrayList<>(appService.parseScopes(app));
+                if (scopes.isEmpty()) {
+                    scopes = new ArrayList<>(oauth.getScopes());
+                }
+                String clientName = appService.localizedName(app, null);
+                RegisteredClient baseClient = buildRegisteredClient(
+                        app.getBusinessId(), clientName, redirectUris, scopes,
+                        true, true, tokenSettings);
                 AuthorizationServerContext context = AuthorizationServerContextHolder.getContext();
                 String issuer = context == null ? null : context.getIssuer();
                 if (issuer == null || issuer.isBlank()) {
                     return baseClient;
                 }
-                String callback = issuer.replaceAll("/+$", "") + "/api/oauth/browser-callback";
-                return RegisteredClient.from(baseClient)
-                        .redirectUri(callback)
-                        .build();
+                String issuerBase = issuer.replaceAll("/+$", "");
+                RegisteredClient.Builder builder = RegisteredClient.from(baseClient)
+                        .redirectUri(issuerBase + "/oauth/callback");
+                if (defaultExtensionClientId != null
+                        && defaultExtensionClientId.equals(baseClient.getClientId())) {
+                    builder.redirectUri(issuerBase + "/api/oauth/browser-callback");
+                }
+                for (String origin : appProperties.getCors().getAllowedOrigins()) {
+                    if (origin == null) continue;
+                    String trimmed = origin.trim().replaceAll("/+$", "");
+                    if ((trimmed.startsWith("http://") || trimmed.startsWith("https://"))
+                            && !trimmed.contains("*")) {
+                        builder.redirectUri(trimmed + "/oauth/callback");
+                    }
+                }
+                String configuredFrontend = appProperties.getOauth().getFrontendUrl();
+                if (!org.springframework.util.StringUtils.hasText(configuredFrontend)) {
+                    configuredFrontend = appProperties.getFrontendUrl();
+                }
+                if (org.springframework.util.StringUtils.hasText(configuredFrontend)) {
+                    String frontend = configuredFrontend.trim().replaceAll("/+$", "");
+                    if ((frontend.startsWith("http://") || frontend.startsWith("https://"))
+                            && !frontend.contains("*")) {
+                        builder.redirectUri(frontend + "/oauth/callback");
+                    }
+                }
+                return builder.build();
             }
         };
+    }
+
+    /**
+     * 织梦机客户端的初始 redirect_uri：RegisteredClient 构建时不允许为空，
+     * 实际 issuer 对应的回调由 currentClient 在运行时动态追加。
+     */
+    private List<String> aigcBaseRedirectUris() {
+        java.util.LinkedHashSet<String> uris = new java.util.LinkedHashSet<>();
+        String configuredFrontend = appProperties.getOauth().getFrontendUrl();
+        if (!org.springframework.util.StringUtils.hasText(configuredFrontend)) {
+            configuredFrontend = appProperties.getFrontendUrl();
+        }
+        if (org.springframework.util.StringUtils.hasText(configuredFrontend)) {
+            String frontend = configuredFrontend.trim().replaceAll("/+$", "");
+            if ((frontend.startsWith("http://") || frontend.startsWith("https://"))
+                    && !frontend.contains("*")) {
+                uris.add(frontend + "/oauth/callback");
+            }
+        }
+        for (String origin : appProperties.getCors().getAllowedOrigins()) {
+            if (origin == null) {
+                continue;
+            }
+            String trimmed = origin.trim().replaceAll("/+$", "");
+            if ((trimmed.startsWith("http://") || trimmed.startsWith("https://"))
+                    && !trimmed.contains("*")) {
+                uris.add(trimmed + "/oauth/callback");
+            }
+        }
+        if (uris.isEmpty()) {
+            // 仅用于满足构造校验；运行时 currentClient 会按实际 issuer 追加回调地址。
+            uris.add("http://127.0.0.1/oauth/callback");
+        }
+        return new ArrayList<>(uris);
+    }
+
+    private RegisteredClient buildRegisteredClient(String clientId, String clientName,
+                                                   List<String> redirectUris, List<String> scopes,
+                                                   boolean requireProofKey,
+                                                   boolean requireConsent,
+                                                   TokenSettings tokenSettings) {
+        RegisteredClient.Builder builder = RegisteredClient.withId(clientId)
+                .clientId(clientId)
+                .clientName(clientName)
+                .clientAuthenticationMethod(ClientAuthenticationMethod.NONE)
+                .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+                .authorizationGrantType(AuthorizationGrantType.REFRESH_TOKEN)
+                .clientSettings(ClientSettings.builder()
+                        .requireProofKey(requireProofKey)
+                        .requireAuthorizationConsent(requireConsent)
+                        .build())
+                .tokenSettings(tokenSettings);
+        if (redirectUris != null) {
+            for (String redirectUri : redirectUris) {
+                if (redirectUri != null && !redirectUri.isBlank()) {
+                    builder.redirectUri(redirectUri.trim());
+                }
+            }
+        }
+        if (scopes != null) {
+            for (String scope : scopes) {
+                if (scope != null && !scope.isBlank()) {
+                    builder.scope(scope.trim());
+                }
+            }
+        }
+        return builder.build();
     }
 
     @Bean
@@ -179,9 +266,32 @@ public class OAuth2AuthorizationServerConfig {
         JwtGenerator jwtGenerator = new JwtGenerator(jwtEncoder);
         jwtGenerator.setJwtCustomizer(tokenCustomizer);
         OAuth2AccessTokenGenerator accessTokenGenerator = new OAuth2AccessTokenGenerator();
-        OAuth2RefreshTokenGenerator refreshTokenGenerator = new OAuth2RefreshTokenGenerator();
         return new DelegatingOAuth2TokenGenerator(
-                jwtGenerator, accessTokenGenerator, refreshTokenGenerator);
+                jwtGenerator, accessTokenGenerator, publicClientRefreshTokenGenerator());
+    }
+
+    /**
+     * 默认的 {@code OAuth2RefreshTokenGenerator} 在 Spring Authorization Server 中会主动跳过
+     * 公共客户端的 authorization_code 授权（返回 null），导致 PKCE 公共客户端拿不到
+     * refresh_token。这里按 TokenSettings.refreshTokenTimeToLive 统一签发 refresh_token，
+     * 让扩展和织梦机等公共客户端都支持刷新令牌与轮换。
+     */
+    private OAuth2TokenGenerator<OAuth2RefreshToken> publicClientRefreshTokenGenerator() {
+        return new OAuth2TokenGenerator<>() {
+            private final StringKeyGenerator keyGenerator =
+                    new Base64StringKeyGenerator(Base64.getUrlEncoder().withoutPadding(), 96);
+
+            @Override
+            public OAuth2RefreshToken generate(OAuth2TokenContext context) {
+                if (!OAuth2TokenType.REFRESH_TOKEN.equals(context.getTokenType())) {
+                    return null;
+                }
+                Instant issuedAt = Instant.now();
+                Instant expiresAt = issuedAt.plus(
+                        context.getRegisteredClient().getTokenSettings().getRefreshTokenTimeToLive());
+                return new OAuth2RefreshToken(keyGenerator.generateKey(), issuedAt, expiresAt);
+            }
+        };
     }
 
     @Bean

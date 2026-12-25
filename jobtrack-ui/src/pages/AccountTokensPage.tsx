@@ -377,7 +377,9 @@ export function AccountTokensPage() {
             <h2>{t("tokens.logsTitle")}</h2>
             <p className="setting-hint">{t("tokens.logsHint")}</p>
           </div>
-          <div className="token-log-actions">
+        </div>
+        <div className="account-log-toolbar">
+          <div className="account-log-filters">
             <Input.Search
               allowClear
               placeholder={t("tokens.logNameFilter")}
@@ -404,10 +406,10 @@ export function AccountTokensPage() {
                 { value: "maintenance", label: t("admin.logMaintenance") },
               ]}
             />
-            <Button icon={<ReloadOutlined />} onClick={loadLogs}>
-              {t("tokens.refresh")}
-            </Button>
           </div>
+          <Button icon={<ReloadOutlined />} onClick={loadLogs}>
+            {t("tokens.refresh")}
+          </Button>
         </div>
         <ResponsiveTable<AccessTokenLog>
           rowKey="id"

@@ -9,6 +9,8 @@ import {
   LogoutOutlined,
 } from "@ant-design/icons";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { oauthApi } from "../api/oauth";
+import type { OAuthClientInfo } from "../api/types";
 import { oauthUrl } from "../utils/request";
 import { useAuth } from "../context/AuthContext";
 import { LANGUAGES, useI18n } from "../i18n";
@@ -49,11 +51,41 @@ export function OAuthConsentPage() {
     });
   }, [scopeParam]);
   const [selectedScopes, setSelectedScopes] = useState<string[]>([]);
+  const [clientInfo, setClientInfo] = useState<OAuthClientInfo | null>(null);
   const valid = clientId !== "" && state !== "";
+  const clientName = clientInfo?.clientName || clientId || t("oauth.clientName");
+  const scopeLabel = (scope: string) => {
+    const key = `oauth.scope.${scope}`;
+    const label = t(key);
+    return label === key ? scope : label;
+  };
 
   useEffect(() => {
     setSelectedScopes(scopes);
   }, [scopes]);
+
+  useEffect(() => {
+    if (!clientId) {
+      setClientInfo(null);
+      return;
+    }
+    let cancelled = false;
+    void oauthApi
+      .clientInfo(clientId)
+      .then((info) => {
+        if (!cancelled) {
+          setClientInfo(info);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setClientInfo(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [clientId]);
 
   const allSelected = scopes.length > 0 && selectedScopes.length === scopes.length;
   const indeterminate = selectedScopes.length > 0 && selectedScopes.length < scopes.length;
@@ -199,17 +231,17 @@ export function OAuthConsentPage() {
                 <div className="oauth-party oauth-party-app">
                   <img
                     className="oauth-client-icon oauth-client-logo"
-                    src="/logo.svg"
+                    src={clientInfo?.imageUrl || "/logo.svg"}
                     alt={APP_NAME}
                   />
                   <div className="oauth-party-meta">
-                    <strong>{t("oauth.clientName")}</strong>
+                    <strong>{clientName}</strong>
                     <span>{t("oauth.clientIdLabel")}: {clientId}</span>
                   </div>
                 </div>
               </div>
               <p className="oauth-consent-question">
-                {t("oauth.consentQuestion", { client: t("oauth.clientName") })}
+                {t("oauth.consentQuestion", { client: clientName })}
               </p>
               <div className="oauth-scope-toolbar">
                 <Checkbox
@@ -243,7 +275,7 @@ export function OAuthConsentPage() {
                         }}
                       />
                       <div>
-                        <strong>{t(`oauth.scope.${scope}`)}</strong>
+                        <strong>{scopeLabel(scope)}</strong>
                         <span>{scope}</span>
                       </div>
                       <Tag bordered={false}>{checked ? t("oauth.scopeGranted") : t("oauth.scopeDenied")}</Tag>

@@ -6,6 +6,7 @@ import com.jobtrack.system.pojo.dto.OAuthTokenValidateDTO;
 import com.jobtrack.system.pojo.vo.TokenValidationVO;
 import com.jobtrack.system.security.AuthPrincipal;
 import com.jobtrack.system.security.SecurityUtils;
+import com.jobtrack.system.service.OAuthClientAppService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -14,17 +15,25 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
+import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.RequestHeader;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -42,6 +51,56 @@ import java.util.Map;
 public class OAuthBridgeController {
 
     private final OAuthSsoService oauthSsoService;
+    private final OAuthClientAppService oauthClientAppService;
+    private final ObjectProvider<RegisteredClientRepository> registeredClientRepositoryProvider;
+
+    @Operation(summary = "读取授权应用图片", operationId = "getOAuthClientAppImage",
+            description = "按业务 ID 输出解密后的应用 Logo 图片二进制流，公开接口，供授权页与后台预览使用。")
+    @GetMapping("/apps/{businessId}/image")
+    public void appImage(@PathVariable String businessId, HttpServletResponse response)
+            throws java.io.IOException {
+        OAuthClientAppService.ImageData image = oauthClientAppService.readImage(businessId);
+        response.setContentType(image.contentType());
+        response.setHeader("Cache-Control", "no-cache");
+        response.setContentLength(image.data().length);
+        response.getOutputStream().write(image.data());
+    }
+
+    @Operation(summary = "查询 OAuth 2.1 客户端信息", operationId = "getOAuthClientInfo",
+            description = "供统一 OAuth 2.1 登录/授权确认页按 client_id 动态展示应用名称、多语言名称、图片与可授权范围，公开接口。")
+    @GetMapping("/client-info")
+    public Result<Map<String, Object>> clientInfo(
+            @RequestParam("client_id") String clientId,
+            @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage) {
+        RegisteredClientRepository repository = registeredClientRepositoryProvider.getIfAvailable();
+        RegisteredClient client = repository == null ? null : repository.findByClientId(clientId);
+        if (client == null) {
+            throw com.jobtrack.common.exception.BusinessException.notFound(
+                    "oauth_client_not_found", "OAuth 客户端不存在");
+        }
+        com.jobtrack.system.pojo.po.OAuthClientApp app =
+                oauthClientAppService.findByBusinessId(clientId);
+        List<String> scopes = new ArrayList<>(client.getScopes());
+        Map<String, Object> result = new java.util.LinkedHashMap<>();
+        result.put("clientId", client.getClientId());
+        if (app != null) {
+            result.put("clientName", oauthClientAppService.localizedName(app, acceptLanguage));
+            result.put("names", oauthClientAppService.parseNames(app));
+            if (app.getImageKey() != null && !app.getImageKey().isBlank()) {
+                result.put("imageUrl", "/api/oauth/apps/" + app.getBusinessId() + "/image?v="
+                        + (app.getUpdatedAt() == null ? app.getId()
+                        : String.valueOf(app.getUpdatedAt()
+                        .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())));
+            }
+        } else {
+            result.put("clientName", client.getClientName());
+        }
+        result.put("scopes", scopes);
+        result.put("requireProofKey", client.getClientSettings().isRequireProofKey());
+        result.put("requireAuthorizationConsent",
+                client.getClientSettings().isRequireAuthorizationConsent());
+        return Result.success(result);
+    }
 
     @Operation(summary = "建立 OAuth 浏览器登录会话", operationId = "createOAuthBrowserSession",
             description = "仅允许网页登录态（SESSION_WEB）调用；把当前登录用户写入 HttpSession，"

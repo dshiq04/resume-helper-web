@@ -129,6 +129,27 @@ export function validateSsoMessage(result: ApiResult<CredentialInfo> | null, t: 
   return t(validateSsoKey(result));
 }
 
+/** 失效/过期类校验结果：可尝试用 refresh_token 刷新后重试一次。 */
+export function isRefreshableSsoResult(result: ApiResult<CredentialInfo> | null): boolean {
+  if (!result) return false;
+  const reason = result.data?.reason;
+  return result.status === 401
+    || result.status === 410
+    || reason === "expired"
+    || reason === "invalid";
+}
+
+/** 刷新令牌已失效并清理本地凭证后使用的统一无效结果。 */
+export function invalidSsoResult(): ApiResult<CredentialInfo> {
+  return {
+    ok: false,
+    status: 401,
+    code: 401,
+    message: null,
+    data: { valid: false, reason: "invalid" },
+  };
+}
+
 /** 临时性校验失败（断网、服务维护等）不要求重新登录，保留本地 OAuth 凭证稍后重试。 */
 export function isTransientSsoResult(result: ApiResult<CredentialInfo> | null): boolean {
   if (!result) return true;

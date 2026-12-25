@@ -46,7 +46,7 @@ export const adminApi = {
   users(params: { search?: string; status?: string; page?: number; pageSize?: number } = {}) {
     const search = new URLSearchParams();
     search.set("page", String(params.page ?? 1));
-    search.set("pageSize", String(params.pageSize ?? 20));
+    search.set("pageSize", String(params.pageSize ?? 10));
     if (params.search) search.set("search", params.search);
     if (params.status) search.set("status", params.status);
     return request<AdminUserPage>(`/admin/users?${search.toString()}`);
@@ -72,7 +72,7 @@ export const adminApi = {
   ) {
     const search = new URLSearchParams();
     search.set("page", String(params.page ?? 1));
-    search.set("pageSize", String(params.pageSize ?? 20));
+    search.set("pageSize", String(params.pageSize ?? 10));
     if (params.userId) search.set("userId", String(params.userId));
     if (params.type && params.type !== "ALL") search.set("type", params.type);
     if (params.from) search.set("from", params.from);
@@ -152,6 +152,20 @@ export const adminApi = {
       `/admin/users/${id}/sso/${encodeURIComponent(sessionId)}`,
       { method: "DELETE" },
     );
+  },
+  /** 管理员批量退出指定用户的单点登录会话。 */
+  batchLogoutSsoSessions(id: string, sessionIds: string[]) {
+    return request<{ revoked: number }>(`/admin/users/${id}/sso/batch-logout`, {
+      method: "POST",
+      data: { ids: sessionIds },
+    });
+  },
+  /** 管理员批量删除指定用户的单点登录会话记录。 */
+  batchDeleteSsoSessions(id: string, sessionIds: string[]) {
+    return request<{ deleted: number }>(`/admin/users/${id}/sso/batch-delete`, {
+      method: "POST",
+      data: { ids: sessionIds },
+    });
   },
   tokens(id: string) {
     return request<AccessToken[]>(`/admin/users/${id}/tokens`);
@@ -458,7 +472,7 @@ export const adminApi = {
   maintenanceRecords(params: { page?: number; pageSize?: number } = {}) {
     const search = new URLSearchParams();
     search.set("page", String(params.page ?? 1));
-    search.set("pageSize", String(params.pageSize ?? 20));
+    search.set("pageSize", String(params.pageSize ?? 10));
     return request<MaintenanceRecordPage>(`/admin/maintenance/records?${search.toString()}`);
   },
   startMaintenance(input: MaintenanceStartInput) {

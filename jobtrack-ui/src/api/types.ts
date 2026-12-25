@@ -71,6 +71,17 @@ export interface AdminUserPage {
 }
 
 /** 后端统一分页结构（PageResult）。 */
+/** 统一 OAuth 2.1 登录/授权页使用的客户端元数据。 */
+export interface OAuthClientInfo {
+  clientId: string;
+  clientName?: string | null;
+  names?: Array<{ locale: string; name: string }>;
+  imageUrl?: string | null;
+  scopes?: string[];
+  requireProofKey?: boolean;
+  requireAuthorizationConsent?: boolean;
+}
+
 /** OAuth 2.1 单点登录会话记录。 */
 export interface SsoSession {
   id: string;

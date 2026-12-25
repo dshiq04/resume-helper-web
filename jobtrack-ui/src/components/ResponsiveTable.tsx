@@ -49,8 +49,21 @@ export function ResponsiveTable<RecordType extends object = Record<string, unkno
     pagination = false;
   } else if (controlled) {
     const config = props.pagination as PaginationConfig;
+    const pageSize = config.pageSize ?? 10;
+    const total = config.total ?? allRows.length;
+    const clientPagedConfig = config.total === undefined;
+    const maxPage = Math.max(1, Math.ceil(total / pageSize));
+    const current = clientPagedConfig
+      ? Math.min(Math.max(1, config.current ?? 1), maxPage)
+      : Math.max(1, config.current ?? 1);
+    if (clientPagedConfig) {
+      dataSource = allRows.slice((current - 1) * pageSize, current * pageSize);
+    }
     pagination = {
       ...config,
+      current,
+      pageSize,
+      total,
       showSizeChanger: true,
       showQuickJumper: true,
       pageSizeOptions: [10, 20, 50, 100],

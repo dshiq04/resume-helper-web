@@ -1,4 +1,4 @@
-"""JWT 签发/校验与 Redis 会话服务（参照 Java JwtService / SessionService）。"""
+"""OAuth 2.1 Resource Server 令牌校验与 Redis 会话服务（校验逻辑对齐 Java）。"""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from urllib.request import Request, urlopen
@@ -64,72 +64,6 @@ class SessionInfo(CamelModel):
     )
 
 
-class JwtService:
-    """HS256 JWT，payload 与 Java JwtService 保持一致。"""
-
-    def __init__(self) -> None:
-        settings = get_settings()
-        self._secret = settings.jwt_secret
-        self._ttl_hours = settings.jwt_ttl_hours
-
-    @property
-    def ttl_hours(self) -> int:
-        return self._ttl_hours
-
-    def issue(
-        self,
-        *,
-        user_id: str,
-        tenant_id: str,
-        username: str,
-        display_name: str,
-        role: str,
-        session_id: str,
-    ) -> tuple[str, datetime]:
-        now_utc = datetime.now(timezone.utc)
-        expires_local = (datetime.now() + timedelta(hours=self._ttl_hours))
-        payload = {
-            "sub": str(user_id),
-            "tenantId": tenant_id,
-            "username": username,
-            "displayName": display_name,
-            "role": role,
-            "sid": session_id,
-            "iat": now_utc,
-            "exp": now_utc + timedelta(hours=self._ttl_hours),
-        }
-        token = jwt.encode(payload, self._secret, algorithm="HS256")
-        return token, expires_local
-
-    def parse(self, token: str) -> AuthPrincipal:
-        claims = jwt.decode(
-            token,
-            self._secret,
-            algorithms=["HS256"],
-            options={"require": ["exp", "sub"]},
-        )
-        if claims.get("mfa") is True:
-            raise ValueError("MFA ticket cannot be used as an access token")
-        subject = claims.get("sub")
-        if subject is None or str(subject).strip() == "":
-            raise ValueError("missing subject")
-        exp = claims.get("exp")
-        expires_at = (
-            datetime.fromtimestamp(exp).astimezone().replace(tzinfo=None)
-            if isinstance(exp, (int, float))
-            else None
-        )
-        return AuthPrincipal(
-            id=str(subject),
-            tenant_id=str(claims.get("tenantId", "")),
-            username=str(claims.get("username", "")),
-            display_name=str(claims.get("displayName") or ""),
-            role=str(claims.get("role") or "USER"),
-            session_id=str(claims.get("sid") or ""),
-            expires_at=expires_at,
-        )
-
-
 class OAuth2JwtService:
     """OAuth 2.1 RS256 访问令牌校验（对应 Java OAuth2AuthorizationServerConfig / JwtDecoder）。
 
@@ -178,6 +112,8 @@ class OAuth2JwtService:
                         "require": ["exp", "sub"],
                         # 对齐 Java JwtDecoder：只校验签名与有效期，不接受 MFA 票据。
                         "verify_iat": False,
+                        # aud 由下方按 OAUTH_AUDIENCE 单独校验，避免 PyJWT 在未传 audience 时直接拒绝。
+                        "verify_aud": False,
                     },
                 )
                 break
@@ -185,6 +121,19 @@ class OAuth2JwtService:
                 last_error = exc
         if claims is None:
             raise ValueError("invalid OAuth2 access token") from last_error
+        expected_audience = (self._settings.oauth_audience or "").strip()
+        if expected_audience:
+            raw_audience = claims.get("aud")
+            if isinstance(raw_audience, str):
+                audiences = [raw_audience]
+            elif isinstance(raw_audience, list):
+                audiences = [str(item) for item in raw_audience]
+            else:
+                audiences = []
+            if expected_audience not in audiences:
+                raise ValueError(
+                    f"OAuth2 access token audience mismatch: expected {expected_audience}"
+                )
         oauth_session_id = claims.get("oauth_sid")
         if not isinstance(oauth_session_id, str) or not oauth_session_id.strip():
             raise ValueError("Not an OAuth access token")
@@ -339,7 +288,18 @@ class OAuth2JwtService:
             ):
                 continue
             try:
-                key = jwt.algorithms.RSAAlgorithm.from_jwk(json.dumps(item))
+                # 本地 JWK 文件包含私钥参数，直接 from_jwk 会得到私钥对象无法验签；
+                # 只保留公钥字段（n/e/kid 等）构造验签公钥。
+                public_jwk = {
+                    "kty": "RSA",
+                    "kid": kid,
+                    "n": item["n"],
+                    "e": item["e"],
+                }
+                for optional in ("use", "alg"):
+                    if item.get(optional):
+                        public_jwk[optional] = item[optional]
+                key = jwt.algorithms.RSAAlgorithm.from_jwk(json.dumps(public_jwk))
             except Exception as exc:  # noqa: BLE001
                 logger.warning("解析 OAuth 2.1 JWK 失败 %s: %s", source, exc)
                 continue
@@ -510,47 +470,6 @@ class SessionService:
             return int(await redis.zcard(key))
         except RedisError as exc:
             raise handle_redis_error(exc) from exc
-
-
-class LoginAttemptService:
-    """同一用户名 15 分钟内连续密码错误 5 次后临时锁定（423）。"""
-
-    def __init__(self) -> None:
-        self._settings = get_settings()
-
-    def _key(self, username: str) -> str:
-        return f"{self._settings.auth_redis_key_prefix}login:fail:{username}"
-
-    async def _failures(self, username: str) -> int:
-        try:
-            value = await get_redis().get(self._key(username))
-            return int(value) if value else 0
-        except RedisError as exc:
-            raise handle_redis_error(exc) from exc
-
-    async def check_not_locked(self, username: str) -> None:
-        failures = await self._failures(username)
-        if failures >= self._settings.login_max_failures:
-            raise BusinessException.locked(
-                ErrorCodes.LOGIN_LOCKED, "登录失败次数过多，请稍后再试"
-            )
-
-    async def record_failure(self, username: str) -> None:
-        try:
-            redis = get_redis()
-            key = self._key(username)
-            pipe = redis.pipeline(transaction=False)
-            pipe.incr(key)
-            pipe.expire(key, self._settings.login_lock_minutes * 60)
-            await pipe.execute()
-        except RedisError as exc:
-            raise handle_redis_error(exc) from exc
-
-    async def reset(self, username: str) -> None:
-        try:
-            await get_redis().delete(self._key(username))
-        except RedisError as exc:
-            logger.warning("清理登录失败计数失败: %s", exc)
 
 
 def maintenance_exempt(permissions: list[str] | None) -> bool:

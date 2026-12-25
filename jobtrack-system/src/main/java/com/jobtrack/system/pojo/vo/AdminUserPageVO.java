@@ -27,7 +27,7 @@ public class AdminUserPageVO {
             requiredMode = Schema.RequiredMode.REQUIRED, accessMode = Schema.AccessMode.READ_ONLY)
     private int page;
 
-    @Schema(description = "每页条数，服务端把范围限制在 1-200，用户列表默认 20", example = "20",
+    @Schema(description = "每页条数，服务端把范围限制在 1-200，用户列表默认 10", example = "10",
             requiredMode = Schema.RequiredMode.REQUIRED, accessMode = Schema.AccessMode.READ_ONLY)
     private int pageSize;
 }

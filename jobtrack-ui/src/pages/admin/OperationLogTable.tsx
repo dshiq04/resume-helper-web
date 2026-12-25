@@ -73,7 +73,7 @@ export function OperationLogTable({
     logFrom: "",
     logTo: "",
     logPage: 1,
-    logPageSize: embedded ? 10 : 20,
+    logPageSize: 10,
   });
   const [loading, setLoading] = useState(true);
   const [keywordInput, setKeywordInput] = useState(query.logKeyword);

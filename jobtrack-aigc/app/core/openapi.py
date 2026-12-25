@@ -21,7 +21,7 @@ REQUEST_ID_HEADER = "X-Request-Id"
 LANGUAGE_HEADER = "Accept-Language"
 
 BEARER_DESCRIPTION = """登录后获得的 JWT，格式：Bearer <token>。
-在登录接口 /api/aigc/auth/login 返回的 data.token 填入（Swagger UI 会自动加 Bearer 前缀）。
+在登录接口的 OAuth 2.1 令牌响应中取得 access_token（或由 Spring Boot `/oauth2/token` 换取），填入 data.token 字段的令牌值（Swagger UI 会自动加 Bearer 前缀）。AIGC 仅支持 OAuth 2.1 access_token，不接受普通登录 JWT。
 公开接口（health、login、register、status）无需填写。"""
 
 REQUEST_ID_DESCRIPTION = """写操作的幂等标识（UUID），对应请求头 X-Request-Id。

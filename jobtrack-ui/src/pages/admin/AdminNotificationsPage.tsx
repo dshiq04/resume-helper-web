@@ -48,7 +48,7 @@ export function AdminNotificationsPage() {
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useTableQuery({
     notifPage: 1,
-    notifPageSize: 20,
+    notifPageSize: 10,
     notifSearch: "",
   });
   const [searchInput, setSearchInput] = useState(query.notifSearch);
@@ -265,11 +265,7 @@ export function AdminNotificationsPage() {
   return (
     <section className="setting-card admin-card">
       <div className="admin-toolbar">
-        <div>
-          <h2 className="admin-section-title">{t("admin.notificationsTitle")}</h2>
-          <p className="setting-hint">{t("admin.notificationsSubtitle")}</p>
-        </div>
-        <div className="admin-toolbar-right">
+        <div className="admin-toolbar-left">
           <Input.Search
             allowClear
             placeholder={t("notification.searchPlaceholder")}
@@ -278,6 +274,8 @@ export function AdminNotificationsPage() {
             onChange={(event) => setSearchInput(event.target.value)}
             onSearch={(value) => setQuery({ notifSearch: value.trim(), notifPage: 1 })}
           />
+        </div>
+        <div className="admin-toolbar-right">
           <Button icon={<ReloadOutlined />} onClick={load}>
             {t("admin.refresh")}
           </Button>

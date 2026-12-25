@@ -59,8 +59,8 @@ public class NotificationAdminController {
     public Result<PageResult<AdminNotificationVO>> list(
             @Parameter(description = "页码，从 1 开始", example = "1")
             @RequestParam(defaultValue = "1") int page,
-            @Parameter(description = "每页条数，最大 100", example = "20")
-            @RequestParam(defaultValue = "20") int pageSize,
+            @Parameter(description = "每页条数，最大 100", example = "10")
+            @RequestParam(defaultValue = "10") int pageSize,
             @Parameter(description = "按通知名称搜索") @RequestParam(required = false) String search) {
         return Result.success(notificationService.page(page, pageSize, search));
     }

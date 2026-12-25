@@ -3,10 +3,12 @@ import {
   LEGACY_SSO_TOKENS_KEY,
   PENDING_KEY,
   SERVER_KEY,
+  SSO_EXPIRES_AT_KEY,
   SSO_REFRESH_TOKEN_KEY,
   SSO_TOKEN_KEY,
 } from "../shared/constants";
 import { http } from "../shared/http";
+import { resolveExpiresAt } from "../shared/oauth";
 import type { StoredOAuthPending } from "../shared/types";
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -85,10 +87,12 @@ async function exchangeToken(pending: StoredOAuthPending, code: string) {
     failure.code = payload?.error ?? undefined;
     throw failure;
   }
+  const expiresAt = resolveExpiresAt(payload.expires_in, payload.access_token);
   return {
     token: payload.access_token,
     tokenType: payload.token_type || "Bearer",
     expiresIn: payload.expires_in,
+    expiresAt,
     refreshToken: payload.refresh_token,
     scope: payload.scope,
   };
@@ -124,6 +128,7 @@ async function handleExternalCallback(message: ExternalCallbackPayload) {
       [SERVER_KEY]: pending.serverUrl,
       [SSO_TOKEN_KEY]: token.token,
       [SSO_REFRESH_TOKEN_KEY]: token.refreshToken || "",
+      [SSO_EXPIRES_AT_KEY]: token.expiresAt > 0 ? String(token.expiresAt) : "",
       [CODE_KEY]: "",
     });
     await chrome.storage.local.remove([PENDING_KEY, LEGACY_SSO_TOKENS_KEY]);
@@ -134,6 +139,7 @@ async function handleExternalCallback(message: ExternalCallbackPayload) {
       token: token.token,
       tokenType: token.tokenType,
       expiresIn: token.expiresIn,
+      expiresAt: token.expiresAt,
       refreshToken: token.refreshToken,
       scope: token.scope,
     });
@@ -186,6 +192,7 @@ async function handleExternalLogout() {
   await chrome.storage.local.set({
     [SSO_TOKEN_KEY]: "",
     [SSO_REFRESH_TOKEN_KEY]: "",
+    [SSO_EXPIRES_AT_KEY]: "",
   });
   await chrome.storage.local.remove([PENDING_KEY, LEGACY_SSO_TOKENS_KEY]);
   notifyExtensionPages({ type: "jobtrack:oauth-logged-out" });

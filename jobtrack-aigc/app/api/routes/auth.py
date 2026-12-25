@@ -13,10 +13,7 @@ from app.core.security import AuthPrincipal
 from app.db.session import get_session
 from app.schemas.auth import (
     AgreementAcceptRequest,
-    AuthVO,
-    LoginRequest,
     ProfileUpdateRequest,
-    RegisterRequest,
     UserAgreementVO,
     UserVO,
 )
@@ -47,24 +44,6 @@ async def auth_status(
     return success_response({"enabled": True, "authenticated": principal is not None})
 
 
-@router.post(
-    "/login",
-    response_model=Result[AuthVO],
-    summary="账号登录",
-)
-async def login(request: LoginRequest, db: AsyncSession = Depends(get_session)):
-    return success_response(await auth_service.login(db, request))
-
-
-@router.post(
-    "/register",
-    response_model=Result[AuthVO],
-    summary="注册新账号",
-)
-async def register(request: RegisterRequest, db: AsyncSession = Depends(get_session)):
-    return success_response(await auth_service.register(db, request))
-
-
 @router.get(
     "/me",
     response_model=Result[UserVO],
@@ -90,15 +69,6 @@ async def update_profile(
     return success_response(
         await auth_service.update_profile(db, principal, request)
     )
-
-
-@router.post(
-    "/logout",
-    response_model=Result[dict[str, Any]],
-    summary="退出登录",
-)
-async def logout(principal: AuthPrincipal = Depends(get_current_principal)):
-    return success_response(await auth_service.logout(principal))
 
 
 @router.get(

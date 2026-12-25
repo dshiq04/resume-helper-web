@@ -23,6 +23,8 @@ import {
 } from "@ant-design/icons";
 import { LOCALE_LABELS, useDocumentTitle, useI18n } from "../i18n";
 import {
+  invalidSsoResult,
+  isRefreshableSsoResult,
   isTransientSsoResult,
   testServer,
   validateCode,
@@ -41,6 +43,7 @@ import {
 } from "../shared/constants";
 import {
   clearCredential,
+  ensureFreshCredential,
   login as oauthLogin,
   logout as oauthLogout,
   readCredential as readOAuthCredential,
@@ -202,16 +205,37 @@ export function OptionsApp() {
     });
   }, []);
 
+  const ensureTokenFresh = useCallback(async (token: string, force = false) => {
+    if (!token || token.startsWith("rt_")) return token;
+    const credential = await ensureFreshCredential({ force, token });
+    if (credential.token !== ssoTokenRef.current) {
+      updateSsoToken(credential.token);
+    }
+    return credential.token;
+  }, [updateSsoToken]);
+
   const validateSso = useCallback(async (
     token: string,
     silent = false,
   ): Promise<CredentialInfo | null> => {
     ssoFailureRef.current = null;
     try {
-      const result: ApiResult<CredentialInfo> = await validateSsoCredential(
-        serverUrlRef.current,
-        token,
-      );
+      let activeToken = token;
+      if (activeToken && !activeToken.startsWith("rt_")) {
+        activeToken = await ensureTokenFresh(activeToken, false);
+      }
+      let result: ApiResult<CredentialInfo> = activeToken
+        ? await validateSsoCredential(serverUrlRef.current, activeToken)
+        : invalidSsoResult();
+      if (activeToken && isRefreshableSsoResult(result)) {
+        const refreshed = await ensureTokenFresh(activeToken, true);
+        if (refreshed && refreshed !== activeToken) {
+          activeToken = refreshed;
+          result = await validateSsoCredential(serverUrlRef.current, activeToken);
+        } else if (!refreshed) {
+          result = invalidSsoResult();
+        }
+      }
       const data = result.data;
       if (!data || !data.valid) {
         const reason = data?.reason;
@@ -255,7 +279,7 @@ export function OptionsApp() {
       }
       return null;
     }
-  }, [updateConnectError, updateSsoInfo, updateStatus]);
+  }, [ensureTokenFresh, updateConnectError, updateSsoInfo, updateStatus]);
 
   const validate = useCallback(async (silent = false): Promise<boolean> => {
     const code = accessCodeRef.current.trim();
@@ -416,7 +440,7 @@ export function OptionsApp() {
       const result = await oauthLogin(url);
       // 先保存 OAuth 凭证，再校验；校验失败也保留，下次可直接重试。
       updateSsoToken(result.token);
-      await saveCredential(result.token, url);
+      await saveCredential(result.token, url, result.refreshToken, result.expiresAt);
       const data = await validateSso(result.token, false);
       if (!data) {
         const previous = connectErrorRef.current;
@@ -429,7 +453,7 @@ export function OptionsApp() {
         return;
       }
       updateAccessCode("");
-      await saveCredential(result.token, url);
+      await saveCredential(ssoTokenRef.current || result.token, url);
       await chrome.storage.local.set({
         [CODE_KEY]: "",
         [ACTIVE_ENV_KEY]: activeEnvIdRef.current,
@@ -474,7 +498,7 @@ export function OptionsApp() {
         message.error(renderer ? renderer(t) : t("common.msgSsoInvalid"));
         return;
       }
-      await saveCredential(token, url);
+      await saveCredential(ssoTokenRef.current || token, url);
       updateEnvStatus(env.id, "ok");
       appendStatus("options.ssoLoginSuccess");
       message.success(t("options.ssoLoginSuccess"));
@@ -524,13 +548,30 @@ export function OptionsApp() {
   };
 
   const handleSsoClear = async () => {
-    const token = ssoTokenRef.current;
+    let token = ssoTokenRef.current;
     const url = serverUrlRef.current;
     setLogoutLoading(true);
     let result: { ok: boolean; status: number } | null = null;
     try {
+      if (token && !token.startsWith("rt_")) {
+        try {
+          token = await ensureTokenFresh(token, false) || token;
+        } catch {
+          // 刷新失败时仍尝试用现有令牌退出，本地凭证随后清理。
+        }
+      }
       if (token) {
         result = await oauthLogout(url, token);
+        if (result.status === 401 && !token.startsWith("rt_")) {
+          try {
+            const refreshed = await ensureTokenFresh(token, true);
+            if (refreshed && refreshed !== token) {
+              result = await oauthLogout(url, refreshed);
+            }
+          } catch {
+            // 忽略刷新失败，按原结果处理本地清理。
+          }
+        }
       }
     } finally {
       updateSsoToken("");

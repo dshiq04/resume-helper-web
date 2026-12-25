@@ -58,8 +58,8 @@ public class AdminOperationController {
             @RequestParam(required = false) String keyword,
             @Parameter(description = "页码，从 1 开始", example = "1")
             @RequestParam(defaultValue = "1") int page,
-            @Parameter(description = "每页条数，服务端最大按 100 处理", example = "20")
-            @RequestParam(defaultValue = "20") int pageSize) {
+            @Parameter(description = "每页条数，服务端最大按 100 处理", example = "10")
+            @RequestParam(defaultValue = "10") int pageSize) {
         return Result.success(operationLogService.page(userId, type, parse(from, false), parse(to, true),
                 keyword, page, pageSize));
     }

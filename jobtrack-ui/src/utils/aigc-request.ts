@@ -1,10 +1,12 @@
-import axios from "axios";
+import axios, { type AxiosRequestConfig } from "axios";
 import { v4 as uuidv4 } from "uuid";
 import { ApiError, REQUEST_ID_HEADER, type RequestOptions } from "./request";
-
-/** AIGC 模块独立令牌；未单独登录 AIGC 时复用主后端登录/OAuth2 令牌。 */
-const AIGC_TOKEN_KEY = "jobtrack.aigc.token";
-const MAIN_TOKEN_KEY = "jobtrack.token";
+import {
+  AIGC_TOKEN_KEY,
+  clearAigcLogin,
+  ensureAigcAccessToken,
+  getAigcAccessToken,
+} from "./aigc-oauth";
 // 与 i18n.tsx 的 LANG_KEY 一致：后端按 Accept-Language 返回本地化错误提示。
 const LANG_KEY = "jobtrack.lang";
 
@@ -53,9 +55,7 @@ interface AigcResult<T> {
 }
 
 export function getAigcToken() {
-  return localStorage.getItem(AIGC_TOKEN_KEY)
-    || localStorage.getItem(MAIN_TOKEN_KEY)
-    || "";
+  return getAigcAccessToken();
 }
 
 export function setAigcToken(token: string) {
@@ -87,62 +87,106 @@ async function parseBlobPayload(blob: Blob): Promise<unknown> {
   }
 }
 
+function requestStatus(error: unknown): number {
+  if (error instanceof ApiError) return error.status;
+  if (axios.isAxiosError(error)) return error.response?.status ?? 0;
+  return 0;
+}
+
+async function executeAigcRequest<T>(config: AxiosRequestConfig): Promise<T> {
+  const response = await http.request<AigcResult<T> | T>(config);
+  if (config.responseType === "blob") {
+    return response.data as T;
+  }
+  const payload = response.data;
+  if (isAigcResult<T>(payload)) {
+    if (payload.code === 200) {
+      return payload.data as T;
+    }
+    throw new ApiError(
+      payload.message || "请求失败",
+      payload.code,
+      String(payload.code),
+    );
+  }
+  return payload as T;
+}
+
+async function normalizeAigcError(
+  error: unknown,
+  handleUnauthorized: boolean,
+): Promise<ApiError> {
+  if (error instanceof ApiError) {
+    if (handleUnauthorized && error.status === 401) {
+      clearAigcLogin();
+      window.dispatchEvent(new CustomEvent("jobtrack:aigc:unauthorized"));
+    }
+    return error;
+  }
+  if (!axios.isAxiosError(error)) {
+    return new ApiError("网络连接失败", 0, "network_error");
+  }
+  const status = error.response?.status ?? 0;
+  let payload = error.response?.data as
+    | AigcResult<unknown>
+    | { error?: string }
+    | Blob
+    | undefined;
+  if (payload instanceof Blob) {
+    payload = (await parseBlobPayload(payload)) as AigcResult<unknown> | undefined;
+  }
+  const body = payload as (AigcResult<unknown> & { error?: string }) | undefined;
+  const code = typeof body?.code === "number" ? body.code : status;
+  const message = body?.message ?? body?.error ?? "请求失败";
+  if (status === 401 && handleUnauthorized) {
+    clearAigcLogin();
+    window.dispatchEvent(new CustomEvent("jobtrack:aigc:unauthorized"));
+  }
+  if (status === 0) {
+    return new ApiError("网络连接失败", 0, "network_error");
+  }
+  return new ApiError(message, code, body?.errorCode ?? String(code));
+}
+
 /**
  * AIGC 模块请求方法。
  * 响应结构与主后端一致（{ code, message, data }）：成功时返回 data，
- * 失败时抛出 ApiError；401 时清理 AIGC 令牌并广播事件。
+ * 失败时抛出 ApiError。access_token 即将过期或返回 401 时会自动用 refresh_token
+ * 刷新并重试一次；刷新失败才清理登录态并广播 unauthorized 事件。
  */
 export async function aigcRequest<T>(
   path: string,
   options: RequestOptions = {},
 ): Promise<T> {
   const { handleUnauthorized = true, ...config } = options;
+  let usedToken = getAigcToken();
+  if (handleUnauthorized) {
+    try {
+      await ensureAigcAccessToken();
+    } catch {
+      // 提前刷新失败时继续尝试当前令牌，后续 401 会再走强制刷新。
+    }
+    usedToken = getAigcToken();
+  }
+  const requestConfig: AxiosRequestConfig = { url: path, ...config };
   try {
-    const response = await http.request<AigcResult<T> | T>({
-      url: path,
-      ...config,
-    });
-    if (config.responseType === "blob") {
-      return response.data as T;
-    }
-    const payload = response.data;
-    if (isAigcResult<T>(payload)) {
-      if (payload.code === 200) {
-        return payload.data as T;
-      }
-      throw new ApiError(
-        payload.message || "请求失败",
-        payload.code,
-        String(payload.code),
-      );
-    }
-    return payload as T;
+    return await executeAigcRequest<T>(requestConfig);
   } catch (error) {
-    if (error instanceof ApiError) {
-      throw error;
+    if (handleUnauthorized && requestStatus(error) === 401) {
+      let nextToken = getAigcToken();
+      try {
+        nextToken = await ensureAigcAccessToken({ force: true, failedToken: usedToken });
+      } catch (refreshError) {
+        throw await normalizeAigcError(refreshError, false);
+      }
+      if (nextToken && nextToken !== usedToken) {
+        try {
+          return await executeAigcRequest<T>(requestConfig);
+        } catch (retryError) {
+          throw await normalizeAigcError(retryError, handleUnauthorized);
+        }
+      }
     }
-    if (!axios.isAxiosError(error)) {
-      throw new ApiError("网络连接失败", 0, "network_error");
-    }
-    const status = error.response?.status ?? 0;
-    let payload = error.response?.data as
-      | AigcResult<unknown>
-      | { error?: string }
-      | Blob
-      | undefined;
-    if (payload instanceof Blob) {
-      payload = (await parseBlobPayload(payload)) as AigcResult<unknown> | undefined;
-    }
-    const body = payload as (AigcResult<unknown> & { error?: string }) | undefined;
-    const code = typeof body?.code === "number" ? body.code : status;
-    const message = body?.message ?? body?.error ?? "请求失败";
-    if (status === 401 && handleUnauthorized) {
-      clearAigcToken();
-      window.dispatchEvent(new CustomEvent("jobtrack:aigc:unauthorized"));
-    }
-    if (status === 0) {
-      throw new ApiError("网络连接失败", 0, "network_error");
-    }
-    throw new ApiError(message, code, body?.errorCode ?? String(code));
+    throw await normalizeAigcError(error, handleUnauthorized);
   }
 }

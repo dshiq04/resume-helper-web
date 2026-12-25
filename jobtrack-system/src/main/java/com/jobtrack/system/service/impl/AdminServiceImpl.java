@@ -474,6 +474,20 @@ public class AdminServiceImpl implements AdminService {
         oauthSsoService.deleteForAdmin(userId, sessionId);
     }
 
+    @Override
+    @Transactional
+    public int logoutSsoSessionsBatch(String userId, List<String> sessionIds) {
+        requireUser(userId);
+        return oauthSsoService.logoutBatchForAdmin(userId, sessionIds);
+    }
+
+    @Override
+    @Transactional
+    public int deleteSsoSessionsBatch(String userId, List<String> sessionIds) {
+        requireUser(userId);
+        return oauthSsoService.deleteBatchForAdmin(userId, sessionIds);
+    }
+
     public List<AccessTokenVO> tokens(String userId) {
         requireUser(userId);
         return accessTokenService.list(userId);

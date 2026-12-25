@@ -1,4 +1,4 @@
-"""认证与账号服务（参照 Java AuthServiceImpl / UserAgreementServiceImpl）。"""
+"""认证与账号服务：OAuth 2.1 资源服务器下的当前用户与协议接口。"""
 
 from __future__ import annotations
 
@@ -11,15 +11,10 @@ import bcrypt
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import (
-    get_jwt_service,
-    get_session_service,
-    login_attempt_service,
-)
-from app.core.config import get_settings
+from app.api.deps import get_session_service
 from app.core.exceptions import BusinessException, ErrorCodes
 from app.core.i18n import DEFAULT_LANGUAGE
-from app.core.security import AuthPrincipal, SessionInfo, require_maintenance_available
+from app.core.security import AuthPrincipal
 from app.core.snowflake import next_id
 from app.models.system import (
     SysPermission,
@@ -32,10 +27,7 @@ from app.models.system import (
 )
 from app.schemas.auth import (
     AgreementAcceptRequest,
-    AuthVO,
-    LoginRequest,
     ProfileUpdateRequest,
-    RegisterRequest,
     UserAgreementVO,
     UserVO,
 )
@@ -157,10 +149,7 @@ def describe_ban(ban: SysUserBan | None) -> str:
 
 class AuthService:
     def __init__(self) -> None:
-        self._settings = get_settings()
-        self._jwt = get_jwt_service()
         self._sessions = get_session_service()
-        self._attempts = login_attempt_service
 
     # ---------------- 查询辅助 ----------------
     async def _permissions_of(self, db: AsyncSession, user_id: str) -> list[str]:
@@ -271,250 +260,6 @@ class AuthService:
         )
 
     # ---------------- 登录 ----------------
-    async def login(self, db: AsyncSession, request: LoginRequest) -> AuthVO:
-        username = normalize_username(request.username)
-        await self._attempts.check_not_locked(username)
-        stmt = (
-            select(SysUser)
-            .where(
-                SysUser.username == username,
-                or_(SysUser.status.is_(None), SysUser.status != "CANCELLED"),
-            )
-            .order_by(SysUser.id.asc())
-            .limit(1)
-        )
-        user = (await db.execute(stmt)).scalar_one_or_none()
-        if user is None or not verify_password(request.password, user.password_hash):
-            await self._attempts.record_failure(username)
-            raise BusinessException.unauthorized(
-                ErrorCodes.INVALID_CREDENTIALS, "用户名或密码错误"
-            )
-        await self._attempts.reset(username)
-        if not bool(user.enabled):
-            raise BusinessException.forbidden(
-                ErrorCodes.ACCOUNT_DISABLED, "该账号已被停用"
-            )
-        ban = await self._active_ban(db, user.id)
-        if ban is not None:
-            raise BusinessException.forbidden(
-                ErrorCodes.ACCOUNT_BANNED, describe_ban(ban)
-            )
-        if user.status and user.status.upper() == "BANNED":
-            user.status = "NORMAL"
-            await db.commit()
-
-        permissions = await self._permissions_of(db, user.id)
-        if not permissions:
-            fallback = "USER" if (user.role or "USER").upper() == "USER" else user.role
-            await self._grant_permission(db, user.id, fallback)
-            await db.commit()
-            permissions = await self._permissions_of(db, user.id)
-
-        await require_maintenance_available(permissions)
-        role = role_of(permissions)
-        ttl_seconds = self._jwt.ttl_hours * 3600
-        info = SessionInfo(
-            user_id=user.id,
-            tenant_id=user.tenant_id,
-            username=user.username,
-            display_name=user.display_name or user.username,
-            role=role,
-            permissions=permissions,
-        )
-        session_id = await self._sessions.create(info, ttl_seconds)
-        token, expires_at = self._jwt.issue(
-            user_id=user.id,
-            tenant_id=user.tenant_id,
-            username=user.username,
-            display_name=user.display_name or user.username,
-            role=role,
-            session_id=session_id,
-        )
-        view = await self._user_view(db, user)
-        return AuthVO(token=token, expires_at=expires_at, user=view)
-
-    # ---------------- 注册 ----------------
-    async def register(self, db: AsyncSession, request: RegisterRequest) -> AuthVO:
-        # 维护期间不开放注册：新账号必然是普通用户，无法登录。
-        await require_maintenance_available([])
-        contact_type = clean(request.contact_type).lower()
-        phone = clean(request.phone)
-        email = clean(request.email)
-        if contact_type == "phone":
-            email = ""
-        elif contact_type == "email":
-            phone = ""
-        elif contact_type:
-            raise BusinessException.bad_request(
-                ErrorCodes.INVALID_CONTACT_TYPE, "不支持的联系方式类型"
-            )
-        if not phone and not email:
-            raise BusinessException.bad_request(
-                ErrorCodes.CONTACT_REQUIRED, "请选择手机号或邮箱其中一种"
-            )
-        if phone and not PHONE_PATTERN.fullmatch(
-            phone_digits(full_phone(request.country_code, phone))
-        ):
-            raise BusinessException.bad_request(
-                ErrorCodes.INVALID_PHONE, "请输入正确的手机号"
-            )
-        if email and not EMAIL_PATTERN.fullmatch(email):
-            raise BusinessException.bad_request(
-                ErrorCodes.INVALID_EMAIL, "请输入正确的邮箱地址"
-            )
-        if request.password != request.confirm_password:
-            raise BusinessException.bad_request(
-                ErrorCodes.PASSWORD_MISMATCH, "两次输入的密码不一致"
-            )
-        validate_password_policy(request.password)
-        username = normalize_username(request.username)
-        if not USERNAME_PATTERN.fullmatch(username):
-            raise BusinessException.bad_request(
-                ErrorCodes.INVALID_USERNAME,
-                "用户名只能包含字母、数字、下划线、点和短横线，长度 3-32 位",
-            )
-        reserved = normalize_username(self._settings.admin_username)
-        if reserved and reserved.lower() == username.lower():
-            raise BusinessException.conflict(
-                ErrorCodes.USERNAME_RESERVED,
-                "该用户名为系统保留的管理员用户名，请更换其他用户名",
-            )
-        existing = (
-            await db.execute(
-                select(SysUser.id).where(
-                    SysUser.username == username,
-                    or_(SysUser.status.is_(None), SysUser.status != "CANCELLED"),
-                )
-            )
-        ).first()
-        if existing is not None:
-            raise BusinessException.conflict(
-                ErrorCodes.USERNAME_TAKEN,
-                "该用户名已被占用，请更换其他用户名或者直接登录",
-            )
-
-        full_phone_value = full_phone(request.country_code, phone) if phone else ""
-        contact_conditions = []
-        if full_phone_value:
-            contact_conditions.append(UserProfile.phone == full_phone_value)
-        if email:
-            contact_conditions.append(func.lower(UserProfile.email) == email.lower())
-        if contact_conditions:
-            saved_profiles = (
-                await db.execute(
-                    select(UserProfile)
-                    .join(SysUser, SysUser.id == UserProfile.user_id)
-                    .where(
-                        or_(SysUser.status.is_(None), SysUser.status != "CANCELLED"),
-                        or_(*contact_conditions),
-                    )
-                )
-            ).scalars().all()
-            for saved in saved_profiles:
-                if full_phone_value and phone_digits(saved.phone) == phone_digits(full_phone_value):
-                    raise BusinessException.conflict(
-                        ErrorCodes.CONTACT_TAKEN,
-                        "当前手机号/邮箱已存在，请更换其他的手机号/邮箱或者直接登录",
-                    )
-                if (
-                    email
-                    and saved.email
-                    and email.lower() == saved.email.strip().lower()
-                ):
-                    raise BusinessException.conflict(
-                        ErrorCodes.CONTACT_TAKEN,
-                        "当前手机号/邮箱已存在，请更换其他的手机号/邮箱或者直接登录",
-                    )
-
-        tenant_name = clean(request.tenant_name) or f"{username} 的工作区"
-        if len(tenant_name) > 64:
-            raise BusinessException.bad_request(
-                ErrorCodes.TENANT_NAME_TOO_LONG, "工作区名称过长"
-            )
-        now = datetime.now()
-        tenant = SysTenant(
-            id=next_id(),
-            code="ws-" + uuid.uuid4().hex[:12],
-            name=tenant_name,
-            created_at=now,
-        )
-        db.add(tenant)
-        display_name = clean(request.display_name) or username
-        user = SysUser(
-            id=next_id(),
-            tenant_id=tenant.id,
-            username=username,
-            password_hash=hash_password(request.password),
-            display_name=display_name,
-            role="USER",
-            status="NORMAL",
-            enabled=True,
-            created_at=now,
-            updated_at=now,
-        )
-        db.add(user)
-        await self._grant_permission(db, user.id, "USER")
-        db.add(
-            UserAgreement(
-                id=next_id(),
-                tenant_id=tenant.id,
-                user_id=user.id,
-                accepted_at=now,
-                language=normalize_language(
-                    request.agreement_language, request.agreement_timezone
-                ),
-                signer_name=display_name,
-                location=None,
-                timezone=clean(request.agreement_timezone) or None,
-                signed_ip=None,
-            )
-        )
-        db.add(
-            UserProfile(
-                id=next_id(),
-                tenant_id=tenant.id,
-                user_id=user.id,
-                phone=full_phone_value or None,
-                email=email or None,
-                created_at=now,
-                updated_at=now,
-            )
-        )
-        try:
-            await db.commit()
-        except Exception:
-            await db.rollback()
-            raise
-
-        session = await self._create_session_with_permissions(user, ["USER"])
-        view = await self._user_view(db, user)
-        session.user = view
-        return session
-
-    async def _create_session_with_permissions(
-        self, user: SysUser, permissions: list[str]
-    ) -> AuthVO:
-        role = role_of(permissions)
-        ttl_seconds = self._jwt.ttl_hours * 3600
-        info = SessionInfo(
-            user_id=user.id,
-            tenant_id=user.tenant_id,
-            username=user.username,
-            display_name=user.display_name or user.username,
-            role=role,
-            permissions=permissions,
-        )
-        session_id = await self._sessions.create(info, ttl_seconds)
-        token, expires_at = self._jwt.issue(
-            user_id=user.id,
-            tenant_id=user.tenant_id,
-            username=user.username,
-            display_name=user.display_name or user.username,
-            role=role,
-            session_id=session_id,
-        )
-        return AuthVO(token=token, expires_at=expires_at)
-
     # ---------------- 当前用户 ----------------
     async def me(self, db: AsyncSession, principal: AuthPrincipal) -> UserVO:
         user = (
@@ -540,10 +285,6 @@ class AuthService:
         user.updated_at = datetime.now()
         await db.commit()
         return await self._user_view(db, user)
-
-    async def logout(self, principal: AuthPrincipal) -> dict:
-        await self._sessions.delete(principal.session_id)
-        return {"loggedOut": True}
 
     async def online(self, principal: AuthPrincipal) -> dict:
         return {

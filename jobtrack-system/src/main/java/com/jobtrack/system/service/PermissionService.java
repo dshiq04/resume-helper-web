@@ -24,6 +24,8 @@ public interface PermissionService {
     String ADMIN_MAINTENANCE = "ADMIN_MAINTENANCE";
     /** 通知管理权限：发布、修改、删除通知并查看已读 / 未读用户。 */
     String ADMIN_NOTIFICATIONS = "ADMIN_NOTIFICATIONS";
+    /** 授权应用管理权限：维护 OAuth 2.1 单点登录接入应用。 */
+    String ADMIN_OAUTH_APPS = "ADMIN_OAUTH_APPS";
     /** 测试员权限：维护期间仍可登录、使用授权码与令牌。 */
     String TESTER = "TESTER";
 
@@ -31,7 +33,7 @@ public interface PermissionService {
     static List<String> adminConsolePermissions() {
         return List.of(ADMIN_CONSOLE, ADMIN_USERS, ADMIN_ONLINE,
                 ADMIN_OPERATIONS, ADMIN_PERMISSIONS, ADMIN_MAINTENANCE,
-                ADMIN_NOTIFICATIONS);
+                ADMIN_NOTIFICATIONS, ADMIN_OAUTH_APPS);
     }
 
     /**

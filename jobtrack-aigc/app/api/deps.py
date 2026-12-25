@@ -1,7 +1,8 @@
-"""FastAPI 安全依赖（对应 Java JwtAuthenticationFilter + SecurityConfig 授权规则）。
+"""FastAPI 安全依赖：OAuth 2.1 Resource Server 令牌校验。
 
-使用 fastapi.security.HTTPBearer 从 Authorization: Bearer <jwt> 解析令牌，
-校验 JWT 签名与有效期，并在 redis 中核对服务端会话。
+从 ``Authorization: Bearer <access_token>`` 解析 Spring Boot 授权服务器签发的
+OAuth 2.1 RS256 访问令牌，通过 ``/oauth2/jwks`` 或 JWK 文件验签，并核对 Redis 中的
+OAuth 会话与登录会话；仅支持 OAuth 2.1 访问令牌，不接受普通登录 HS256 JWT。
 """
 
 from __future__ import annotations
@@ -18,8 +19,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import BusinessException, ErrorCodes
 from app.core.security import (
     AuthPrincipal,
-    JwtService,
-    LoginAttemptService,
     OAuth2JwtService,
     OAuthSsoSessionStore,
     SessionService,
@@ -31,18 +30,12 @@ from app.models.system import SysUserBan
 bearer_scheme = HTTPBearer(
     auto_error=False,
     scheme_name="bearer-jwt",
-    description="登录后获得的 JWT，格式：Bearer <token>",
+    description="Spring Boot OAuth 2.1 授权服务器签发的 access_token，格式：Bearer <token>",
 )
 
-_jwt_service = JwtService()
 _oauth_jwt_service = OAuth2JwtService()
 _oauth_sso_store = OAuthSsoSessionStore()
 _session_service = SessionService()
-login_attempt_service = LoginAttemptService()
-
-
-def get_jwt_service() -> JwtService:
-    return _jwt_service
 
 
 def get_session_service() -> SessionService:
@@ -50,13 +43,11 @@ def get_session_service() -> SessionService:
 
 
 def _parse_principal(token: str) -> AuthPrincipal:
-    """与 Java JwtAuthenticationFilter.parsePrincipal 一致：
-    先按登录 HS256 JWT 解析，失败后再按 OAuth 2.1 RS256 JWT（JWK）解析。
-    """
-    try:
-        return _jwt_service.parse(token)
-    except Exception:
-        return _oauth_jwt_service.parse(token)
+    """仅按 OAuth 2.1 RS256 访问令牌解析（不接受 HS256 登录令牌）。"""
+    principal = _oauth_jwt_service.parse(token)
+    if not principal.oauth:
+        raise ValueError("Not an OAuth 2.1 access token")
+    return principal
 
 
 def _oauth_ttl_seconds(principal: AuthPrincipal) -> int | None:
@@ -102,16 +93,13 @@ async def get_optional_principal(
     if not principal.session_id:
         return None
 
-    if principal.oauth:
-        # OAuth 2.1 单点登录令牌：先核对 Redis 中的 OAuth 会话与 jti/expiresAt，
-        # 与 Java OAuthSsoSessionStore.validate 保持一致。
-        if not await _oauth_sso_store.validate(principal):
-            return None
-        ttl_seconds = _oauth_ttl_seconds(principal)
-        if ttl_seconds is None:
-            return None
-    else:
-        ttl_seconds = _jwt_service.ttl_hours * 3600
+    # OAuth 2.1 单点登录令牌：先核对 Redis 中的 OAuth 会话与 jti/expiresAt，
+    # 与 Java OAuthSsoSessionStore.validate 保持一致。
+    if not await _oauth_sso_store.validate(principal):
+        return None
+    ttl_seconds = _oauth_ttl_seconds(principal)
+    if ttl_seconds is None:
+        return None
 
     session_info = await _session_service.resolve(principal.session_id, ttl_seconds)
     if session_info is None:

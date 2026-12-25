@@ -31,6 +31,7 @@ import org.springframework.security.oauth2.server.authorization.OAuth2Authorizat
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.Duration;
@@ -390,6 +391,57 @@ public class OAuthSsoService {
         update.setStatus(STATUS_LOGOUT);
         sessionMapper.updateById(update);
         removeRuntimeSession(record);
+    }
+
+    /** 管理员批量退出指定用户的单点登录会话：仅处理仍未退出的会话，保留已退出记录。 */
+    @Transactional
+    public int logoutBatchForAdmin(String userId, List<String> sessionIds) {
+        List<OAuthSsoSession> records = ownedSessions(userId, sessionIds);
+        int count = 0;
+        for (OAuthSsoSession record : records) {
+            boolean loggedOut = record.getRevokedAt() != null
+                    || STATUS_LOGOUT.equalsIgnoreCase(record.getStatus());
+            if (loggedOut) {
+                continue;
+            }
+            OAuthSsoSession update = new OAuthSsoSession();
+            update.setId(record.getId());
+            update.setRevokedAt(LocalDateTime.ofInstant(Instant.now(), ZoneId.systemDefault()));
+            update.setStatus(STATUS_LOGOUT);
+            sessionMapper.updateById(update);
+            removeRuntimeSession(record);
+            count++;
+        }
+        return count;
+    }
+
+    /** 管理员批量删除指定用户的单点登录会话记录：在线会话同时作废令牌。 */
+    @Transactional
+    public int deleteBatchForAdmin(String userId, List<String> sessionIds) {
+        List<OAuthSsoSession> records = ownedSessions(userId, sessionIds);
+        for (OAuthSsoSession record : records) {
+            removeRuntimeSession(record);
+            sessionMapper.deleteById(record.getId());
+        }
+        return records.size();
+    }
+
+    /** 查询属于指定用户且存在于数据库中的会话，忽略不属于该用户或不存在的 ID。 */
+    private List<OAuthSsoSession> ownedSessions(String userId, List<String> sessionIds) {
+        if (sessionIds == null || sessionIds.isEmpty()) {
+            return List.of();
+        }
+        List<String> ids = sessionIds.stream()
+                .filter(StringUtils::hasText)
+                .map(String::trim)
+                .distinct()
+                .toList();
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return sessionMapper.selectList(Wrappers.<OAuthSsoSession>lambdaQuery()
+                .eq(OAuthSsoSession::getUserId, userId)
+                .in(OAuthSsoSession::getId, ids));
     }
 
     /**

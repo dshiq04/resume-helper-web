@@ -163,6 +163,10 @@ public class SchemaUpgrade implements ApplicationRunner {
                     + "SELECT 'ADMIN_NOTIFICATIONS', '通知管理', '发布、修改、删除通知并查看已读 / 未读用户'"
                     + fromDual + " WHERE NOT EXISTS "
                     + "(SELECT 1 FROM sys_permission WHERE code = 'ADMIN_NOTIFICATIONS')");
+            statement.execute("INSERT INTO sys_permission (code, name, description) "
+                    + "SELECT 'ADMIN_OAUTH_APPS', '授权应用管理', '维护 OAuth 2.1 单点登录授权应用与图标'"
+                    + fromDual + " WHERE NOT EXISTS "
+                    + "(SELECT 1 FROM sys_permission WHERE code = 'ADMIN_OAUTH_APPS')");
             // 历史数据迁移：把 sys_user.role 复制到用户权限对应表（只补缺，不重复）。
             statement.execute("INSERT INTO sys_user_permission (user_id, permission_id) "
                     + "SELECT u.id, p.id FROM sys_user u "
@@ -174,7 +178,7 @@ public class SchemaUpgrade implements ApplicationRunner {
                     + "SELECT u.id, p.id FROM sys_user u "
                     + "JOIN sys_permission p ON p.code IN ('ADMIN_CONSOLE', "
                     + "'ADMIN_USERS', 'ADMIN_ONLINE', 'ADMIN_OPERATIONS', 'ADMIN_PERMISSIONS', "
-                    + "'ADMIN_MAINTENANCE', 'ADMIN_NOTIFICATIONS') "
+                    + "'ADMIN_MAINTENANCE', 'ADMIN_NOTIFICATIONS', 'ADMIN_OAUTH_APPS') "
                     + "WHERE UPPER(u.role) = 'ADMIN' AND NOT EXISTS "
                     + "(SELECT 1 FROM sys_user_permission up "
                     + "WHERE up.user_id = u.id AND up.permission_id = p.id)");

@@ -61,6 +61,12 @@ public interface AdminService {
     /** 管理员删除指定用户的单点登录会话记录（在线会话同时作废令牌）。 */
     void deleteSsoSession(String userId, String sessionId);
 
+    /** 管理员批量退出指定用户的单点登录会话，返回实际退出条数。 */
+    int logoutSsoSessionsBatch(String userId, List<String> sessionIds);
+
+    /** 管理员批量删除指定用户的单点登录会话记录，返回实际删除条数。 */
+    int deleteSsoSessionsBatch(String userId, List<String> sessionIds);
+
     List<AccessTokenVO> tokens(String userId);
 
     AccessTokenVO createToken(String userId, AccessTokenCreateDTO request);

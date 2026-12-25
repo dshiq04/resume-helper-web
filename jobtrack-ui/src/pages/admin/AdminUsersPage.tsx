@@ -40,7 +40,7 @@ export function AdminUsersPage() {
     search: "",
     status: "",
     page: 1,
-    pageSize: 20,
+    pageSize: 10,
   });
   const [loading, setLoading] = useState(true);
   const [searchInput, setSearchInput] = useState(query.search);

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Button, Spin } from "antd";
 import {
   AimOutlined,
   ArrowLeftOutlined,
@@ -7,9 +8,19 @@ import {
   ThunderboltOutlined,
 } from "@ant-design/icons";
 import { useNavigate } from "react-router-dom";
-import { aigcApi, type AigcHealth } from "../api/aigc";
+import { aigcApi, type AigcHealth, type AigcUser } from "../api/aigc";
 import { useI18n } from "../i18n";
 import aigcLogo from "../assets/aigc-logo.svg";
+import {
+  AIGC_EXPIRES_AT_KEY,
+  AIGC_REFRESH_TOKEN_KEY,
+  AIGC_TOKEN_KEY,
+  ensureAigcAccessToken,
+  getAigcAccessToken,
+  logoutAigcOAuthSession,
+  startAigcOAuthLogin,
+} from "../utils/aigc-oauth";
+import { errorMessage } from "../utils/errors";
 
 const FEATURES = [
   {
@@ -43,6 +54,12 @@ export function AiPage() {
     "checking",
   );
   const [health, setHealth] = useState<AigcHealth | null>(null);
+  const [loginState, setLoginState] = useState<
+    "idle" | "checking" | "starting" | "authenticated" | "unauthenticated"
+  >("idle");
+  const [aigcUser, setAigcUser] = useState<AigcUser | null>(null);
+  const [loginError, setLoginError] = useState("");
+  const [loggingOut, setLoggingOut] = useState(false);
 
   const checkService = useCallback(async () => {
     setServiceState("checking");
@@ -59,9 +76,77 @@ export function AiPage() {
     }
   }, []);
 
+  const checkLogin = useCallback(async () => {
+    let token = getAigcAccessToken();
+    if (!token) {
+      try {
+        token = await ensureAigcAccessToken();
+      } catch {
+        token = "";
+      }
+    }
+    if (!token) {
+      setAigcUser(null);
+      setLoginState("unauthenticated");
+      return;
+    }
+    setLoginState("checking");
+    setLoginError("");
+    try {
+      const user = await aigcApi.me();
+      setAigcUser(user);
+      setLoginState("authenticated");
+    } catch (caught) {
+      setAigcUser(null);
+      setLoginState("unauthenticated");
+      setLoginError(errorMessage(caught));
+    }
+  }, []);
+
+  const startLoginTest = useCallback(async () => {
+    setLoginError("");
+    setLoginState("starting");
+    try {
+      await startAigcOAuthLogin("/ai");
+      await checkLogin();
+    } catch (caught) {
+      setLoginState("unauthenticated");
+      setLoginError(errorMessage(caught));
+    }
+  }, [checkLogin]);
+
+  const logoutLoginTest = useCallback(async () => {
+    setLoggingOut(true);
+    try {
+      await logoutAigcOAuthSession();
+    } finally {
+      setAigcUser(null);
+      setLoginError("");
+      setLoginState("unauthenticated");
+      setLoggingOut(false);
+    }
+  }, []);
+
   useEffect(() => {
     void checkService();
-  }, [checkService]);
+    void checkLogin();
+  }, [checkService, checkLogin]);
+
+  // 授权回调页在新标签页写入令牌后，原页面监听 storage 事件自动更新登录状态。
+  useEffect(() => {
+    const handleStorage = (event: StorageEvent) => {
+      if (
+        event.key === null
+        || event.key === AIGC_TOKEN_KEY
+        || event.key === AIGC_REFRESH_TOKEN_KEY
+        || event.key === AIGC_EXPIRES_AT_KEY
+      ) {
+        void checkLogin();
+      }
+    };
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, [checkLogin]);
 
   const serviceLabel =
     serviceState === "checking"
@@ -146,6 +231,56 @@ export function AiPage() {
                 {t("common.retry")}
               </button>
             )}
+          </div>
+
+          <div className="ai-login-test" aria-live="polite">
+            <div className="ai-login-test-head">
+              <div>
+                <span className="ai-login-test-eyebrow">OAUTH 2.1 · RESOURCE SERVER</span>
+                <h2>{t("ai.login.title")}</h2>
+                <p>{t("ai.login.desc")}</p>
+              </div>
+              <div className="ai-login-test-actions">
+                <Button
+                  type="primary"
+                  loading={loginState === "checking" || loginState === "starting"}
+                  onClick={() => void startLoginTest()}
+                >
+                  {loginState === "authenticated"
+                    ? t("ai.login.relogin")
+                    : t("ai.login.button")}
+                </Button>
+                {loginState === "authenticated" && (
+                  <Button loading={loggingOut} onClick={() => void logoutLoginTest()}>
+                    {t("ai.login.clear")}
+                  </Button>
+                )}
+              </div>
+            </div>
+            <div className={`ai-login-test-status ai-login-test-status-${loginState}`}>
+              {loginState === "checking" && (
+                <>
+                  <Spin size="small" />
+                  <span>{t("ai.login.checking")}</span>
+                </>
+              )}
+              {loginState === "authenticated" && aigcUser && (
+                <span>
+                  {t("ai.login.success", {
+                    account: aigcUser.displayName || aigcUser.username,
+                  })}
+                  {aigcUser.tenantName ? ` · ${aigcUser.tenantName}` : ""}
+                </span>
+              )}
+              {(loginState === "unauthenticated" || loginState === "idle") && (
+                <span>
+                  {loginError
+                    ? t("ai.login.failed", { message: loginError })
+                    : t("ai.login.notLoggedIn")}
+                </span>
+              )}
+              {loginState === "starting" && <span>{t("ai.login.starting")}</span>}
+            </div>
           </div>
         </div>
 

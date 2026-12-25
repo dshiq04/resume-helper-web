@@ -90,7 +90,7 @@ export const notificationAdminApi = {
   list(params: { page?: number; pageSize?: number; search?: string } = {}) {
     const search = new URLSearchParams();
     search.set("page", String(params.page ?? 1));
-    search.set("pageSize", String(params.pageSize ?? 20));
+    search.set("pageSize", String(params.pageSize ?? 10));
     if (params.search) search.set("search", params.search);
     return request<PageResult<AdminNotification>>(`/admin/notifications?${search.toString()}`);
   },

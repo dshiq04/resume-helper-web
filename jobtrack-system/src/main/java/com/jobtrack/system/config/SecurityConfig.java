@@ -106,6 +106,8 @@ public class SecurityConfig {
                                 "/api/auth/forgot-password/**",
                                 "/api/tokens/validate",
                                 "/api/oauth/validate",
+                                "/api/oauth/client-info",
+                                "/api/oauth/apps/**",
                                 "/api/oauth/browser-callback",
                                 "/api/avatar/**",
                                 "/api/health",
@@ -143,6 +145,8 @@ public class SecurityConfig {
                         .hasAnyRole("ADMIN", "ADMIN_CONSOLE", "ADMIN_NOTIFICATIONS")
                         .requestMatchers("/api/admin/online/**")
                         .hasAnyRole("ADMIN", "ADMIN_CONSOLE", "ADMIN_ONLINE")
+                        .requestMatchers("/api/admin/oauth-apps", "/api/admin/oauth-apps/**")
+                        .hasAnyRole("ADMIN", "ADMIN_CONSOLE", "ADMIN_OAUTH_APPS")
                         .requestMatchers("/api/admin/operations", "/api/admin/operations/**")
                         .hasAnyRole("ADMIN", "ADMIN_CONSOLE", "ADMIN_OPERATIONS")
                         .requestMatchers("/api/admin/users/**")

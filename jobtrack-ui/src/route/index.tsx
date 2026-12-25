@@ -8,6 +8,7 @@ import {
   canGrantPermissions,
   canManageMaintenance,
   canManageNotifications,
+  canManageOAuthApps,
   canManageUsers,
   canViewOnline,
   canViewOperations,
@@ -142,6 +143,9 @@ const AdminPage = lazy(() =>
 const AdminPermissionsPage = lazy(() =>
   import("../pages/admin/AdminPermissionsPage").then((module) => ({ default: module.AdminPermissionsPage })),
 );
+const AdminOAuthAppsPage = lazy(() =>
+  import("../pages/admin/AdminOAuthAppsPage").then((module) => ({ default: module.AdminOAuthAppsPage })),
+);
 const AdminMaintenancePage = lazy(() =>
   import("../pages/admin/AdminMaintenancePage").then((module) => ({ default: module.AdminMaintenancePage })),
 );
@@ -168,6 +172,7 @@ function AdminIndexRedirect() {
   if (canViewOnline(user)) return <Navigate to="online" replace />;
   if (canViewOperations(user)) return <Navigate to="operations" replace />;
   if (canManageNotifications(user)) return <Navigate to="notifications" replace />;
+  if (canManageOAuthApps(user)) return <Navigate to="oauth-apps" replace />;
   if (canGrantPermissions(user)) return <Navigate to="permissions" replace />;
   if (canManageMaintenance(user)) return <Navigate to="maintenance" replace />;
   return <Navigate to="/" replace />;
@@ -231,6 +236,7 @@ export const appRoutes: RouteObject[] = [
   { path: "/oauth/login", element: page(<OAuthLoginPage />) },
   { path: "/oauth/consent", element: page(<OAuthConsentPage />) },
   { path: "/oauth/callback", element: page(<OAuthCallbackPage />) },
+  { path: "/oauth/aigc-callback", element: <Navigate to="/oauth/callback" replace /> },
   // 申请注销是独立整页，不套控制台外壳。
   { path: "/account/cancel/flow", element: page(<AccountCancelPage />) },
   // 分享页是公开只读页面：访客无需登录即可查看，不套控制台外壳。
@@ -346,6 +352,14 @@ export const appRoutes: RouteObject[] = [
             element: (
               <AdminRoute permission="ADMIN_NOTIFICATIONS">
                 {page(<AdminNotificationsPage />)}
+              </AdminRoute>
+            ),
+          },
+          {
+            path: "oauth-apps",
+            element: (
+              <AdminRoute permission="ADMIN_OAUTH_APPS">
+                {page(<AdminOAuthAppsPage />)}
               </AdminRoute>
             ),
           },

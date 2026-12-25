@@ -14,20 +14,15 @@ def test_http_error_i18n_and_validation():
         assert body == {"code": 404, "message": "Resource not found"}
         assert response.headers.get("X-Request-Id")
 
-        response = client.post(
-            "/api/aigc/auth/login",
-            json={"username": "someone"},
-            headers={"Accept-Language": "en"},
+        response = client.get(
+            "/api/aigc/auth/me", headers={"Accept-Language": "en"}
         )
-        assert response.status_code == 400
-        assert response.json()["message"] == "This field is required"
+        assert response.status_code == 401
+        assert response.json()["message"] == "Not signed in"
 
-        response = client.post(
-            "/api/aigc/auth/login",
-            json={"username": "someone"},
-        )
-        assert response.status_code == 400
-        assert response.json()["message"] == "缺少必填参数"
+        response = client.get("/api/aigc/auth/me")
+        assert response.status_code == 401
+        assert response.json()["message"] == "用户未登录"
 
 
 def test_openapi_security_schemes_include_headers():

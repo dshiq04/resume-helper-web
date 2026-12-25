@@ -50,6 +50,7 @@ public class JobTenantLineHandler implements TenantLineHandler {
                 || "share_reaction".equalsIgnoreCase(tableName)
                 // 招聘会公开链接会被未登录访客按 share_uuid 访问，
                 // 查询时没有租户上下文；归属校验由招聘会分享服务按 tenant_id 手工完成。
-                || "job_fair_share".equalsIgnoreCase(tableName);
+                || "job_fair_share".equalsIgnoreCase(tableName)
+                || "oauth_client_app".equalsIgnoreCase(tableName);
     }
 }

@@ -9,6 +9,7 @@ import com.jobtrack.system.pojo.dto.AdminStatusDTO;
 import com.jobtrack.system.pojo.dto.AdminUserUpdateDTO;
 import com.jobtrack.system.pojo.dto.ContactUpdateDTO;
 import com.jobtrack.system.pojo.dto.EncryptedFormDTO;
+import com.jobtrack.system.pojo.dto.SsoSessionBatchDTO;
 import com.jobtrack.system.pojo.dto.TokenStatusDTO;
 import com.jobtrack.system.pojo.dto.UserProfileDTO;
 import com.jobtrack.system.pojo.vo.AccessTokenLogPageVO;
@@ -72,8 +73,8 @@ public class AdminUserController {
             @RequestParam(required = false) String status,
             @Parameter(description = "页码，从 1 开始", example = "1")
             @RequestParam(defaultValue = "1") int page,
-            @Parameter(description = "每页条数，最大受限流保护", example = "20")
-            @RequestParam(defaultValue = "20") int pageSize) {
+            @Parameter(description = "每页条数，最大受限流保护", example = "10")
+            @RequestParam(defaultValue = "10") int pageSize) {
         return Result.success(adminService.listUsers(search, status, page, pageSize));
     }
 
@@ -206,6 +207,29 @@ public class AdminUserController {
             @Parameter(description = "单点登录会话 ID", required = true) @PathVariable String sessionId) {
         adminService.logoutSsoSession(id, sessionId);
         return Result.success(Map.of("revoked", true));
+    }
+
+    @Operation(summary = "批量退出用户单点登录会话", operationId = "batchLogoutAdminUserSsoSessions", description = """
+            管理员批量退出指定用户的单点登录会话，效果与用户本人在单点登录管理中逐条退出登录一致：
+            写入已退出状态并清理 Redis 中的 OAuth 会话、登录会话及授权服务器授权记录；
+            已退出或不属于目标用户的会话会被忽略，返回实际退出条数。""")
+    @PostMapping("/{id}/sso/batch-logout")
+    public Result<Map<String, Object>> batchLogoutSsoSessions(
+            @Parameter(description = "用户 ID", required = true) @PathVariable String id,
+            @Valid @RequestBody SsoSessionBatchDTO request) {
+        int revoked = adminService.logoutSsoSessionsBatch(id, request.getIds());
+        return Result.success(Map.of("revoked", revoked));
+    }
+
+    @Operation(summary = "批量删除用户单点登录会话", operationId = "batchDeleteAdminUserSsoSessions", description = """
+            管理员批量删除指定用户的单点登录会话记录；若会话仍在线，会同时删除 Redis 中的
+            OAuth 会话与登录会话，使对应令牌立即失效，返回实际删除条数。""")
+    @PostMapping("/{id}/sso/batch-delete")
+    public Result<Map<String, Object>> batchDeleteSsoSessions(
+            @Parameter(description = "用户 ID", required = true) @PathVariable String id,
+            @Valid @RequestBody SsoSessionBatchDTO request) {
+        int deleted = adminService.deleteSsoSessionsBatch(id, request.getIds());
+        return Result.success(Map.of("deleted", deleted));
     }
 
     @Operation(summary = "删除用户单点登录会话", operationId = "deleteAdminUserSsoSession", description = """

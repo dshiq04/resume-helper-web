@@ -5,6 +5,7 @@ import {
   PENDING_KEY,
   SCOPE,
   SERVER_KEY,
+  SSO_EXPIRES_AT_KEY,
   SSO_REFRESH_TOKEN_KEY,
   SSO_TOKEN_KEY,
   VALIDATE_PATH,
@@ -19,6 +20,35 @@ import type {
 
 function normalizeServer(serverUrl: string): string {
   return String(serverUrl || "").replace(/\/+$/, "");
+}
+
+const REFRESH_SKEW_MS = 30_000;
+let refreshPromise: Promise<OAuthTokenResult> | null = null;
+
+function parseJwtExpiry(token: string): number | null {
+  try {
+    const part = token.split(".")[1];
+    if (!part) return null;
+    const base64 = part.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
+    const payload = JSON.parse(atob(padded)) as { exp?: number };
+    return typeof payload.exp === "number" ? payload.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 计算 access_token 过期时间：优先使用 expires_in，其次解析 JWT exp。 */
+export function resolveExpiresAt(expiresIn: number | undefined, token: string): number {
+  if (typeof expiresIn === "number" && expiresIn > 0) {
+    return Date.now() + expiresIn * 1000;
+  }
+  return parseJwtExpiry(token) ?? 0;
+}
+
+function parseStoredExpiresAt(raw: unknown): number {
+  const value = typeof raw === "number" ? raw : Number(raw || 0);
+  return Number.isFinite(value) && value > 0 ? value : 0;
 }
 
 function readLocalItem(key: string): string | null {
@@ -63,12 +93,19 @@ export async function saveCredential(
   token: string,
   serverUrl?: string,
   refreshToken?: string | null,
+  expiresAt?: number | null,
 ): Promise<void> {
   const value = token || "";
   writeLocalItem(SSO_TOKEN_KEY, value || null);
   const refreshValue = refreshToken === undefined ? undefined : (refreshToken || "");
   if (refreshValue !== undefined) {
     writeLocalItem(SSO_REFRESH_TOKEN_KEY, refreshValue || null);
+  }
+  const expiresValue = expiresAt === undefined
+    ? undefined
+    : (expiresAt && expiresAt > 0 ? String(expiresAt) : "");
+  if (expiresValue !== undefined) {
+    writeLocalItem(SSO_EXPIRES_AT_KEY, expiresValue || null);
   }
   try {
     if (typeof chrome !== "undefined" && chrome.storage?.local) {
@@ -78,6 +115,9 @@ export async function saveCredential(
       }
       if (refreshValue !== undefined) {
         payload[SSO_REFRESH_TOKEN_KEY] = refreshValue;
+      }
+      if (expiresValue !== undefined) {
+        payload[SSO_EXPIRES_AT_KEY] = expiresValue;
       }
       await chrome.storage.local.set(payload);
       await chrome.storage.local.remove(LEGACY_SSO_TOKENS_KEY);
@@ -92,6 +132,7 @@ export async function readCredential(): Promise<OAuthCredential> {
   let storedToken = "";
   let storedServer = "";
   let storedRefreshToken = "";
+  let storedExpiresAt = 0;
   let hasStoredKey = false;
   let legacyTokens: unknown = undefined;
   try {
@@ -100,12 +141,14 @@ export async function readCredential(): Promise<OAuthCredential> {
         SSO_TOKEN_KEY,
         SERVER_KEY,
         SSO_REFRESH_TOKEN_KEY,
+        SSO_EXPIRES_AT_KEY,
         LEGACY_SSO_TOKENS_KEY,
       ]);
       hasStoredKey = Object.prototype.hasOwnProperty.call(stored, SSO_TOKEN_KEY);
       storedToken = (stored[SSO_TOKEN_KEY] as string) || "";
       storedServer = (stored[SERVER_KEY] as string) || "";
       storedRefreshToken = (stored[SSO_REFRESH_TOKEN_KEY] as string) || "";
+      storedExpiresAt = parseStoredExpiresAt(stored[SSO_EXPIRES_AT_KEY]);
       legacyTokens = stored[LEGACY_SSO_TOKENS_KEY];
     }
   } catch {
@@ -150,29 +193,45 @@ export async function readCredential(): Promise<OAuthCredential> {
     if (storedRefreshToken && storedRefreshToken !== readLocalItem(SSO_REFRESH_TOKEN_KEY)) {
       writeLocalItem(SSO_REFRESH_TOKEN_KEY, storedRefreshToken);
     }
-    return { token: storedToken, serverUrl: storedServer, refreshToken: storedRefreshToken };
+    if (storedExpiresAt > 0 && String(storedExpiresAt) !== readLocalItem(SSO_EXPIRES_AT_KEY)) {
+      writeLocalItem(SSO_EXPIRES_AT_KEY, String(storedExpiresAt));
+    }
+    return {
+      token: storedToken,
+      serverUrl: storedServer,
+      refreshToken: storedRefreshToken,
+      expiresAt: storedExpiresAt || parseJwtExpiry(storedToken) || 0,
+    };
   }
   if (hasStoredKey) {
     // chrome.storage.local 已明确清空（退出登录），同步清理 localStorage。
     writeLocalItem(SSO_TOKEN_KEY, null);
     writeLocalItem(SSO_REFRESH_TOKEN_KEY, null);
-    return { token: "", serverUrl: storedServer, refreshToken: "" };
+    writeLocalItem(SSO_EXPIRES_AT_KEY, null);
+    return { token: "", serverUrl: storedServer, refreshToken: "", expiresAt: 0 };
   }
+  const localToken = readLocalItem(SSO_TOKEN_KEY) || "";
+  const localExpiresAt = parseStoredExpiresAt(readLocalItem(SSO_EXPIRES_AT_KEY));
   return {
-    token: readLocalItem(SSO_TOKEN_KEY) || "",
+    token: localToken,
     serverUrl: storedServer,
     refreshToken: storedRefreshToken || readLocalItem(SSO_REFRESH_TOKEN_KEY) || "",
+    expiresAt: localExpiresAt
+      || storedExpiresAt
+      || (localToken ? parseJwtExpiry(localToken) || 0 : 0),
   };
 }
 
 export async function clearCredential(): Promise<void> {
   writeLocalItem(SSO_TOKEN_KEY, null);
   writeLocalItem(SSO_REFRESH_TOKEN_KEY, null);
+  writeLocalItem(SSO_EXPIRES_AT_KEY, null);
   try {
     if (typeof chrome !== "undefined" && chrome.storage?.local) {
       await chrome.storage.local.set({
         [SSO_TOKEN_KEY]: "",
         [SSO_REFRESH_TOKEN_KEY]: "",
+        [SSO_EXPIRES_AT_KEY]: "",
       });
       await chrome.storage.local.remove(LEGACY_SSO_TOKENS_KEY);
     }
@@ -265,11 +324,17 @@ export async function login(serverUrl: string): Promise<OAuthTokenResult> {
       }
       if (message.ok && message.token) {
         // 拿到令牌后立即持久化，即使后续校验失败也保留凭证供下次重试。
-        void saveCredential(message.token, base, message.refreshToken).then(() => {
+        void saveCredential(
+          message.token,
+          base,
+          message.refreshToken,
+          message.expiresAt,
+        ).then(() => {
           finish(resolve, {
             token: message.token as string,
             tokenType: message.tokenType || "Bearer",
             expiresIn: message.expiresIn,
+            expiresAt: message.expiresAt,
             scope: message.scope || SCOPE,
             refreshToken: message.refreshToken,
           });
@@ -331,14 +396,72 @@ export async function refresh(
   }
   const nextRefreshToken = payload.refresh_token || refreshToken;
   const token = payload.access_token;
-  await saveCredential(token, base, nextRefreshToken);
+  const expiresAt = resolveExpiresAt(payload.expires_in, token);
+  await saveCredential(token, base, nextRefreshToken, expiresAt);
   return {
     token,
     tokenType: payload.token_type || "Bearer",
     expiresIn: payload.expires_in,
+    expiresAt: expiresAt > 0 ? expiresAt : undefined,
     scope: payload.scope,
     refreshToken: nextRefreshToken,
   };
+}
+
+function isInvalidRefreshFailure(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const record = error as { code?: string; message?: string };
+  const code = String(record.code || "").toLowerCase();
+  const message = String(record.message || "").toLowerCase();
+  return ["invalid_grant", "invalid_token", "invalid_client", "unauthorized_client"].includes(code)
+    || message.includes("invalid_grant")
+    || message.includes("invalid_token");
+}
+
+/**
+ * 获取可用凭证：access_token 即将过期时自动刷新；传入 force = true 时强制刷新。
+ * 并发调用共用同一个刷新 Promise，避免 refresh_token 轮换时重复消费。
+ */
+export async function ensureFreshCredential(options: {
+  force?: boolean;
+  token?: string;
+} = {}): Promise<OAuthCredential> {
+  const credential = await readCredential();
+  if (!credential.token || credential.token.startsWith("rt_")) {
+    return credential;
+  }
+  if (options.token && credential.token !== options.token) {
+    return credential;
+  }
+  const expiresAt = credential.expiresAt || parseJwtExpiry(credential.token) || 0;
+  const expiring = expiresAt > 0 && expiresAt - Date.now() <= REFRESH_SKEW_MS;
+  if (!options.force && !expiring) {
+    return credential;
+  }
+  const serverUrl = normalizeServer(credential.serverUrl || "");
+  if (!credential.refreshToken || !serverUrl) {
+    return credential;
+  }
+  try {
+    if (!refreshPromise) {
+      refreshPromise = refresh(serverUrl, credential.refreshToken).finally(() => {
+        refreshPromise = null;
+      });
+    }
+    await refreshPromise;
+    return readCredential();
+  } catch (error) {
+    if (isInvalidRefreshFailure(error)) {
+      // 其他扩展页面可能已完成轮换并写入新令牌，此时保留最新凭证。
+      const latest = await readCredential();
+      if (latest.token && latest.token !== credential.token) {
+        return latest;
+      }
+      await clearCredential();
+      return { token: "", serverUrl: credential.serverUrl, refreshToken: "", expiresAt: 0 };
+    }
+    throw error;
+  }
 }
 
 /** 退出单点登录：携带 OAuth 访问令牌请求后端删除 OAuth 会话与登录会话，令牌立即失效。 */
@@ -411,6 +534,7 @@ export const JobTrackOAuth = {
   SSO_REFRESH_TOKEN_KEY,
   login,
   refresh,
+  ensureFreshCredential,
   logout,
   validate,
   saveCredential,

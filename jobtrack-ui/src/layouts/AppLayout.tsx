@@ -60,6 +60,7 @@ import {
   canGrantPermissions,
   canManageMaintenance,
   canManageNotifications,
+  canManageOAuthApps,
   canManageUsers,
   canViewOnline,
   canViewOperations,
@@ -112,6 +113,7 @@ const PATH_KEYS: Record<string, string> = {
   "/admin/operations": "admin.operations",
   "/admin/online": "admin.online",
   "/admin/notifications": "admin.notifications",
+  "/admin/oauth-apps": "admin.oauthApps",
   "/admin/permissions": "admin.permissions",
   "/admin/maintenance": "admin.maintenance",
 };
@@ -143,6 +145,7 @@ const PATH_CRUMB: Record<string, { group?: string; key: string }> = {
   "/admin/operations": { group: "admin.group", key: "admin.operations" },
   "/admin/online": { group: "admin.group", key: "admin.online" },
   "/admin/notifications": { group: "admin.group", key: "admin.notifications" },
+  "/admin/oauth-apps": { group: "admin.group", key: "admin.oauthApps" },
   "/admin/permissions": { group: "admin.group", key: "admin.permissions" },
   "/admin/maintenance": { group: "admin.group", key: "admin.maintenance" },
 };
@@ -302,6 +305,9 @@ export function AppLayout() {
               ...(canManageNotifications(user)
                 ? [{ key: "/admin/notifications", icon: <BellOutlined />, label: t("admin.notifications") }]
                 : []),
+              ...(canManageOAuthApps(user)
+                ? [{ key: "/admin/oauth-apps", icon: <AppstoreOutlined />, label: t("admin.oauthApps") }]
+                : []),
               ...(canGrantPermissions(user)
                 ? [{ key: "/admin/permissions", icon: <AuditOutlined />, label: t("admin.permissions") }]
                 : []),
@@ -326,7 +332,7 @@ export function AppLayout() {
     const known = ["/dashboard", "/all", "/spring", "/autumn", "/internship", "/social",
       "/resumes", "/job-fairs", "/shares", "/notifications", "/ai", "/statistics", "/trash",
       "/settings", "/admin/users", "/admin/operations", "/admin/online", "/admin/notifications",
-      "/admin/permissions", "/admin/maintenance"];
+      "/admin/oauth-apps", "/admin/permissions", "/admin/maintenance"];
     return known.includes(path) ? [path] : [];
   }, [location.pathname]);
 

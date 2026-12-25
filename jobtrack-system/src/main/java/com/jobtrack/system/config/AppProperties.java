@@ -210,6 +210,10 @@ public class AppProperties {
         private String clientId = "resumetrail-extension";
         /** 授权确认页展示的应用名称。 */
         private String clientName = "履途 ResumeTrail快速录入插件";
+        /** 织梦机（AIGC）独立公共客户端 ID；它的 JWT aud 与该值一致，与扩展分开。 */
+        private String aigcClientId = "resumetrail-aigc";
+        /** 织梦机客户端在授权确认页展示的名称。 */
+        private String aigcClientName = "履途 ResumeTrail 织梦机";
         /**
          * 允许的回调地址。默认值由扩展 manifest.key 推导出的固定扩展 ID 生成：
          * https://&lt;extension-id&gt;.chromiumapp.org/oauth2
@@ -242,6 +246,27 @@ public class AppProperties {
         private boolean reuseRefreshTokens = false;
         /** JWT 签名 JWK（含私钥）持久化文件；为空时使用 {data-dir}/keys/oauth2-jwk.json。 */
         private String jwkFile = "";
+        /**
+         * 可选的多个 OAuth 2.1 客户端/资源接入配置；留空时使用上面的默认客户端字段
+         * （浏览器扩展）。配置后按列表注册，统一登录/授权页会根据 client_id 动态展示客户端信息。
+         */
+        private List<Client> clients = new ArrayList<>();
+
+        @Data
+        public static class Client {
+            /** 公共客户端 ID。 */
+            private String clientId;
+            /** 授权确认页展示的应用名称。 */
+            private String clientName;
+            /** 允许的回调地址。 */
+            private List<String> redirectUris = new ArrayList<>();
+            /** 允许申请的数据范围 / 资源范围。 */
+            private List<String> scopes = new ArrayList<>();
+            /** 是否强制 PKCE（OAuth 2.1 公共客户端默认必须）。 */
+            private boolean requireProofKey = true;
+            /** 是否需要用户确认授权。 */
+            private boolean requireAuthorizationConsent = true;
+        }
     }
 
     @Data

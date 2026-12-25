@@ -5,6 +5,8 @@ import { Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { useI18n } from "../i18n";
 import {
   apiRequest,
+  invalidSsoResult,
+  isRefreshableSsoResult,
   isTransientSsoResult,
   refreshServerClock as fetchServerClock,
   validateCode,
@@ -29,11 +31,18 @@ import {
 } from "../shared/errors";
 import {
   clearCredential,
+  ensureFreshCredential,
   login as oauthLogin,
   readCredential as readOAuthCredential,
   saveCredential,
 } from "../shared/oauth";
-import type { Category, CredentialInfo, EntryDraft, QuickEntryDefaults } from "../shared/types";
+import type {
+  ApiResult,
+  Category,
+  CredentialInfo,
+  EntryDraft,
+  QuickEntryDefaults,
+} from "../shared/types";
 import {
   CATEGORIES,
   guessCompany,
@@ -134,6 +143,15 @@ export function PopupApp() {
 
   const credential = useCallback(() => ssoTokenRef.current || accessCodeRef.current, []);
 
+  const ensureTokenFresh = useCallback(async (token: string, force = false) => {
+    if (!token || token.startsWith("rt_")) return token;
+    const refreshed = await ensureFreshCredential({ force, token });
+    if (refreshed.token !== ssoTokenRef.current) {
+      ssoTokenRef.current = refreshed.token;
+    }
+    return refreshed.token;
+  }, []);
+
   const persistDraft = useCallback(() => {
     const draft: EntryDraft = {
       company: companyRef.current,
@@ -223,13 +241,29 @@ export function PopupApp() {
     }
   }, [setCompany, setLink]);
 
+  const requestWithRefresh = useCallback(async <T,>(
+    path: string,
+    options?: Parameters<typeof apiRequest>[3],
+  ): Promise<ApiResult<T>> => {
+    let current = credential();
+    let result = await apiRequest<T>(serverUrlRef.current, current, path, options);
+    if (result.status === 401 && current && !current.startsWith("rt_")) {
+      try {
+        const refreshed = await ensureTokenFresh(current, true);
+        if (refreshed && refreshed !== current) {
+          current = refreshed;
+          result = await apiRequest<T>(serverUrlRef.current, current, path, options);
+        }
+      } catch {
+        // 刷新网络失败时保留原结果，由调用方按现有错误提示处理。
+      }
+    }
+    return result;
+  }, [credential, ensureTokenFresh]);
+
   const loadDefaults = useCallback(async () => {
     try {
-      const result = await apiRequest<QuickEntryDefaults>(
-        serverUrlRef.current,
-        credential(),
-        "/system/quick-entry/defaults",
-      );
+      const result = await requestWithRefresh<QuickEntryDefaults>("/system/quick-entry/defaults");
       if (result.ok && result.data) {
         const data = result.data;
         if (data.defaultCategory && CATEGORIES.includes(data.defaultCategory)) {
@@ -243,7 +277,7 @@ export function PopupApp() {
     } catch {
       // 读取默认配置失败不影响手动录入。
     }
-  }, [credential, setCategory]);
+  }, [requestWithRefresh, setCategory]);
 
   const startEntry = useCallback(async () => {
     setConnectError("");
@@ -299,14 +333,29 @@ export function PopupApp() {
 
   const validateSsoWithOffline = useCallback(async (token: string) => {
     try {
-      const result = await validateSsoCredential(serverUrlRef.current, token);
+      let activeToken = token;
+      if (activeToken && !activeToken.startsWith("rt_")) {
+        activeToken = await ensureTokenFresh(activeToken, false);
+      }
+      let result = activeToken
+        ? await validateSsoCredential(serverUrlRef.current, activeToken)
+        : invalidSsoResult();
+      if (activeToken && isRefreshableSsoResult(result)) {
+        const refreshed = await ensureTokenFresh(activeToken, true);
+        if (refreshed && refreshed !== activeToken) {
+          activeToken = refreshed;
+          result = await validateSsoCredential(serverUrlRef.current, activeToken);
+        } else if (!refreshed) {
+          result = invalidSsoResult();
+        }
+      }
       setOffline(false);
       return result;
     } catch (error) {
       setOffline(true);
       throw error;
     }
-  }, []);
+  }, [ensureTokenFresh]);
 
   const handleSsoLogin = useCallback(async () => {
     setConnectError("");
@@ -337,7 +386,7 @@ export function PopupApp() {
       const result = await oauthLogin(serverUrlRef.current);
       // 先持久化 OAuth 凭证再校验，校验失败也保留在本地供下次重试。
       ssoTokenRef.current = result.token;
-      await saveCredential(result.token, serverUrlRef.current);
+      await saveCredential(result.token, serverUrlRef.current, result.refreshToken, result.expiresAt);
       const checked = await validateSsoWithOffline(result.token);
       if (!checked.data || !checked.data.valid) {
         setConnectError(`${validateSsoMessage(checked, t)} · ${t("common.msgSsoRetained")}`);
@@ -349,7 +398,7 @@ export function PopupApp() {
       }
       setAccessCode("");
       setInfo(checked.data);
-      await saveCredential(result.token, serverUrlRef.current);
+      await saveCredential(ssoTokenRef.current || result.token, serverUrlRef.current);
       await chrome.storage.local.set({ [CODE_KEY]: "" });
       await startEntry();
     } catch (caught) {
@@ -387,7 +436,9 @@ export function PopupApp() {
     try {
       const current = credential();
       // 每次录入前重新校验：存在、未过期、用户可用、状态正常。
-      const checked = await validateCredential(serverUrlRef.current, current);
+      const checked = current.startsWith("rt_")
+        ? await validateCredential(serverUrlRef.current, current)
+        : await validateSsoWithOffline(current);
       setOffline(false);
       if (!checked.data || !checked.data.valid) {
         const errorMessage = current.startsWith("rt_")
@@ -416,7 +467,7 @@ export function PopupApp() {
         status: "screening",
         year: serverYearRef.current,
       };
-      const result = await apiRequest(serverUrlRef.current, current, "/applications", {
+      const result = await requestWithRefresh("/applications", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -444,7 +495,7 @@ export function PopupApp() {
     } finally {
       setBusy(null);
     }
-  }, [credential, persistDraft, refreshClock, setCompany, setInfo, setLink, showConnect, showToast, t]);
+  }, [credential, persistDraft, refreshClock, requestWithRefresh, setCompany, setInfo, setLink, showConnect, showToast, t, validateSsoWithOffline]);
 
   const updateCompany = useCallback((value: string) => {
     setCompany(value);
@@ -489,7 +540,9 @@ export function PopupApp() {
       return;
     }
     try {
-      const result = await validateCredential(serverUrlRef.current, current);
+      const result = current.startsWith("rt_")
+        ? await validateCredential(serverUrlRef.current, current)
+        : await validateSsoWithOffline(current);
       setOffline(false);
       if (result.data && result.data.valid
           && (result.data.scope === "read" || result.data.scope === "readwrite")) {
@@ -508,7 +561,7 @@ export function PopupApp() {
       const retained = current.startsWith("rt_") ? "" : ` · ${t("common.msgSsoRetained")}`;
       showConnect(t("common.msgOffline") + retained);
     }
-  }, [credential, fillFromQuery, loadSettings, refreshClock, setInfo, showConnect, startEntry, t]);
+  }, [credential, fillFromQuery, loadSettings, refreshClock, setInfo, showConnect, startEntry, t, validateSsoWithOffline]);
 
   useEffect(() => {
     if (initializeRef.current) return;

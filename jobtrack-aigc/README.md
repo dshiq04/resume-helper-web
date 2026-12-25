@@ -83,8 +83,8 @@ jobtrack-aigc/
 - OpenAI（默认 LLM 与 Embedding）：`OPENAI_API_KEY`、`OPENAI_BASE_URL`（OpenAI 兼容接口均可）、`OPENAI_MODEL`、`EMBEDDING_MODEL`
 - Anthropic（可选）：`LLM_PROVIDER=anthropic` 时填写 `ANTHROPIC_API_KEY`、`ANTHROPIC_BASE_URL`、`ANTHROPIC_MODEL`
 - Redis（langchain-redis + redis.asyncio）：`REDIS_HOST`、`REDIS_PORT`、`REDIS_PASSWORD`、`REDIS_DB`，或直接填写 `REDIS_URL`
-- JWT / 安全：`JWT_SECRET`、`JWT_TTL_HOURS`、`AUTH_REDIS_KEY_PREFIX`、`OAUTH_JWK_FILE`、`OAUTH_JWKS_URI`、`LOGIN_MAX_FAILURES`、`LOGIN_LOCK_MINUTES`、`IDEMPOTENCY_TTL_SECONDS`、`REQUEST_ID_FREQ_MAX_REQUESTS`、`REQUEST_ID_FREQ_TTL_SECONDS`
-  - `JWT_SECRET` 需与 Java 主后端 `app.jwt.secret` 一致；`AUTH_REDIS_KEY_PREFIX` 默认 `jobtrack:`，需与 Java `redis.key-prefix` 一致；Redis `REDIS_DB` 也需与主后端一致，登录会话与 OAuth 会话才能共享。
+- OAuth 2.1 资源服务器 / 安全：`AUTH_REDIS_KEY_PREFIX`、`OAUTH_JWK_FILE`、`OAUTH_JWKS_URI`、`IDEMPOTENCY_TTL_SECONDS`、`REQUEST_ID_FREQ_MAX_REQUESTS`、`REQUEST_ID_FREQ_TTL_SECONDS`
+  - AIGC 仅支持 OAuth 2.1 access_token，不接受普通登录 JWT；`AUTH_REDIS_KEY_PREFIX` 默认 `jobtrack:`，需与 Java `redis.key-prefix` 一致；Redis `REDIS_DB` 也需与主后端一致，OAuth 会话与登录会话才能共享。
   - `OAUTH_JWK_FILE` 指向 Java 授权服务器使用的 `oauth2-jwk.json`；留空时自动读取仓库内 `jobtrack-web/data/keys/oauth2-jwk.json` 与历史 `data/keys/oauth2-jwk.json`。容器化或分开部署时请挂载同一份密钥文件并配置该环境变量；也可以配置 `OAUTH_JWKS_URI=http://<主后端地址>:18080/oauth2/jwks`，由 AIGC 直接拉取并缓存 Spring Boot 授权服务器的公钥（推荐，密钥轮换时自动刷新）。
 - 日志：`LOG_DIR`（默认 `logs`，写入 `jobtrack-aigc/logs/jobtrack-aigc.log` 与 `jobtrack-aigc-error.log`）
 
@@ -184,22 +184,21 @@ docker run -d --name jobtrack-aigc -p 18090:18090 --env-file env/.env.prod jobtr
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/aigc/auth/status` | 探测登录态（可选 JWT） |
-| POST | `/api/aigc/auth/login` | 登录，校验密码 / 启用状态 / 封禁 / 登录锁定，签发 JWT 并写 Redis 会话 |
-| POST | `/api/aigc/auth/register` | 注册：创建租户、用户、权限、协议记录、联系方式，直接返回登录态 |
-| GET | `/api/aigc/auth/me` | 当前登录用户（需 `Authorization: Bearer <token>`） |
+| GET | `/api/aigc/auth/status` | 探测 OAuth 2.1 登录态（可选 access_token） |
+| GET | `/api/aigc/auth/me` | 当前用户（需 `Authorization: Bearer <access_token>`） |
 | PUT | `/api/aigc/auth/me` | 修改昵称 |
-| POST | `/api/aigc/auth/logout` | 退出当前会话（删除 Redis 会话，token 立即失效） |
 | GET | `/api/aigc/auth/online` | 本人在线状态 |
 | GET / POST | `/api/aigc/auth/agreement` | 查询 / 补签用户协议 |
 
+> AIGC 是 OAuth 2.1 Resource Server，不再提供 `/api/aigc/auth/login`、`/register`、`/logout`。账号登录、授权、退出与 refresh_token 刷新均由 Spring Boot 授权服务器完成。
+
 实现要点：
 
-- **JWT / 令牌校验（与 Java 端保持一致）**：
-  - 登录 JWT：PyJWT HS256，使用与 Java 相同的 `JWT_SECRET`，payload 与 Java `JwtService` 一致（`sub`、`tenantId`、`username`、`displayName`、`role`、`sid`、`iat`、`exp`），拒绝 `mfa=true` 的票据当访问令牌。
-  - OAuth 2.1 单点登录令牌：RS256 验签，读取与 Java 相同的 JWK 文件（`OAUTH_JWK_FILE`，默认自动查找 `jobtrack-web/data/keys/oauth2-jwk.json` 及历史 `data/keys/oauth2-jwk.json`，支持多密钥验签）；校验 `oauth_sid` / `sid` / `jti` / `exp`，并在 Redis 核对 `{prefix}oauth2:sso:<oauth_sid>` 会话与令牌剩余有效期。
-  - 登录会话、OAuth 会话、封禁与维护状态使用与 Java 相同的 Redis 前缀（`AUTH_REDIS_KEY_PREFIX`，默认 `jobtrack:`），两端签发的登录会话互相认可；令牌被 Java 端退出、踢出、注销或进入维护后，AIGC 端会按相同规则拒绝。
-- **请求校验**：`fastapi.security.HTTPBearer` 依赖（`app/api/deps.py`）解析 `Authorization: Bearer`，先按登录 HS256 JWT 解析，失败后再按 OAuth 2.1 RS256 JWT 解析（与 Java `JwtAuthenticationFilter` 顺序一致）；校验签名/有效期与 Redis 会话，封禁用户返回 403，维护期间非管理员/TESTER 返回 503；未登录返回 401（`Not signed in` / `用户未登录`），并提供 `require_roles` / `require_permission` 依赖工厂。
+- **OAuth 2.1 令牌校验（仅支持 OAuth 2.1 access_token）**：
+  - RS256 验签：优先通过 `OAUTH_JWKS_URI`（Spring Boot `/oauth2/jwks`）拉取并缓存公钥，或读取与 Java 相同的 JWK 文件（`OAUTH_JWK_FILE` / `jobtrack-web/data/keys/oauth2-jwk.json` / 历史 `data/keys/oauth2-jwk.json`）；校验 `oauth_sid` / `sid` / `jti` / `exp`，并在 Redis 核对 `{prefix}oauth2:sso:<oauth_sid>` 会话与令牌剩余有效期。
+  - 不接受普通登录 HS256 JWT、授权码 `rt_` 或其他令牌。
+  - 登录会话、OAuth 会话、封禁与维护状态使用与 Java 相同的 Redis 前缀（`AUTH_REDIS_KEY_PREFIX`，默认 `jobtrack:`）；令牌被 Java 端退出、踢出、注销或进入维护后，AIGC 端会按相同规则拒绝。
+- **请求校验**：`fastapi.security.HTTPBearer` 依赖（`app/api/deps.py`）解析 `Authorization: Bearer <access_token>`，仅按 OAuth 2.1 RS256 JWT 校验签名/有效期并核对 Redis 会话；封禁用户返回 403，维护期间非管理员/TESTER 返回 503；未登录返回 401（`Not signed in` / `用户未登录`），并提供 `require_roles` / `require_permission` 依赖工厂。
 - **Redis 会话**：使用 `redis.asyncio` 操作 `session:<sid>`、`user:<userId>:sessions`、`tenant:<tenantId>:online`，与 Java `SessionService` 键结构一致（登录会话前缀取 `AUTH_REDIS_KEY_PREFIX`，AIGC 模块自身缓存/会话历史等仍使用 `REDIS_KEY_PREFIX`）。
 - **作为单点登录资源服务接入 Spring Boot OAuth 2.1 授权服务器**：
   1. 用户在 Spring Boot 授权服务器完成登录与授权，目前浏览器扩展或任意 OAuth 2.1 客户端通过 Authorization Code + PKCE 获得：
@@ -213,8 +212,8 @@ docker run -d --name jobtrack-aigc -p 18090:18090 --env-file env/.env.prod jobtr
      }
      ```
   2. AIGC 配置：
-     - `JWT_SECRET` 与 Spring Boot `app.jwt.secret` 一致（兼容普通登录 JWT）
-     - `AUTH_REDIS_KEY_PREFIX=jobtrack:` 且 `REDIS_DB` 与主后端一致（共享登录会话与 OAuth 会话）
+     - `AUTH_REDIS_KEY_PREFIX=jobtrack:` 且 `REDIS_DB` 与主后端一致（共享 OAuth 会话与登录会话）
+     - 不需要 `JWT_SECRET`；AIGC 不签发也不接受普通登录 JWT
      - `OAUTH_JWKS_URI=http://<springboot-host>:18080/oauth2/jwks`（推荐，AIGC 自动拉取并缓存 Spring Boot 公钥）或 `OAUTH_JWK_FILE` 指向同一个 `oauth2-jwk.json`
   3. 调用 AIGC 接口时在请求头携带：
      ```http
@@ -232,10 +231,10 @@ docker run -d --name jobtrack-aigc -p 18090:18090 --env-file env/.env.prod jobtr
      刷新后拿到新的 `access_token` 和轮换后的 `refresh_token`，继续携带新的 `access_token` 访问 AIGC 接口即可；退出单点登录后 OAuth 会话被删除，access_token 与 refresh_token 均立即失效。
   5. 前端/AIGC 接口调用示例：
      ```ts
-     // jobtrack-ui/src/utils/aigc-request.ts 已优先使用 AIGC 独立令牌，
-     // 没有时回退到主后端 localStorage 的 jobtrack.token（主登录或 SSO access_token）。
+     // jobtrack-ui/src/utils/aigc-request.ts 使用 localStorage 中的 jobtrack.aigc.token
+     // 该值必须是 Spring Boot 授权服务器签发的 OAuth 2.1 access_token
      const res = await fetch("/api/aigc/auth/me", {
-       headers: { Authorization: `Bearer ${token}` },
+       headers: { Authorization: `Bearer ${accessToken}` },
      });
      ```
      Python 调用示例：

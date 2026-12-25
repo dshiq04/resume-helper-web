@@ -76,9 +76,18 @@ app:
   # 留空时首次启动生成到 {data-dir}/keys/oauth2-jwk.json，之后重启复用同一密钥。
   oauth:
     jwk-file: ${OAUTH_JWK_FILE:}
-    # 刷新令牌有效期与是否轮换；默认 30 天，每次刷新签发新的 refresh_token。
+    # 刷新令牌有效期与是否轮换；默认 7 天，每次刷新签发新的 refresh_token。
     refresh-token-ttl: ${OAUTH_REFRESH_TOKEN_TTL:7d}
     reuse-refresh-tokens: ${OAUTH_REUSE_REFRESH_TOKENS:false}
+    # 统一 OAuth 2.1 登录页可接入多个客户端/资源（不配置时默认使用上面的客户端字段）：
+    # clients:
+    #   - client-id: resumetrail-extension
+    #     client-name: 履途 ResumeTrail快速录入插件
+    #     redirect-uris:
+    #       - https://pgcghgncjnddbnelkgoocapapkcffocj.chromiumapp.org/oauth2
+    #     scopes: [dashboard, applications, resumes, job_fairs, shares, statistics, trash]
+    #     require-proof-key: true
+    #     require-authorization-consent: true
   rabbitmq:
     enabled: ${RABBITMQ_ENABLED:true}
   storage:

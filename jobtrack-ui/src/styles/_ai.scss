@@ -410,6 +410,64 @@
   outline-offset: 2px;
 }
 
+/* ---------- 织梦机 OAuth 2.1 登录测试 ---------- */
+.ai-login-test {
+  width: min(680px, 100%);
+  margin-top: 20px;
+  padding: 16px 18px;
+  border: 1px solid rgba(148, 163, 255, 0.22);
+  border-radius: 16px;
+  background: rgba(13, 15, 38, 0.5);
+  text-align: left;
+  backdrop-filter: blur(12px);
+}
+.ai-login-test-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.ai-login-test-eyebrow {
+  color: rgba(165, 243, 252, 0.72);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+}
+.ai-login-test h2 {
+  margin: 4px 0 6px;
+  color: #f1f5ff;
+  font-size: 14px;
+  font-weight: 600;
+}
+.ai-login-test p {
+  margin: 0;
+  color: rgba(203, 213, 255, 0.65);
+  font-size: 11.5px;
+  line-height: 1.7;
+}
+.ai-login-test-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 8px;
+}
+.ai-login-test-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(148, 163, 255, 0.14);
+  color: rgba(203, 213, 255, 0.7);
+  font-size: 11px;
+}
+.ai-login-test-status-authenticated {
+  color: #6ee7b7;
+}
+.ai-login-test-status-unauthenticated {
+  color: rgba(248, 180, 180, 0.85);
+}
+
 /* ---------- 功能预告卡片 ---------- */
 .ai-features {
   display: grid;
