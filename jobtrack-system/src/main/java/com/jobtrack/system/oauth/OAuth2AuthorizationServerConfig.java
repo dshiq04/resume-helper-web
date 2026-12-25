@@ -159,8 +159,9 @@ public class OAuth2AuthorizationServerConfig {
     }
 
     @Bean
-    public JwtDecoder jwtDecoder(JWKSource<SecurityContext> jwkSource) {
-        return OAuth2AuthorizationServerConfiguration.jwtDecoder(jwkSource);
+    public JwtDecoder jwtDecoder(OAuthJwkKeyStore jwkKeyStore) {
+        // 验签时同时接受历史工作目录下生成的旧密钥，避免升级或切换启动目录后旧单点登录令牌失效。
+        return OAuth2AuthorizationServerConfiguration.jwtDecoder(jwkKeyStore.loadForVerification());
     }
 
     @Bean

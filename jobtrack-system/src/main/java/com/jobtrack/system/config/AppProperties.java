@@ -4,6 +4,9 @@ import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
+import java.net.URI;
+import java.net.URL;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Duration;
@@ -33,7 +36,110 @@ public class AppProperties {
     private OAuth oauth = new OAuth();
 
     public Path dataPath() {
-        return Paths.get(dataDir).toAbsolutePath().normalize();
+        return resolveRelativeToHome(dataDir);
+    }
+
+    /**
+     * 应用根目录：开发时是模块目录（jobtrack-web），打包运行时是 jar 所在目录（容器内为 /app）。
+     *
+     * <p>相对路径（例如默认的 {@code ./data}）始终相对该目录解析，避免从仓库根目录、
+     * 模块目录或 IDE 启动时工作目录不同而读写到不同的数据目录 / 密钥文件。</p>
+     */
+    public Path homePath() {
+        return applicationHome();
+    }
+
+    private Path resolveRelativeToHome(String configured) {
+        if (configured == null || configured.isBlank()) {
+            return applicationHome();
+        }
+        Path path = Paths.get(configured.trim());
+        if (path.isAbsolute()) {
+            return path.normalize();
+        }
+        return applicationHome().resolve(path).normalize();
+    }
+
+    private static Path applicationHome() {
+        Path location = codeSourceLocation("com.jobtrack.JobTrackApplication");
+        if (location == null) {
+            location = codeSourceLocation(AppProperties.class.getName());
+        }
+        if (location == null) {
+            return Paths.get("").toAbsolutePath().normalize();
+        }
+        return normalizeHome(location);
+    }
+
+    private static Path codeSourceLocation(String className) {
+        try {
+            Class<?> source = Class.forName(className, false, AppProperties.class.getClassLoader());
+            URL url = source.getProtectionDomain() == null || source.getProtectionDomain().getCodeSource() == null
+                    ? null : source.getProtectionDomain().getCodeSource().getLocation();
+            if (url == null) {
+                return null;
+            }
+            URI uri = url.toURI();
+            if ("file".equalsIgnoreCase(uri.getScheme())) {
+                return Paths.get(uri);
+            }
+            // Spring Boot 可执行 jar 中类位置的 URL 形如 jar:nested:/app/jobtrack.jar/!BOOT-INF/classes/!/
+            // 或 jar:file:/app/jobtrack.jar!/BOOT-INF/classes!/，需要提取其中的 jar 路径。
+            String text = url.toString();
+            int jarEnd = text.toLowerCase().indexOf(".jar");
+            if (jarEnd < 0) {
+                return null;
+            }
+            String pathText = text.substring(0, jarEnd + 4);
+            int marker = pathText.lastIndexOf("nested:");
+            if (marker >= 0) {
+                pathText = pathText.substring(marker + "nested:".length());
+            } else if (pathText.startsWith("jar:")) {
+                pathText = pathText.substring("jar:".length());
+            }
+            if (pathText.startsWith("file:")) {
+                pathText = pathText.substring("file:".length());
+            }
+            // Windows 下嵌套 jar URL 形如 /E:/...，去掉盘符前的多余斜杠。
+            if (pathText.length() > 3 && pathText.charAt(0) == '/'
+                    && Character.isLetter(pathText.charAt(1)) && pathText.charAt(2) == ':') {
+                pathText = pathText.substring(1);
+            }
+            return Paths.get(pathText);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private static Path normalizeHome(Path location) {
+        Path path = location.toAbsolutePath().normalize();
+        if (Files.isRegularFile(path)) {
+            Path parent = path.getParent();
+            if (parent == null) {
+                return path;
+            }
+            // java -jar jobtrack-web/target/jobtrack.jar：仍以 Maven 模块目录作为应用根目录。
+            if ("target".equals(fileName(parent)) && parent.getParent() != null
+                    && Files.isRegularFile(parent.getParent().resolve("pom.xml"))) {
+                return parent.getParent();
+            }
+            return parent;
+        }
+        Path parent = path.getParent();
+        // IDE / Maven 以 target/classes（或 target/test-classes）运行：回到 Maven 模块目录。
+        if (parent != null && "target".equals(fileName(parent))
+                && ("classes".equals(fileName(path)) || "test-classes".equals(fileName(path)))) {
+            Path module = parent.getParent();
+            if (module != null && Files.isRegularFile(module.resolve("pom.xml"))) {
+                return module;
+            }
+        }
+        return path;
+    }
+
+    private static String fileName(Path path) {
+        Path name = path.getFileName();
+        return name == null ? "" : name.toString();
     }
 
     @Data

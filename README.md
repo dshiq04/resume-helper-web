@@ -314,7 +314,7 @@ app:
 - 数据库只支持 `mysql` 与 `postgresql`，切换方式：替换 `spring.datasource` 配置块；Flyway 会根据 JDBC 驱动自动执行 `db/migration/mysql` 或 `db/migration/postgresql` 下的迁移脚本，每个配置文件里都附带了另一种数据库的注释示例。
 - 数据库账号密码可以直接改 yml，也可以用 `DB_HOST` / `DB_PORT` / `DB_NAME` / `DB_USERNAME` / `DB_PASSWORD` 等环境变量覆盖。
 - 请先创建数据库（MySQL 默认 `jobtrack`，字符集 `utf8mb4`；PostgreSQL 默认 `jobtrack`）。服务启动时自动建表，并在空库中创建 `admin / 123456`。
-- `app.data-dir` 存放加密简历文件、登录表单 RSA 私钥等运行数据，`app.log-dir` 存放日志。
+- `app.data-dir` 存放加密简历文件、登录表单 RSA 私钥等运行数据，`app.log-dir` 存放日志。相对路径默认按应用根目录解析（开发时为 `jobtrack-web` 模块目录，打包运行时为 jar 所在目录，容器内为 `/app`），不受启动时工作目录影响。
 - `app.admin` 只在首次启动时创建账号，不会覆盖已修改的密码。
 - 登录表单加密密钥默认生成到 `{app.data-dir}/keys/form-rsa-private.pem`，请妥善备份并限制文件权限；生产环境也可通过 `app.form-crypto.private-key` 或 `RSA_KEY_FILE` 注入已有 PKCS#8 私钥。
 - 设置页的「数据库连接」为只读展示 + 连通性测试；修改配置后重启服务生效。
@@ -509,7 +509,7 @@ Content-Type: application/json
 
 扩展固定公钥写在 `extension/manifest.json` 的 `key` 字段，回调地址为 `https://<extension-id>.chromiumapp.org/oauth2`；可通过 `app.oauth.*`（`client-id`、`client-name`、`redirect-uris`、`scopes`、`frontend-url` 等）覆盖默认配置。前后端分离部署时通过 `FRONTEND_URL`（或 `app.frontend-url`）指定 React 前端地址；Nginx 需将 `/oauth2/` 与 `/.well-known/` 反向代理到后端（见 `deploy/nginx/resume-helper.conf`）。
 
-OAuth 2.1 授权服务器的 RSA 签名密钥（JWK，包含私钥）持久化在 `{data-dir}/keys/oauth2-jwk.json`（可通过 `app.oauth.jwk-file` / 环境变量 `OAUTH_JWK_FILE` 指定其他路径），首次启动生成后重启直接复用；请备份该密钥文件并限制访问权限。授权记录与授权确认使用 JDBC 持久化到 `oauth2_authorization` 与 `oauth2_authorization_consent` 表。
+OAuth 2.1 授权服务器的 RSA 签名密钥（JWK，包含私钥）持久化在 `{data-dir}/keys/oauth2-jwk.json`（可通过 `app.oauth.jwk-file` / 环境变量 `OAUTH_JWK_FILE` 指定其他路径），首次启动生成后重启直接复用；密钥文件路径不受启动目录影响，同时兼容旧版本按工作目录生成的密钥验签，避免重启或切换启动目录后已签发的单点登录令牌失效。请备份该密钥文件并限制访问权限。授权记录与授权确认使用 JDBC 持久化到 `oauth2_authorization` 与 `oauth2_authorization_consent` 表。
 
 ---
 
