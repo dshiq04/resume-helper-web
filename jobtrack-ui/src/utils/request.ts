@@ -80,6 +80,28 @@ export function setToken(token: string) {
   localStorage.setItem(TOKEN_KEY, token);
 }
 
+/** 解析登录 JWT 的过期时间戳（毫秒）；不是可解析的 JWT 时返回 null。 */
+export function getTokenExpiresAt(token = getToken()): number | null {
+  try {
+    const part = token.split(".")[1];
+    if (!part) return null;
+    const base64 = part.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
+    const payload = JSON.parse(atob(padded)) as { exp?: number };
+    return typeof payload.exp === "number" ? payload.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 登录令牌是否已过期；无法解析过期时间时按未过期处理，交由服务端判定。 */
+export function isTokenExpired(token = getToken()): boolean {
+  if (!token) return true;
+  const expiresAt = getTokenExpiresAt(token);
+  if (expiresAt === null) return false;
+  return expiresAt <= Date.now();
+}
+
 /** 清理前端保存的 OAuth 2.1 相关临时数据（localStorage / sessionStorage）。 */
 export function clearOAuthClientStorage() {
   const storageKeys: Storage[] = [];

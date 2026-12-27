@@ -6,6 +6,7 @@ import {
   DeleteOutlined,
   EditOutlined,
   EyeOutlined,
+  FileTextOutlined,
   LinkOutlined,
   PlusOutlined,
   ReloadOutlined,
@@ -430,7 +431,7 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
         </div>
       ) : items.length === 0 ? (
         <Empty
-          image={<div className="empty-mark">会</div>}
+          image={<div className="empty-mark"><FileTextOutlined /></div>}
           description={
             <div className="empty-copy">
               <strong>{t("jobFair.empty")}</strong>

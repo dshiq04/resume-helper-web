@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react";
 import { App as AntdApp } from "antd";
 import { useNavigate } from "react-router-dom";
-import { apiUrl, getToken } from "../utils/request";
+import { apiUrl, getToken, isTokenExpired, ApiError } from "../utils/request";
+import { authApi } from "../api/auth";
 import { useAuth } from "../context/AuthContext";
 import { useI18n } from "../i18n";
 import { useAppSelector } from "../store/hooks";
@@ -35,8 +36,7 @@ export function NotificationStreamBridge() {
 
   useEffect(() => {
     if (!userId) return;
-    const token = getToken();
-    if (!token) return;
+    if (!getToken()) return;
 
     let stopped = false;
     let source: EventSource | null = null;
@@ -119,7 +119,13 @@ export function NotificationStreamBridge() {
 
     const connect = () => {
       if (stopped) return;
-      const url = `${apiUrl("/notifications/stream")}?token=${encodeURIComponent(token)}`;
+      const currentToken = getToken();
+      if (!currentToken || isTokenExpired(currentToken)) {
+        // 令牌已过期或已清理：静默停止重连，避免携带失效令牌反复触发鉴权异常。
+        stopped = true;
+        return;
+      }
+      const url = `${apiUrl("/notifications/stream")}?token=${encodeURIComponent(currentToken)}`;
       source = new EventSource(url);
       source.addEventListener("connected", () => {
         retries = 0;
@@ -138,9 +144,30 @@ export function NotificationStreamBridge() {
         source?.close();
         source = null;
         if (stopped) return;
-        const delay = Math.min(30_000, 1000 * 2 ** Math.min(retries, 4));
-        retries += 1;
-        retryTimer = window.setTimeout(connect, delay);
+        if (isTokenExpired()) {
+          stopped = true;
+          return;
+        }
+        // 探测当前会话：令牌过期 / 会话被踢出（401/403）时清理登录态并停止重连，
+        // 网络抖动或服务端临时不可用时继续按退避策略重试。
+        void authApi
+          .me()
+          .catch((error) => {
+            if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+              stopped = true;
+            }
+          })
+          .then(() => {
+            if (stopped) return;
+            const nextToken = getToken();
+            if (!nextToken || isTokenExpired(nextToken)) {
+              stopped = true;
+              return;
+            }
+            const delay = Math.min(30_000, 1000 * 2 ** Math.min(retries, 4));
+            retries += 1;
+            retryTimer = window.setTimeout(connect, delay);
+          });
       };
     };
 

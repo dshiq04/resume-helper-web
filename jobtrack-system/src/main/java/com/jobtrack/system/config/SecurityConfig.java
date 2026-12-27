@@ -4,6 +4,7 @@ import com.jobtrack.system.security.JwtAuthenticationFilter;
 import com.jobtrack.system.security.ResourceScopeAuthorizationManager;
 import com.jobtrack.system.security.RestAccessDeniedHandler;
 import com.jobtrack.system.security.RestAuthenticationEntryPoint;
+import jakarta.servlet.DispatcherType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -95,6 +96,9 @@ public class SecurityConfig {
                         .authenticationEntryPoint(authenticationEntryPoint)
                         .accessDeniedHandler(accessDeniedHandler))
                 .authorizeHttpRequests(authorize -> authorize
+                        // SSE 长连接结束时的内部 ASYNC/ERROR 派发不再携带认证上下文；
+                        // 原请求已完成鉴权且响应可能已提交，这里放行内部派发避免重复鉴权报错。
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(
                                 "/api/auth/login",

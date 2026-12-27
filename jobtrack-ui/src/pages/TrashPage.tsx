@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { App as AntdApp, Button, Empty, Popconfirm, Spin, Tooltip, type TableColumnsType } from "antd";
 import { ResponsiveTable } from "../components/ResponsiveTable";
-import { DeleteOutlined, UndoOutlined } from "@ant-design/icons";
+import { DeleteOutlined, FileTextOutlined, UndoOutlined } from "@ant-design/icons";
 import { useSearchParams } from "react-router-dom";
 import { trashApiFor } from "../api/trash";
 import type { TrashItem } from "../api/types";
@@ -192,7 +192,7 @@ export function TrashPage({ adminUserId }: { adminUserId?: string } = {}) {
         </div>
       ) : items.length === 0 ? (
         <Empty
-          image={<div className="empty-mark">空</div>}
+          image={<div className="empty-mark"><FileTextOutlined /></div>}
           description={
             <div className="empty-copy">
               <strong>{t("trash.empty")}</strong>

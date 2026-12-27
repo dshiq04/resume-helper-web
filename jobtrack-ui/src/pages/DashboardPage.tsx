@@ -5,6 +5,7 @@ import { useNavigate } from "react-router-dom";
 import {
   CloudUploadOutlined,
   DownloadOutlined,
+  FileTextOutlined,
   FilterOutlined,
   GroupOutlined,
   PlusOutlined,
@@ -344,7 +345,7 @@ export function DashboardPage({ category }: { category: Category | "all" }) {
 
   const emptyNode = (
     <Empty
-      image={<div className="empty-mark">投</div>}
+      image={<div className="empty-mark"><FileTextOutlined /></div>}
       description={
         <div className="empty-copy">
           <strong>{t("dash.emptyTitle")}</strong>

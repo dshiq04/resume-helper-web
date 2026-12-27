@@ -7,6 +7,7 @@ import {
   DeleteOutlined,
   EditOutlined,
   EyeOutlined,
+  FileTextOutlined,
   InfoCircleOutlined,
   LinkOutlined,
   PlusOutlined,
@@ -297,7 +298,7 @@ export function JobFairDetailPage({ adminUserId }: { adminUserId?: string } = {}
   if (notFound || !fair) {
     return (
       <Empty
-        image={<div className="empty-mark">会</div>}
+        image={<div className="empty-mark"><FileTextOutlined /></div>}
         description={
           <div className="empty-copy">
             <strong>{t("jobFair.detail.notFound")}</strong>
@@ -422,7 +423,7 @@ export function JobFairDetailPage({ adminUserId }: { adminUserId?: string } = {}
 
       {companies.length === 0 ? (
         <Empty
-          image={<div className="empty-mark">企</div>}
+          image={<div className="empty-mark"><FileTextOutlined /></div>}
           description={
             <div className="empty-copy">
               <strong>{t("jobFair.detail.empty")}</strong>

@@ -124,7 +124,7 @@ export function ResumesPage() {
         </div>
       ) : items.length === 0 ? (
         <Empty
-          image={<div className="empty-mark">历</div>}
+          image={<div className="empty-mark"><FileTextOutlined /></div>}
           description={
             <div className="empty-copy">
               <strong>{t("resume.empty")}</strong>
