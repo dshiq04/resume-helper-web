@@ -6,7 +6,7 @@ import { useI18n } from "../i18n";
 import {
   clearPendingOAuthLogin,
   completeAigcOAuthLogin,
-  hasPendingOAuthLogin,
+  getPendingOAuthState,
 } from "../utils/aigc-oauth";
 
 interface ChromeRuntime {
@@ -67,8 +67,12 @@ export function OAuthCallbackPage() {
     if (sentRef.current) return;
     sentRef.current = true;
 
-    // 网页/资源客户端统一 PKCE 回调流程
-    if (hasPendingOAuthLogin()) {
+    // 网页/资源客户端统一 PKCE 回调流程：只有 pending 的 state 与回调 state 匹配
+    // 才按网页客户端处理，避免残留 pending 把扩展回调误判成资源客户端回调。
+    const pendingState = getPendingOAuthState();
+    const isResourceCallback = pendingState !== null
+      && (!state || pendingState === state);
+    if (isResourceCallback) {
       setMode("resource");
       if (error) {
         clearPendingOAuthLogin();
@@ -88,6 +92,7 @@ export function OAuthCallbackPage() {
           setStatus("success");
         })
         .catch((caught) => {
+          clearPendingOAuthLogin();
           setStatus("error");
           setMessage(caught instanceof Error && caught.message === "oauth_session_expired"
             ? t("oauth.callbackMissingCode")

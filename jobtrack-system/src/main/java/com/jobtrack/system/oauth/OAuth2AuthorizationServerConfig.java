@@ -79,13 +79,23 @@ public class OAuth2AuthorizationServerConfig {
     @Bean
     @Order(2)
     public SecurityFilterChain authorizationServerSecurityFilterChain(
-            HttpSecurity http, OAuthFrontendSupport frontendSupport) throws Exception {
+            HttpSecurity http, OAuthFrontendSupport frontendSupport,
+            RegisteredClientRepository registeredClientRepository) throws Exception {
         http
                 .oauth2AuthorizationServer((authorizationServer) -> {
                     http.securityMatcher(authorizationServer.getEndpointsMatcher());
                     authorizationServer
                             .authorizationEndpoint((authorizationEndpoint) -> authorizationEndpoint
                                     .consentPage("/oauth2/consent"))
+                            // 公共客户端（如浏览器扩展）刷新令牌时只提交 client_id + refresh_token，
+                            // Spring 内置转换器仅支持带 code_verifier 的 PKCE 授权码请求，
+                            // 这里补齐 refresh_token 请求的公共客户端认证。
+                            .clientAuthentication((clientAuthentication) -> clientAuthentication
+                                    .authenticationConverters((converters) -> converters.add(
+                                            new PublicRefreshTokenClientAuthenticationConverter()))
+                                    .authenticationProviders((providers) -> providers.add(0,
+                                            new PublicRefreshTokenClientAuthenticationProvider(
+                                                    registeredClientRepository))))
                             .oidc(Customizer.withDefaults());
                 })
                 .cors(Customizer.withDefaults())

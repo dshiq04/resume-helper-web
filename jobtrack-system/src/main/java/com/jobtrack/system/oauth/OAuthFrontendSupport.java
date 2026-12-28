@@ -59,6 +59,16 @@ public class OAuthFrontendSupport {
         if (frontendPort != null && frontendPort > 0) {
             return scheme + "://" + host + ":" + frontendPort;
         }
+        if (portFromRequest == null) {
+            String forwardedPort = firstHeader(request, "X-Forwarded-Port");
+            if (StringUtils.hasText(forwardedPort)) {
+                try {
+                    portFromRequest = Integer.parseInt(forwardedPort);
+                } catch (NumberFormatException ignored) {
+                    portFromRequest = null;
+                }
+            }
+        }
         int port = portFromRequest != null ? portFromRequest : request.getServerPort();
         boolean defaultPort = ("http".equalsIgnoreCase(scheme) && port == 80)
                 || ("https".equalsIgnoreCase(scheme) && port == 443);

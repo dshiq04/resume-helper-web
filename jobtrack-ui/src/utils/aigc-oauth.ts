@@ -1,4 +1,5 @@
 import { apiUrl, oauthUrl } from "./request";
+import { sha256 } from "./sha256";
 
 export const AIGC_TOKEN_KEY = "jobtrack.aigc.token";
 export const AIGC_REFRESH_TOKEN_KEY = "jobtrack.aigc.refreshToken";
@@ -55,19 +56,47 @@ function randomString(length = 64): string {
 }
 
 async function pkceChallenge(verifier: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
-  return base64Url(digest);
+  const data = new TextEncoder().encode(verifier);
+  // 局域网 HTTP 访问时不是安全上下文，crypto.subtle 不可用，退回纯 JS SHA-256。
+  const subtle = globalThis.crypto?.subtle;
+  if (subtle && typeof subtle.digest === "function") {
+    try {
+      return base64Url(await subtle.digest("SHA-256", data));
+    } catch {
+      // 某些浏览器在非安全上下文暴露 subtle 但调用报错，继续使用兜底实现。
+    }
+  }
+  return base64Url(sha256(data));
+}
+
+function readPendingOAuthLogin(): AigcOAuthPending | null {
+  try {
+    const raw = localStorage.getItem(PENDING_KEY);
+    if (!raw) return null;
+    const pending = JSON.parse(raw) as Partial<AigcOAuthPending>;
+    if (!pending.state || !pending.verifier || !pending.redirectUri
+        || typeof pending.createdAt !== "number"
+        || !Number.isFinite(pending.createdAt)) {
+      localStorage.removeItem(PENDING_KEY);
+      return null;
+    }
+    if (Date.now() - pending.createdAt > PENDING_TTL_MS) {
+      localStorage.removeItem(PENDING_KEY);
+      return null;
+    }
+    return pending as AigcOAuthPending;
+  } catch {
+    return null;
+  }
+}
+
+/** 读取当前未过期的网页端 OAuth 登录 pending state，用于区分扩展回调与网页回调。 */
+export function getPendingOAuthState(): string | null {
+  return readPendingOAuthLogin()?.state ?? null;
 }
 
 export function hasPendingOAuthLogin(): boolean {
-  try {
-    const raw = localStorage.getItem(PENDING_KEY);
-    if (!raw) return false;
-    const pending = JSON.parse(raw) as Partial<AigcOAuthPending>;
-    return Boolean(pending.state && pending.verifier && pending.redirectUri);
-  } catch {
-    return false;
-  }
+  return readPendingOAuthLogin() !== null;
 }
 
 export function clearPendingOAuthLogin(): void {
@@ -160,7 +189,6 @@ export async function startAigcOAuthLogin(returnTo = "/ai"): Promise<void> {
       returnTo,
       createdAt: Date.now(),
     };
-    localStorage.setItem(PENDING_KEY, JSON.stringify(pending));
 
     const url = new URL(oauthUrl("/oauth2/authorize"), window.location.origin);
     url.searchParams.set("response_type", "code");
@@ -170,6 +198,8 @@ export async function startAigcOAuthLogin(returnTo = "/ai"): Promise<void> {
     url.searchParams.set("state", state);
     url.searchParams.set("code_challenge", await pkceChallenge(verifier));
     url.searchParams.set("code_challenge_method", "S256");
+    // PKCE 计算成功后再写入 pending，避免失败后留下脏数据干扰扩展回调。
+    localStorage.setItem(PENDING_KEY, JSON.stringify(pending));
     const authUrl = url.toString();
     if (authWindow) {
       authWindow.location.href = authUrl;
@@ -178,6 +208,11 @@ export async function startAigcOAuthLogin(returnTo = "/ai"): Promise<void> {
       window.location.href = authUrl;
     }
   } catch (error) {
+    try {
+      localStorage.removeItem(PENDING_KEY);
+    } catch {
+      // 忽略存储不可用。
+    }
     authWindow?.close();
     throw error;
   }
