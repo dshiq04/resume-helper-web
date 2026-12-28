@@ -81,6 +81,10 @@ interface StatusState {
   tone: "idle" | "ok" | "fail";
 }
 
+interface ConnectErrorState {
+  render: MessageRenderer;
+}
+
 interface EnvFormValues {
   name?: string;
   host?: string;
@@ -124,7 +128,9 @@ export function OptionsApp() {
   const [environments, setEnvironments] = useState<ServerProfile[]>([]);
   const [activeEnvId, setActiveEnvId] = useState("");
   const [envStatus, setEnvStatus] = useState<Record<string, EnvStatus>>({});
-  const [connectError, setConnectError] = useState<MessageRenderer | null>(null);
+  // 注意：不要把函数本身直接传给 setState，否则 React 会把它当成更新函数执行；
+  // 这里用对象包裹文案渲染函数，服务器离线时设置页也能正常展示错误提示。
+  const [connectError, setConnectError] = useState<ConnectErrorState | null>(null);
   const [status, setStatus] = useState<StatusState>({ render: null, tone: "idle" });
   const [authMode, setAuthMode] = useState<AuthMode>("sso");
   const [showEnvForm, setShowEnvForm] = useState(false);
@@ -182,7 +188,7 @@ export function OptionsApp() {
 
   const updateConnectError = useCallback((render: MessageRenderer | null) => {
     connectErrorRef.current = render;
-    setConnectError(render);
+    setConnectError(render ? { render } : null);
   }, []);
 
   const updateStatus = useCallback((render: MessageRenderer, ok: boolean) => {
@@ -695,7 +701,7 @@ export function OptionsApp() {
   const connected = Boolean(ssoToken && ssoInfo);
   const activeEnv = environments.find((env) => env.id === activeEnvId);
   const statusText = status.render ? status.render(t) : t("options.statusUntested");
-  const connectErrorText = connectError ? connectError(t) : "";
+  const connectErrorText = connectError ? connectError.render(t) : "";
 
   const columns: TableColumnsType<ServerProfile> = [
     {

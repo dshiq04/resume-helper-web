@@ -9,6 +9,7 @@ log/
 data/
 extension/
 jobtrack-ui/
+jobtrack-aigc/
 deploy/README.md
 **/node_modules/
 **/target/*

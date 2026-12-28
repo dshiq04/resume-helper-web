@@ -6,10 +6,12 @@
 #
 # 执行顺序：
 #   1. cleanup-old      先删除旧的容器/镜像，并删除宿主机上的旧前端文件
-#   2. build-backend    多阶段构建后端镜像（镜像内 Maven 打包 + JRE 21 Alpine 运行时）
+#   2. build-backend    多阶段构建 Java 后端镜像（镜像内 Maven 打包 + JRE 21 Alpine 运行时）
 #   2. build-frontend   构建前端 dist（与后端并行）
+#   2. build-aigc       构建 Python AIGC 服务镜像（FastAPI，与后端并行）
 #   3. deploy-backend   直接运行 build-backend 产出的镜像（不再重复 docker build）
 #   3. deploy-frontend  dist 发布到宿主机 nginx 静态目录 → 更新配置 → reload nginx
+#   3. deploy-aigc      直接运行 build-aigc 产出的镜像，与后端同网络共享 MySQL/Redis
 #
 # Runner 前置要求（openEuler 宿主机）：
 #   1. /srv/gitlab-runner/config/config.toml 中给 runner 追加：
@@ -19,6 +21,10 @@
 #   3. 在 GitLab → 项目 → Settings → CI/CD → Variables 中配置必需变量：
 #        JWT_SECRET、STORAGE_SECRET（必填，缺失后端启动即失败）
 #        以及可选的 DB_*、REDIS_*、ADMIN_* 等（见 deploy-backend 一节）
+#        AIGC 相关可选变量：AIGC_PIP_INDEX_URL（pip 源）、AIGC_DB_*、AIGC_REDIS_*、
+#        OPENAI_API_KEY / OPENAI_BASE_URL / OPENAI_MODEL、ANTHROPIC_* 等
+#   4. Java 后端与 Python AIGC 都部署到同一个自定义 docker 网络 dshiq04，
+#      网络内可通过容器名/服务名互相访问（如 mysql、redis、jobtrack-backend）
 #   4. 关于镜像拉取策略：Runner 的 [runners.docker] 默认只允许 always。
 #      若希望本地已有镜像时直接复用、避免每次流水线重复拉取，需在
 #      /srv/gitlab-runner/config/config.toml 中增加：
@@ -51,6 +57,13 @@ variables:
   FRONTEND_DIR_NAME: "resume-helper"                # 前端产物目录名（dist 重命名后的名字）
   BACKEND_UPSTREAM: "http://127.0.0.1:18080"        # 宿主机 nginx 访问后端地址（后端容器 -p 18080:18080 映射到宿主机）
   AIGC_UPSTREAM: "http://127.0.0.1:18090"           # 宿主机 nginx 访问 AIGC 服务地址（jobtrack-aigc 默认端口 18090）
+  AIGC_DIR: "jobtrack-aigc"                         # Python AIGC 项目目录（docker build 构建上下文）
+  AIGC_IMAGE: "jobtrack-aigc"                       # AIGC 镜像名
+  AIGC_CONTAINER: "jobtrack-aigc"                   # AIGC 容器名
+  AIGC_PORT: "18090"                                # AIGC 容器监听端口 / 宿主机映射端口
+  AIGC_PIP_INDEX_URL: "https://mirrors.aliyun.com/pypi/simple/"  # pip 阿里云国内镜像源，可按需覆盖
+  AIGC_OAUTH_JWKS_URI: ""                           # 留空时默认使用 http://jobtrack-backend:18080/oauth2/jwks（同网络容器名）
+  DOCKER_NETWORK: "dshiq04"                         # 后端与 AIGC 共用的 docker 网络（mysql/redis 等也在此网络）
   CORS_ALLOWED_ORIGINS: "http://192.168.31.100:81,http://localhost:5173,http://127.0.0.1:5173"  # 后端 CORS 白名单（逗号分隔）
   GIT_STRATEGY: clone
 
@@ -66,6 +79,10 @@ cleanup-old:
     - docker rm -f "$BACKEND_CONTAINER" 2>/dev/null || echo "后端容器不存在，跳过"
     - echo "== 删除旧后端镜像 =="
     - docker rmi "$BACKEND_IMAGE:latest" 2>/dev/null || echo "后端镜像不存在，跳过"
+    - echo "== 删除旧 AIGC 容器 =="
+    - docker rm -f "$AIGC_CONTAINER" 2>/dev/null || echo "AIGC 容器不存在，跳过"
+    - echo "== 删除旧 AIGC 镜像 =="
+    - docker rmi "$AIGC_IMAGE:latest" 2>/dev/null || echo "AIGC 镜像不存在，跳过"
     - echo "== 删除宿主机 nginx 目录中的旧前端文件 =="
     - |
       docker run --rm \
@@ -123,7 +140,27 @@ build-frontend:
       - deploy/nginx/resume-helper.conf
 
 # =====================================================================
-# 3. 部署后端：运行 build-backend 产出的镜像（--network dshiq04 以访问本机 PG/Redis）
+# 2. 构建 AIGC（Python FastAPI，jobtrack-aigc）
+#    构建上下文是 jobtrack-aigc 目录，Python 依赖在该目录的 Dockerfile 中安装
+# =====================================================================
+build-aigc:
+  stage: build
+  image: docker:27-cli
+  tags: [docker]
+  variables:
+    DOCKER_BUILDKIT: "1"
+  script:
+    - echo "== 构建 AIGC Python 镜像 =="
+    - |
+      docker build \
+        -f "$AIGC_DIR/Dockerfile" \
+        --build-arg PIP_INDEX_URL="${AIGC_PIP_INDEX_URL:-https://mirrors.aliyun.com/pypi/simple/}" \
+        -t "$AIGC_IMAGE:latest" \
+        "$AIGC_DIR"
+    - docker image ls "$AIGC_IMAGE:latest"
+
+# =====================================================================
+# 3. 部署后端：运行 build-backend 产出的镜像（--network $DOCKER_NETWORK 以访问本机 PG/Redis）
 # =====================================================================
 deploy-backend:
   stage: deploy
@@ -148,7 +185,7 @@ deploy-backend:
     - |
       docker run -d \
         --name "$BACKEND_CONTAINER" \
-        --network dshiq04 \
+        --network "$DOCKER_NETWORK" \
         --add-host host.docker.internal:host-gateway \
         -e TZ=Asia/Shanghai \
         -v "$DEPLOY_HOST_DIR/backend/data:/app/data" \
@@ -167,6 +204,89 @@ deploy-backend:
         fi
         sleep 2
       done
+
+# =====================================================================
+# 3. 部署 AIGC（Python FastAPI）：运行 build-aigc 产出的镜像
+#    - 与 Java 后端加入同一个 docker 网络，复用 mysql / redis 服务名
+#    - 镜像内置 env/.env.prod（APP_ENV=prod）作为生产配置基准
+#    - 通过 OAUTH_JWKS_URI 指向同网络的后端容器名，校验 OAuth 2.1 access_token
+#    - 仅当 GitLab CI/CD Variables 配置了非空值时覆盖 .env.prod 中的同名配置
+# =====================================================================
+deploy-aigc:
+  stage: deploy
+  image: docker:27-cli
+  tags: [docker]
+  script:
+    # 兜底清理（若 cleanup 与本次之间有其他流水线操作）
+    - docker rm -f "$AIGC_CONTAINER" 2>/dev/null || true
+
+    - echo "== 校验 AIGC 镜像存在（由 build-aigc 构建）=="
+    - docker image inspect "$AIGC_IMAGE:latest" >/dev/null
+
+    - echo "== 在宿主机上准备 AIGC 日志目录 =="
+    - |
+      docker run --rm \
+        -v "$DEPLOY_HOST_DIR/aigc:/base" \
+        alpine:3.20 sh -c "mkdir -p /base/logs"
+
+    - echo "== 启动 AIGC 容器（使用镜像内置 env/.env.prod 生产配置）=="
+    - |
+      # 镜像内已通过 Dockerfile 设置 APP_ENV=prod 并内置 env/.env.prod，
+      # 这里只追加容器部署必需的最小覆盖；其余 GitLab Variables 仅在非空时才覆盖。
+      umask 077
+      ENV_FILE="aigc.deploy.env"
+      : > "$ENV_FILE"
+      add_env() {
+        if [ -n "$2" ]; then
+          printf '%s=%s\n' "$1" "$2" >> "$ENV_FILE"
+        fi
+      }
+      AIGC_JWKS_URI="${AIGC_OAUTH_JWKS_URI:-http://${BACKEND_CONTAINER}:18080/oauth2/jwks}"
+      add_env OAUTH_JWKS_URI "$AIGC_JWKS_URI"
+      add_env SERVER_PORT "$AIGC_PORT"
+      add_env LOG_DIR /app/logs
+      add_env CORS_ORIGINS "${AIGC_CORS_ORIGINS:-}"
+      add_env DB_TYPE "${AIGC_DB_TYPE:-}"
+      add_env DB_HOST "${AIGC_DB_HOST:-}"
+      add_env DB_PORT "${AIGC_DB_PORT:-}"
+      add_env DB_NAME "${AIGC_DB_NAME:-}"
+      add_env DB_USERNAME "${AIGC_DB_USERNAME:-}"
+      add_env DB_PASSWORD "${AIGC_DB_PASSWORD:-}"
+      add_env REDIS_HOST "${AIGC_REDIS_HOST:-}"
+      add_env REDIS_PORT "${AIGC_REDIS_PORT:-}"
+      add_env REDIS_PASSWORD "${AIGC_REDIS_PASSWORD:-}"
+      add_env REDIS_DB "${AIGC_REDIS_DB:-}"
+      add_env LLM_PROVIDER "${AIGC_LLM_PROVIDER:-}"
+      add_env OPENAI_API_KEY "${OPENAI_API_KEY:-}"
+      add_env OPENAI_BASE_URL "${OPENAI_BASE_URL:-}"
+      add_env OPENAI_MODEL "${OPENAI_MODEL:-}"
+      add_env ANTHROPIC_API_KEY "${ANTHROPIC_API_KEY:-}"
+      add_env ANTHROPIC_BASE_URL "${ANTHROPIC_BASE_URL:-}"
+      add_env ANTHROPIC_MODEL "${ANTHROPIC_MODEL:-}"
+      docker run -d \
+        --name "$AIGC_CONTAINER" \
+        --network "$DOCKER_NETWORK" \
+        --add-host host.docker.internal:host-gateway \
+        -e TZ=Asia/Shanghai \
+        --env-file "$ENV_FILE" \
+        -v "$DEPLOY_HOST_DIR/aigc/logs:/app/logs" \
+        -p "$AIGC_PORT:$AIGC_PORT" \
+        "$AIGC_IMAGE:latest"
+      rm -f "$ENV_FILE"
+
+    - echo "== 等待 AIGC 启动并健康检查 =="
+    - |
+      for i in $(seq 1 30); do
+        if docker exec "$AIGC_CONTAINER" python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:${AIGC_PORT}/api/aigc/health', timeout=2)" >/dev/null 2>&1; then
+          echo "AIGC 启动成功"; break
+        fi
+        if [ "$i" -eq 30 ]; then
+          docker logs --tail 100 "$AIGC_CONTAINER"; exit 1
+        fi
+        sleep 2
+      done
+    - echo "== 验证 AIGC 健康检查接口（宿主机网络）=="
+    - docker run --rm --net=host alpine:3.20 sh -c "wget -qO- http://127.0.0.1:${AIGC_PORT}/api/aigc/health"
 
 # =====================================================================
 # 3. 部署前端（宿主机直装 nginx，runner 为 docker executor）：
