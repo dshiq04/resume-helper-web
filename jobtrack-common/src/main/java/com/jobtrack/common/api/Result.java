@@ -11,6 +11,7 @@ import lombok.NoArgsConstructor;
  *
  * <p>code 使用 HTTP 状态码语义：成功固定为 200，失败为对应的错误码；
  * message 成功时为 success，失败时为可直接展示的错误信息；
+ * errorCode 为可选的稳定业务错误码（如 captcha_expired），供前端做分支处理；
  * 失败时不返回 data。</p>
  */
 @Data
@@ -33,11 +34,16 @@ public class Result<T> {
     private String message;
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
+    @Schema(description = "稳定的业务错误码，例如 captcha_expired、mfa_ticket_expired；成功时不返回",
+            example = "captcha_expired")
+    private String errorCode;
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     @Schema(description = "业务数据，失败时不返回；具体结构见各接口的返回模型")
     private T data;
 
     public static <T> Result<T> success(T data) {
-        return new Result<>(SUCCESS_CODE, SUCCESS_MESSAGE, data);
+        return new Result<>(SUCCESS_CODE, SUCCESS_MESSAGE, null, data);
     }
 
     public static <T> Result<T> success() {
@@ -45,6 +51,11 @@ public class Result<T> {
     }
 
     public static <T> Result<T> error(int code, String message) {
-        return new Result<>(code, message, null);
+        return new Result<>(code, message, null, null);
+    }
+
+    public static <T> Result<T> error(int code, String errorCode, String message) {
+        return new Result<>(code, message, errorCode, null);
     }
 }
+

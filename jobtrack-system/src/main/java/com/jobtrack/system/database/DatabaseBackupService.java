@@ -82,7 +82,7 @@ public class DatabaseBackupService {
             }
             return output.toByteArray();
         } catch (Exception exception) {
-            exception.printStackTrace();
+            log.error("数据库备份失败", exception);
             throw BusinessException.internal(ErrorCodes.EXPORT_FAILED, "数据库备份失败");
         }
     }
@@ -99,7 +99,7 @@ public class DatabaseBackupService {
         try {
             content = file.getBytes();
         } catch (Exception exception) {
-            exception.printStackTrace();
+            log.error("读取上传的恢复文件失败", exception);
             throw BusinessException.badRequest(ErrorCodes.FILE_UNREADABLE, "无法读取上传文件");
         }
         String text = new String(content, StandardCharsets.UTF_8);
@@ -112,7 +112,7 @@ public class DatabaseBackupService {
                     new EncodedResource(new ByteArrayResource(content), StandardCharsets.UTF_8));
             return text.split(";").length;
         } catch (Exception exception) {
-            exception.printStackTrace();
+            log.error("数据库恢复失败", exception);
             throw BusinessException.internal(ErrorCodes.UPDATE_FAILED,
                     "数据库恢复失败：" + rootMessage(exception));
         }

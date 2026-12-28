@@ -27,7 +27,8 @@ public class ShareLinkVO {
             example = "1853216789901234560")
     private String applicationId;
 
-    @Schema(description = "关联的投递集编号：投递集分享时有值，单条投递分享时为空",
+    @Schema(description = "关联的投递集编号（即投递集自身的 share_link.id，与 id 相同）："
+            + "投递集分享时有值，单条投递分享时为空",
             example = "1853216789901234561")
     private String collectionId;
 
@@ -83,7 +84,8 @@ public class ShareLinkVO {
         vo.setShareType(link.getShareType() == null
                 ? ShareLink.TYPE_APPLICATION : link.getShareType());
         vo.setApplicationId(link.getApplicationId());
-        vo.setCollectionId(link.getCollectionId());
+        vo.setCollectionId(ShareLink.TYPE_COLLECTION.equals(link.getShareType())
+                ? link.getId() : null);
         vo.setShareUuid(link.getShareUuid());
         vo.setIsPublic(link.getIsPublic());
         vo.setPassword(link.getPassword());

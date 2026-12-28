@@ -2,6 +2,7 @@ import { configureStore } from "@reduxjs/toolkit";
 import applicationsReducer from "./slices/applicationsSlice";
 import authReducer from "./slices/authSlice";
 import metaReducer from "./slices/metaSlice";
+import notificationsReducer from "./slices/notificationsSlice";
 import tabsReducer from "./slices/tabsSlice";
 import uiReducer from "./slices/uiSlice";
 
@@ -10,6 +11,7 @@ export const store = configureStore({
     auth: authReducer,
     ui: uiReducer,
     meta: metaReducer,
+    notifications: notificationsReducer,
     tabs: tabsReducer,
     applications: applicationsReducer,
   },

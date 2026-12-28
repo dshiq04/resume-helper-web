@@ -31,15 +31,16 @@ public class JobFairCompany {
     @JsonIgnore
     private String tenantId;
 
+    @Schema(description = "类型：normal 普通招聘会 / private 私人投递", example = "normal")
+    private String type;
+
+    @Schema(description = "是否已投递：true 投递完毕，false 未投递（默认）", example = "false")
+    @TableField("is_faired")
+    private Boolean isFaired;
+
     @Schema(description = "所属招聘会 ID，关联 job_fair.id", example = "1853216789901234570")
     @TableField("job_fair_id")
     private String jobFairId;
-
-    /** 前端生成的唯一请求标识，数据库唯一索引用于防止重复提交。 */
-    @Schema(description = "前端生成的唯一请求标识（UUID），数据库唯一索引用于拦截重复提交；"
-            + "关闭新增窗口后前端作废该标识并重新生成", example = "7a2d3c4e-6f50-4a1b-8c9d-0e1f2a3b4c5d")
-    @TableField("request_id")
-    private String requestId;
 
     @Schema(description = "企业名称，必填，最长 128 字符", example = "深圳市某某科技有限公司")
     @TableField("company_name")

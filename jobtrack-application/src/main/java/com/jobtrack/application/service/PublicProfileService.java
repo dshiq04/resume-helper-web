@@ -5,12 +5,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jobtrack.application.mapper.ApplicationCollectionItemMapper;
-import com.jobtrack.application.mapper.ApplicationCollectionMapper;
 import com.jobtrack.application.mapper.ApplicationRecordMapper;
 import com.jobtrack.application.mapper.JobFairMapper;
 import com.jobtrack.application.mapper.JobFairShareMapper;
 import com.jobtrack.application.mapper.ShareLinkMapper;
-import com.jobtrack.application.pojo.po.ApplicationCollection;
 import com.jobtrack.application.pojo.po.ApplicationCollectionItem;
 import com.jobtrack.application.pojo.po.ApplicationRecord;
 import com.jobtrack.application.pojo.po.JobFair;
@@ -27,18 +25,21 @@ import com.jobtrack.system.pojo.po.SysUser;
 import com.jobtrack.system.pojo.po.UserProfile;
 import com.jobtrack.system.pojo.vo.UserResumeVO;
 import com.jobtrack.system.service.AvatarService;
+import com.jobtrack.system.service.BanService;
 import com.jobtrack.system.service.UserResumeService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
- * 公开个人主页：按用户 ID 汇总题头资料、结构化简历与公开的分享内容。
+ * 公开个人主页：按用户 ID 汇总题头资料、多份结构化简历与公开的分享内容。
  *
- * <p>公开接口没有登录租户，服务内部按目标用户切换租户上下文，
- * 结束后恢复原上下文，避免线程复用串租户。</p>
+ * <p>访客只能看到已打开展示开关的简历；本人预览时返回全部简历，便于切换查看未展示内容。
+ * 公开接口没有登录租户，服务内部按目标用户切换租户上下文，结束后恢复原上下文，避免线程复用串租户。</p>
  */
 @Service
 @RequiredArgsConstructor
@@ -48,7 +49,7 @@ public class PublicProfileService {
     private final UserProfileMapper profileMapper;
     private final UserResumeService userResumeService;
     private final AvatarService avatarService;
-    private final ApplicationCollectionMapper collectionMapper;
+    private final BanService banService;
     private final ApplicationCollectionItemMapper collectionItemMapper;
     private final ShareLinkMapper shareLinkMapper;
     private final ApplicationRecordMapper applicationMapper;
@@ -57,16 +58,29 @@ public class PublicProfileService {
 
     public PublicProfileVO get(String userId, String viewerUserId) {
         SysUser user = userMapper.selectById(userId);
-        if (user == null || isInactive(user)) {
+        if (user == null) {
             throw BusinessException.notFound(ErrorCodes.USER_NOT_FOUND, "用户不存在");
         }
         boolean owner = viewerUserId != null && viewerUserId.equals(user.getId());
+        String accountStatus = resolveAccountStatus(user);
+        boolean blocked = !"NORMAL".equals(accountStatus);
         PublicProfileVO view = new PublicProfileVO();
         view.setUserId(user.getId());
         view.setUsername(user.getUsername());
         view.setDisplayName(user.getDisplayName() == null || user.getDisplayName().isBlank()
                 ? user.getUsername() : user.getDisplayName());
         view.setOwner(owner);
+        view.setAccountStatus(accountStatus);
+        view.setResumeCount(0);
+        view.setCollectionCount(0);
+        view.setShareCount(0);
+        view.setJobFairCount(0);
+        if (blocked) {
+            view.setAccountStatusMessage(accountStatusMessage(user, accountStatus));
+            view.setResumeVisible(false);
+            view.setResumeName(null);
+            view.setResume(Map.of());
+        }
 
         String previousTenant = TenantContext.get();
         try {
@@ -88,12 +102,38 @@ public class PublicProfileService {
                 view.setBio(profile.getBio());
                 view.setSkills(profile.getSkills());
             }
-            UserResumeVO resume = userResumeService.read(user.getId(), owner);
-            view.setResumeVisible(Boolean.TRUE.equals(resume.getVisible()));
-            view.setResume(owner ? resume.getContent() : sanitizeResume(resume.getContent()));
+            // 被封禁 / 注销账号不返回简历、投递集、投递链接与招聘会数据。
+            if (blocked) {
+                return view;
+            }
+            List<UserResumeVO> resumeList = userResumeService.readAll(user.getId(), owner);
+            List<PublicProfileVO.PublicResumeVO> publicResumes = new ArrayList<>();
+            for (UserResumeVO resume : resumeList) {
+                PublicProfileVO.PublicResumeVO item = new PublicProfileVO.PublicResumeVO();
+                item.setId(resume.getId());
+                item.setName(resume.getName());
+                item.setVisible(Boolean.TRUE.equals(resume.getVisible()));
+                item.setContent(owner ? resume.getContent() : sanitizeResume(resume.getContent()));
+                publicResumes.add(item);
+            }
+            view.setResumes(publicResumes);
+            view.setResumeCount(publicResumes.size());
+            // 兼容单简历字段：优先取排序后的第一份展示中简历，没有则取本人预览的第一份。
+            if (publicResumes.isEmpty()) {
+                view.setResumeVisible(false);
+                view.setResume(Map.of());
+            } else {
+                PublicProfileVO.PublicResumeVO primary = publicResumes.get(0);
+                view.setResumeVisible(Boolean.TRUE.equals(primary.getVisible()));
+                view.setResumeName(primary.getName());
+                view.setResume(primary.getContent());
+            }
             loadCollections(view, user.getTenantId());
             loadShares(view, user.getTenantId());
             loadJobFairs(view, user.getTenantId());
+            view.setCollectionCount(view.getCollections().size());
+            view.setShareCount(view.getShares().size());
+            view.setJobFairCount(view.getJobFairs().size());
         } finally {
             if (previousTenant == null) {
                 TenantContext.clear();
@@ -115,21 +155,13 @@ public class PublicProfileService {
                 .and(w -> w.isNull(ShareLink::getEndAt).or().ge(ShareLink::getEndAt, now))
                 .orderByDesc(ShareLink::getCreatedAt));
         for (ShareLink link : links) {
-            if (link.getCollectionId() == null) {
-                continue;
-            }
-            ApplicationCollection collection = collectionMapper.selectById(link.getCollectionId());
-            if (collection == null || !Boolean.TRUE.equals(collection.getEnabled())
-                    || !Boolean.TRUE.equals(collection.getIsPublic())) {
-                continue;
-            }
             PublicProfileVO.PublicCollectionVO item = new PublicProfileVO.PublicCollectionVO();
-            item.setId(collection.getId());
-            item.setName(collection.getName());
+            item.setId(link.getId());
+            item.setName(link.getName());
             item.setShareUuid(link.getShareUuid());
-            item.setUpdatedAt(collection.getUpdatedAt());
+            item.setUpdatedAt(link.getUpdatedAt());
             Long count = collectionItemMapper.selectCount(Wrappers.<ApplicationCollectionItem>lambdaQuery()
-                    .eq(ApplicationCollectionItem::getCollectionId, collection.getId()));
+                    .eq(ApplicationCollectionItem::getCollectionId, link.getId()));
             item.setItemCount(count == null ? 0 : count.intValue());
             view.getCollections().add(item);
         }
@@ -176,7 +208,7 @@ public class PublicProfileService {
                         .orderByDesc(JobFairShare::getCreatedAt));
         for (JobFairShare share : shares) {
             JobFair fair = jobFairMapper.selectById(share.getJobFairId());
-            if (fair == null) {
+            if (fair == null || JobFair.TYPE_PRIVATE.equals(fair.getType())) {
                 continue;
             }
             PublicProfileVO.PublicJobFairVO item = new PublicProfileVO.PublicJobFairVO();
@@ -202,9 +234,22 @@ public class PublicProfileService {
         return result;
     }
 
-    private boolean isInactive(SysUser user) {
-        return "CANCELLED".equalsIgnoreCase(user.getStatus())
-                || Boolean.FALSE.equals(user.getEnabled());
+    private String resolveAccountStatus(SysUser user) {
+        if ("CANCELLED".equalsIgnoreCase(user.getStatus())
+                || Boolean.FALSE.equals(user.getEnabled())) {
+            return "CANCELLED";
+        }
+        if ("BANNED".equalsIgnoreCase(user.getStatus()) || banService.isBanned(user)) {
+            return "BANNED";
+        }
+        return "NORMAL";
+    }
+
+    private String accountStatusMessage(SysUser user, String accountStatus) {
+        if ("BANNED".equals(accountStatus)) {
+            return "该账号已被封禁，无法查看公开内容";
+        }
+        return "该账号已注销，无法查看公开内容";
     }
 
     /**

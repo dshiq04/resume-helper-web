@@ -1,14 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  App as AntdApp,
-  Button,
-  DatePicker,
-  Input,
-  Select,
-  Space,
-  Table,
-  Tag,
-} from "antd";
+  App as AntdApp, Button, DatePicker, Input, Select, Space, Tag } from "antd";
+import { ResponsiveTable } from "../../components/ResponsiveTable";
 import type { ColumnsType } from "antd/es/table";
 import { ReloadOutlined } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
@@ -26,9 +19,15 @@ const OPERATION_TYPES: OperationType[] = [
   "PROFILE",
   "SECURITY",
   "APPLICATION",
+  "PENDING_EVENT",
+  "JOB_FAIR",
+  "SHARE",
+  "COLLECTION",
   "RESUME",
   "TOKEN",
+  "STATS",
   "ACCOUNT",
+  "MAINTENANCE",
   "ADMIN",
   "SYSTEM",
   "OTHER",
@@ -42,9 +41,15 @@ const TYPE_COLORS: Record<string, string> = {
   PROFILE: "geekblue",
   SECURITY: "orange",
   APPLICATION: "blue",
+  PENDING_EVENT: "purple",
+  JOB_FAIR: "geekblue",
+  SHARE: "cyan",
+  COLLECTION: "blue",
   RESUME: "magenta",
   TOKEN: "gold",
+  STATS: "gold",
   ACCOUNT: "red",
+  MAINTENANCE: "volcano",
   ADMIN: "volcano",
   SYSTEM: "cyan",
   OTHER: "default",
@@ -68,7 +73,7 @@ export function OperationLogTable({
     logFrom: "",
     logTo: "",
     logPage: 1,
-    logPageSize: embedded ? 10 : 20,
+    logPageSize: 10,
   });
   const [loading, setLoading] = useState(true);
   const [keywordInput, setKeywordInput] = useState(query.logKeyword);
@@ -247,7 +252,7 @@ export function OperationLogTable({
           </Button>
         </Space>
       </div>
-      <Table<UserOperationLog>
+      <ResponsiveTable<UserOperationLog>
         rowKey="id"
         size={embedded ? "small" : "middle"}
         loading={loading}
@@ -260,6 +265,7 @@ export function OperationLogTable({
           pageSize: query.logPageSize,
           total,
           showSizeChanger: true,
+          showQuickJumper: true,
           pageSizeOptions: [10, 20, 50, 100],
           onChange: (nextPage, nextSize) => {
             if (nextSize !== query.logPageSize) {

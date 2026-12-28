@@ -72,6 +72,22 @@ app:
     key-size: ${RSA_KEY_SIZE:2048}
     private-key: ${RSA_PRIVATE_KEY:}
     key-file: ${RSA_KEY_FILE:}
+  # OAuth 2.1 授权服务器 JWT 签名密钥（JWK，含私钥）。
+  # 留空时首次启动生成到 {data-dir}/keys/oauth2-jwk.json，之后重启复用同一密钥。
+  oauth:
+    jwk-file: ${OAUTH_JWK_FILE:}
+    # 刷新令牌有效期与是否轮换；默认 7 天，每次刷新签发新的 refresh_token。
+    refresh-token-ttl: ${OAUTH_REFRESH_TOKEN_TTL:7d}
+    reuse-refresh-tokens: ${OAUTH_REUSE_REFRESH_TOKENS:false}
+    # 统一 OAuth 2.1 登录页可接入多个客户端/资源（不配置时默认使用上面的客户端字段）：
+    # clients:
+    #   - client-id: resumetrail-extension
+    #     client-name: 履途 ResumeTrail快速录入插件
+    #     redirect-uris:
+    #       - https://pgcghgncjnddbnelkgoocapapkcffocj.chromiumapp.org/oauth2
+    #     scopes: [dashboard, applications, resumes, job_fairs, shares, statistics, trash]
+    #     require-proof-key: true
+    #     require-authorization-consent: true
   rabbitmq:
     enabled: ${RABBITMQ_ENABLED:true}
   storage:
@@ -125,9 +141,20 @@ management:
   endpoints:
     web:
       exposure:
-        # SBA 需要读取健康、指标、环境、线程、日志等端点；
-        # 主应用 SecurityConfig 会按 monitor.enabled 做 JWT / Basic 鉴权。
-        include: "*"
+        # 只暴露监控看板实际使用的端点，避免 env / heapdump / threaddump 等
+        # 敏感端点在全量开放时被意外访问。新增端点需在此显式追加。
+        include:
+          - health
+          - info
+          - metrics
+          - env
+          - configprops
+          - threaddump
+          - heapdump
+          - logfile
+          - loggers
+          - scheduledtasks
+          - caches
   endpoint:
     logfile:
       # logback-spring.xml 写入的是 jobtrack.log，而不是 Boot 默认的 spring.log；
@@ -143,5 +170,5 @@ management:
 info:
   app:
     name: 履途 ResumeTrail
-    version: v1.3
+    version: v1.3.1
     description: 多用户简历投递管理服务

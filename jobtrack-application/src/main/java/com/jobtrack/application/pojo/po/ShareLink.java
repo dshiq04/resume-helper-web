@@ -45,30 +45,22 @@ public class ShareLink {
     @TableField("share_uuid")
     private String shareUuid;
 
-    /** 前端生成的唯一请求标识，用于识别重复生成分享链接的请求。 */
-    @Schema(description = "前端生成的唯一请求标识（UUID），数据库唯一索引用于拦截重复生成请求；"
-            + "存量记录与投递集自动创建的链接为空", example = "6f1c1b2e-5a4d-4c9f-9a77-2d0e8f3c4b51")
-    @TableField("request_id")
-    private String requestId;
-
     /** application / collection，默认按单条投递分享。 */
-    @Schema(description = "分享目标类型：application 分享单条投递 / collection 分享投递集，"
+    @Schema(description = "分享目标类型：application 分享单条投递 / collection 投递集，"
             + "为空时按 application 处理", allowableValues = {"application", "collection"},
             example = "application")
     @TableField("share_type")
     private String shareType;
+
+    /** 投递集名称：仅 shareType = collection 时有值。 */
+    @Schema(description = "投递集名称：仅 shareType = collection 时有值", example = "2027 届秋招大厂投递汇总")
+    private String name;
 
     /** 单条投递分享时的投递编号；投递集分享时为空。 */
     @Schema(description = "单条投递分享时对应的投递记录 ID；投递集分享时为空",
             example = "1853216789901234567")
     @TableField("application_id")
     private String applicationId;
-
-    /** 投递集分享时的投递集编号；单条投递分享时为空。 */
-    @Schema(description = "投递集分享时对应的投递集 ID；单条投递分享时为空",
-            example = "1853216789901234570")
-    @TableField("collection_id")
-    private String collectionId;
 
     /** 是否公开可见；未公开时必须设置访问密码。 */
     @Schema(description = "是否公开可见：true 任何拿到链接的人可看，"

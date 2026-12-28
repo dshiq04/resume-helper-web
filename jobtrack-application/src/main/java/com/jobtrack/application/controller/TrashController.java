@@ -1,8 +1,9 @@
 package com.jobtrack.application.controller;
 
+import com.jobtrack.common.api.PageResult;
 import com.jobtrack.common.api.Result;
 
-import com.jobtrack.application.pojo.vo.TrashListVO;
+import com.jobtrack.application.pojo.vo.TrashItemVO;
 import com.jobtrack.application.pojo.po.ApplicationRecord;
 import com.jobtrack.application.service.TrashService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
@@ -41,8 +43,12 @@ public class TrashController {
             投递时间，以及快照中保留的完整状态时间线（history）。
             按删除时间倒序，结果整体缓存，写操作后立即失效。""")
     @GetMapping
-    public Result<TrashListVO> list() {
-        return Result.success(trashService.list());
+    public Result<PageResult<TrashItemVO>> list(
+            @Parameter(description = "页码，从 1 开始", example = "1")
+            @RequestParam(defaultValue = "1") int page,
+            @Parameter(description = "每页条数，最大 100", example = "10")
+            @RequestParam(defaultValue = "10") int pageSize) {
+        return Result.success(trashService.list(page, pageSize));
     }
 
     @Operation(summary = "恢复投递记录", operationId = "restoreTrashItem", description = """

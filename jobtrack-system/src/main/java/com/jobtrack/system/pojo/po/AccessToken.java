@@ -15,7 +15,7 @@ import java.time.LocalDateTime;
 /**
  * 浏览器扩展 / 第三方调用使用的授权码。
  *
- * <p>scope 取值：read（只读）、write（只写）、readwrite（读写）。
+ * <p>scope 兼容保留：新建与校验统一为 readwrite，权限主要由 resources 数据范围控制。
  * expiresOn 为空表示长期有效。</p>
  */
 @Data
@@ -44,14 +44,15 @@ public class AccessToken {
             example = "rt_6f1c1b2e5a4d4c9f9a772d0e8f3c4b51", accessMode = Schema.AccessMode.READ_ONLY)
     private String code;
 
-    @Schema(description = "读写范围：read 只读 / write 只写 / readwrite 读写，创建时必填且只接受这三个值",
-            allowableValues = {"read", "write", "readwrite"}, example = "read")
+    @Schema(description = "兼容保留字段：新建授权码统一为 readwrite，权限由 resources 数据范围控制",
+            allowableValues = {"readwrite"}, example = "readwrite")
     private String scope;
 
-    /** 数据范围，逗号分隔：applications,resumes,statistics,profile */
-    @Schema(description = "授权的数据范围，逗号分隔，由 applications / resumes / statistics / profile "
-            + "组合而成，默认全部四项；每一项换算成 RES_ 前缀的权限项参与接口鉴权，"
-            + "网页登录态则默认拥有全部范围", example = "applications,resumes,statistics,profile")
+    /** 数据范围，逗号分隔：dashboard,applications,resumes,job_fairs,shares,statistics,trash */
+    @Schema(description = "授权的数据范围，逗号分隔，由 dashboard / applications / resumes "
+            + "/ job_fairs / shares / statistics / trash 组合而成，默认全部七项；"
+            + "每一项换算成 RES_ 前缀的权限项参与接口鉴权，网页登录态则默认拥有全部范围",
+            example = "dashboard,applications,resumes,job_fairs,shares,statistics,trash")
     private String resources;
 
     @Schema(description = "是否启用：置为 false 后校验结果记为 disabled，携带该码的请求被拒绝",

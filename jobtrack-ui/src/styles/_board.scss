@@ -107,3 +107,10 @@
     grid-template-columns: repeat(6, 220px);
   }
 }
+.board-pagination {
+  display: flex;
+  justify-content: center;
+  padding: 14px 0 4px;
+  border-top: 1px solid var(--line);
+  background: var(--bg-elev);
+}

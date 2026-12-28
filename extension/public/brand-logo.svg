@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="84" viewBox="0 0 340 84">
+  <defs>
+    <linearGradient id="resumetrail-logo-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6a5cf5"/>
+      <stop offset="1" stop-color="#8b5cf6"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="10" width="64" height="64" rx="18" fill="url(#resumetrail-logo-bg)"/>
+  <path d="M20 23h17.6L48 33.4V61H20z" fill="none" stroke="#fff" stroke-width="3.2" stroke-linejoin="round"/>
+  <path d="M37 23v10.8h10.8" fill="none" stroke="#fff" stroke-width="3.2" stroke-linejoin="round"/>
+  <path d="m26.6 46.2 5.2 5.2 10.6-10.8" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="80" y="47" fill="#111827" font-family="'Inter','SF Pro Text','Segoe UI','Microsoft YaHei','PingFang SC',sans-serif" font-size="30" font-weight="600" letter-spacing="-0.3">履途 ResumeTrail</text>
+  <text x="82" y="69" fill="#6b7280" font-family="'Inter','SF Pro Text','Segoe UI',sans-serif" font-size="11.5" font-weight="500" letter-spacing="4.1">RESUMETRAIL</text>
+</svg>

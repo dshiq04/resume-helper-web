@@ -1,14 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  App as AntdApp,
-  Button,
-  Input,
-  Popconfirm,
-  Select,
-  Table,
-  Tag,
-  Tooltip,
-} from "antd";
+  App as AntdApp, Button, Input, Popconfirm, Select, Tag, Tooltip } from "antd";
+import { ResponsiveTable } from "../../components/ResponsiveTable";
 import type { ColumnsType } from "antd/es/table";
 import { DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
@@ -254,7 +247,7 @@ export function AdminUserApplicationsPanel({ userId }: { userId: string }) {
           </Button>
         </div>
       </div>
-      <Table<Application>
+      <ResponsiveTable<Application>
         rowKey="id"
         size="small"
         loading={loading}
@@ -266,6 +259,7 @@ export function AdminUserApplicationsPanel({ userId }: { userId: string }) {
           pageSize: query.appPageSize,
           total,
           showSizeChanger: true,
+          showQuickJumper: true,
           pageSizeOptions: [10, 20, 50],
           showTotal: (value) => `${value} ${t("common.items")}`,
           onChange: (nextPage, nextSize) => {

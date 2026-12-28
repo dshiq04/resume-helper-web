@@ -20,4 +20,8 @@ public class PreferencesVO {
             + "合法范围 1-240；未配置或越界时服务端回退为 15", example = "15",
             accessMode = Schema.AccessMode.READ_ONLY)
     private int idleLockMinutes;
+
+    @Schema(description = "是否开启浏览器级系统通知，来自配置项 preferences.browserNotificationEnabled，"
+            + "未配置时服务端按 false 返回", example = "false", accessMode = Schema.AccessMode.READ_ONLY)
+    private boolean browserNotificationEnabled;
 }

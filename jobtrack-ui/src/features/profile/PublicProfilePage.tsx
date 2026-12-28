@@ -29,6 +29,7 @@ import {
   SUMMARY_FIELDS,
   normalizeResumeContent,
   hasResumeContent,
+  type ResumeContent,
   type ResumeFieldDef,
   type ResumeItem,
 } from "./resumeTypes";
@@ -66,6 +67,46 @@ function useProfile() {
   return useOutletContext<PublicProfile>();
 }
 
+interface ProfileResumeEntry {
+  id: string;
+  name: string;
+  visible: boolean;
+  content: ResumeContent;
+}
+
+/** 汇总公开主页可展示的简历：优先读取多简历列表，兼容旧版单简历字段。 */
+function profileResumeEntries(profile: PublicProfile): ProfileResumeEntry[] {
+  if (profile.resumes && profile.resumes.length > 0) {
+    return profile.resumes.map((item, index) => ({
+      id: item.id || `resume-${index}`,
+      name: item.name || "",
+      visible: item.visible !== false,
+      content: normalizeResumeContent(item.content),
+    }));
+  }
+  const content = normalizeResumeContent(profile.resume);
+  if (profile.resumeVisible || hasResumeContent(content)) {
+    return [
+      {
+        id: "legacy",
+        name: profile.resumeName ?? "",
+        visible: Boolean(profile.resumeVisible),
+        content,
+      },
+    ];
+  }
+  return [];
+}
+
+function shouldShowResume(profile: PublicProfile) {
+  const entries = profileResumeEntries(profile);
+  return Boolean(
+    profile.resumeVisible
+      || entries.some((entry) => entry.visible)
+      || (profile.owner && entries.some((entry) => hasResumeContent(entry.content))),
+  );
+}
+
 /**
  * 公开个人主页布局：通用题头 + 头像资料卡 + 横向路由菜单。
  * 路由：/u/:userId/{resume|collections|shares|job-fairs}
@@ -93,9 +134,15 @@ export function PublicProfileLayout() {
     () => (profile ? normalizeResumeContent(profile.resume) : null),
     [profile],
   );
-  const showResume = Boolean(
-    profile && (profile.resumeVisible || (profile.owner && resumeContent && hasResumeContent(resumeContent))),
-  );
+  const showResume = Boolean(profile && shouldShowResume(profile));
+  const accountStatus = profile?.accountStatus ?? "NORMAL";
+  const accountBlocked = accountStatus === "BANNED" || accountStatus === "CANCELLED";
+  const resumeCount =
+    profile?.resumeCount
+    ?? (profile?.resumes?.length ?? (showResume ? 1 : 0));
+  const collectionCount = profile?.collectionCount ?? profile?.collections.length ?? 0;
+  const shareCount = profile?.shareCount ?? profile?.shares.length ?? 0;
+  const jobFairCount = profile?.jobFairCount ?? profile?.jobFairs.length ?? 0;
 
   if (loading) {
     return (
@@ -150,24 +197,29 @@ export function PublicProfileLayout() {
   const displayName = profile.displayName || profile.username;
 
   const tabs = [
-    showResume && { to: `/u/${profile.userId}/resume`, label: pt("简历"), icon: <FileTextOutlined /> },
+    showResume && {
+      to: `/u/${profile.userId}/resume`,
+      label: pt("简历"),
+      icon: <FileTextOutlined />,
+      count: resumeCount,
+    },
     {
       to: `/u/${profile.userId}/collections`,
       label: pt("投递集"),
       icon: <BankOutlined />,
-      count: profile.collections.length,
+      count: collectionCount,
     },
     {
       to: `/u/${profile.userId}/shares`,
       label: pt("投递链接"),
       icon: <LinkOutlined />,
-      count: profile.shares.length,
+      count: shareCount,
     },
     {
       to: `/u/${profile.userId}/job-fairs`,
       label: pt("招聘会"),
       icon: <ShopOutlined />,
-      count: profile.jobFairs.length,
+      count: jobFairCount,
     },
   ].filter(Boolean) as Array<{ to: string; label: string; icon: ReactNode; count?: number }>;
 
@@ -218,15 +270,19 @@ export function PublicProfileLayout() {
               )}
               <div className="public-stat-row">
                 <div>
-                  <strong>{profile.collections.length}</strong>
+                  <strong>{resumeCount}</strong>
+                  <span>{pt("简历")}</span>
+                </div>
+                <div>
+                  <strong>{collectionCount}</strong>
                   <span>{pt("投递集")}</span>
                 </div>
                 <div>
-                  <strong>{profile.shares.length}</strong>
+                  <strong>{shareCount}</strong>
                   <span>{pt("投递链接")}</span>
                 </div>
                 <div>
-                  <strong>{profile.jobFairs.length}</strong>
+                  <strong>{jobFairCount}</strong>
                   <span>{pt("招聘会")}</span>
                 </div>
               </div>
@@ -234,7 +290,21 @@ export function PublicProfileLayout() {
           </div>
         </section>
 
-        {tabs.length > 0 ? (
+        {accountBlocked ? (
+          <div className="public-account-blocked">
+            <Alert
+              type="error"
+              showIcon
+              message={accountStatus === "BANNED" ? pt("账号已被封禁") : pt("账号已注销")}
+              description={
+                profile.accountStatusMessage
+                ?? (accountStatus === "BANNED"
+                  ? pt("该账号已被封禁，无法查看公开内容")
+                  : pt("该账号已注销，无法查看公开内容"))
+              }
+            />
+          </div>
+        ) : tabs.length > 0 ? (
           <>
             <nav className="public-tabs" aria-label={pt("个人主页栏目")}>
               {tabs.map((tab) => (
@@ -266,9 +336,7 @@ export function PublicProfileLayout() {
 /** 访问 /u/:userId 时跳到第一个可用栏目。 */
 export function PublicProfileIndex() {
   const profile = useProfile();
-  const content = normalizeResumeContent(profile.resume);
-  const showResume = profile.resumeVisible || (profile.owner && hasResumeContent(content));
-  if (showResume) return <Navigate to="resume" replace />;
+  if (shouldShowResume(profile)) return <Navigate to="resume" replace />;
   return <Navigate to="collections" replace />;
 }
 
@@ -325,7 +393,11 @@ function PublicResumeSection({ id, title, children }: { id: string; title: strin
 function ResumeTab() {
   const pt = useProfileText();
   const profile = useProfile();
-  const content = useMemo(() => normalizeResumeContent(profile.resume), [profile.resume]);
+  const entries = useMemo(() => profileResumeEntries(profile), [profile]);
+  const [selectedId, setSelectedId] = useState("");
+  const activeResume = entries.find((entry) => entry.id === selectedId) ?? entries[0];
+  const activeId = activeResume?.id ?? "";
+  const content = activeResume?.content ?? normalizeResumeContent(profile.resume);
   const basic = content.basic;
   const intention = content.intention;
   const summary = content.summary;
@@ -362,12 +434,40 @@ function ResumeTab() {
       </aside>
 
       <div className="public-resume-body">
-        {profile.owner && !profile.resumeVisible && (
+        {entries.length > 1 ? (
+          <div className="public-resume-switcher" role="tablist" aria-label={pt("简历列表")}>
+            {entries.map((entry) => (
+              <button
+                key={entry.id}
+                type="button"
+                role="tab"
+                aria-selected={entry.id === activeId}
+                className={`public-resume-switch${entry.id === activeId ? " is-active" : ""}`}
+                onClick={() => setSelectedId(entry.id)}
+              >
+                <FileTextOutlined />
+                <span>{entry.name || pt("简历")}</span>
+                {profile.owner && !entry.visible && <em>{pt("未展示")}</em>}
+              </button>
+            ))}
+          </div>
+        ) : activeResume?.name ? (
+          <div className="public-resume-name">
+            <FileTextOutlined />
+            <span>{activeResume.name}</span>
+          </div>
+        ) : profile.resumeName ? (
+          <div className="public-resume-name">
+            <FileTextOutlined />
+            <span>{profile.resumeName}</span>
+          </div>
+        ) : null}
+        {profile.owner && activeResume && !activeResume.visible && (
           <Alert
             type="warning"
             showIcon
             message={pt("这份简历尚未展示在个人主页上")}
-            description={pt("当前位置仅本人预览可见。打开「个人简历」页右上角的「展示在个人主页上」开关并保存后，访客才能看到。")}
+            description={pt("当前位置仅本人预览可见。在「个人简历」页的简历库中打开对应简历的「展示」开关后，访客才能看到。")}
             style={{ marginBottom: 16 }}
           />
         )}
@@ -451,7 +551,7 @@ function CollectionsTab() {
   return (
     <div className="public-card-grid">
       {profile.collections.map((item) => (
-        <Link key={item.id} to={`/resume-detail/${item.shareUuid}`} className="public-share-card">
+        <Link key={item.id} to={`/resume-detail/${item.shareUuid}`} target="_blank" rel="noopener noreferrer" className="public-share-card">
           <div className="public-share-card-head">
             <BankOutlined />
             <span>{pt("{count} 条投递", { count: item.itemCount })}</span>
@@ -474,7 +574,7 @@ function SharesTab() {
   return (
     <div className="public-card-grid">
       {profile.shares.map((item) => (
-        <Link key={item.shareUuid} to={`/resume-detail/${item.shareUuid}`} className="public-share-card">
+        <Link key={item.shareUuid} to={`/resume-detail/${item.shareUuid}`} target="_blank" rel="noopener noreferrer" className="public-share-card">
           <div className="public-share-card-head">
             <FileTextOutlined />
             <span>{pt(CATEGORY_LABELS[item.category ?? ""] ?? item.category ?? "投递")}</span>
@@ -503,7 +603,7 @@ function JobFairsTab() {
   return (
     <div className="public-card-grid">
       {profile.jobFairs.map((item) => (
-        <Link key={item.id} to={`/job-fair-share/${item.shareUuid}`} className="public-share-card">
+        <Link key={item.id} to={`/job-fair-share/${item.shareUuid}`} target="_blank" rel="noopener noreferrer" className="public-share-card">
           <div className="public-share-card-head">
             <ShopOutlined />
             <span>{pt("{count} 家意向企业", { count: item.companyCount ?? 0 })}</span>

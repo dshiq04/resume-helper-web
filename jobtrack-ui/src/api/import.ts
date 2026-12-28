@@ -1,4 +1,4 @@
-import { downloadBlob, request } from "./client";
+import { downloadBlob, request } from "../utils/request";
 import type { Application, Category, ImportResult } from "./types";
 
 export type ExportFormat = "xlsx" | "csv" | "json";

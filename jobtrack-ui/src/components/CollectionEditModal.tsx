@@ -1,27 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  App as AntdApp,
-  Button,
-  Checkbox,
-  DatePicker,
-  Empty,
-  Form,
-  Input,
-  Modal,
-  Popconfirm,
-  Segmented,
-  Select,
-  Space,
-  Table,
-  Tag,
-  Tooltip,
-  Typography,
-} from "antd";
+  App as AntdApp, Button, Checkbox, DatePicker, Empty, Form, Input, Modal, Popconfirm, Segmented, Select, Space, Tag, Tooltip, Typography } from "antd";
+import { ResponsiveTable } from "./ResponsiveTable";
 import { DeleteOutlined } from "@ant-design/icons";
 import type { ColumnsType } from "antd/es/table";
 import dayjs, { type Dayjs } from "dayjs";
+import { adminApi } from "../api/admin";
 import { applicationApi } from "../api/applications";
-import { collectionApi } from "../api/collections";
+import { collectionApiFor } from "../api/collections";
 import type {
   Application,
   ApplicationCollection,
@@ -56,16 +42,20 @@ const CATEGORY_OPTIONS: Category[] = ["spring", "autumn", "internship", "social"
 export function CollectionEditModal({
   open,
   collection,
+  adminUserId,
   onClose,
   onSaved,
 }: {
   open: boolean;
   collection: { id: string; name: string } | null;
+  /** 管理员代管指定用户时传入用户 ID，接口切换到目标用户工作区。 */
+  adminUserId?: string;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const { t } = useI18n();
   const { message } = AntdApp.useApp();
+  const collectionClient = useMemo(() => collectionApiFor(adminUserId), [adminUserId]);
   const [form] = Form.useForm<BasicValues>();
   // 记录弹窗是否曾经打开过：首次挂载时表单尚未挂载，不能调用 form 方法。
   const hasOpenedRef = useRef(false);
@@ -95,11 +85,12 @@ export function CollectionEditModal({
   // 弹窗未打开时表单尚未挂载，传入 undefined 避免触发 useForm 未连接警告。
   const isPublic = Form.useWatch("isPublic", open ? form : undefined) ?? true;
   const allowComment = Form.useWatch("allowComment", open ? form : undefined) ?? true;
+  const enabledLocked = Boolean(detail?.enabled) && !adminUserId;
 
   useEffect(() => {
     if (!open || !collection) return;
     let active = true;
-    void collectionApi
+    void collectionClient
       .get(collection.id)
       .then((data) => {
         if (!active) return;
@@ -117,7 +108,7 @@ export function CollectionEditModal({
     return () => {
       active = false;
     };
-  }, [collection, form, message, open]);
+  }, [collection, collectionClient, form, message, open]);
 
   // 关闭动画结束后再清空父子表数据，避免关闭过程中内容立即消失。
   useEffect(() => {
@@ -151,7 +142,7 @@ export function CollectionEditModal({
     if (!open || !collection) return;
     setItemsLoading(true);
     try {
-      const result = await collectionApi.items(collection.id, {
+      const result = await collectionClient.items(collection.id, {
         search: itemSearch || undefined,
         category: itemCategory === "all" ? undefined : itemCategory,
         page: itemPage,
@@ -164,7 +155,7 @@ export function CollectionEditModal({
     } finally {
       setItemsLoading(false);
     }
-  }, [collection, itemCategory, itemPage, itemPageSize, itemSearch, message, open]);
+  }, [collection, collectionClient, itemCategory, itemPage, itemPageSize, itemSearch, message, open]);
 
   useEffect(() => {
     void loadItems();
@@ -174,12 +165,15 @@ export function CollectionEditModal({
     if (!open || !addOpen || !collection) return;
     setCandidateLoading(true);
     try {
-      const result = await applicationApi.list({
+      const params = {
         search: candidateSearch || undefined,
         category: candidateCategory,
         page: candidatePage,
         pageSize: candidatePageSize,
-      });
+      };
+      const result = adminUserId
+        ? await adminApi.applications(adminUserId, params)
+        : await applicationApi.list(params);
       setCandidates(result.items);
       setCandidateTotal(result.total);
     } catch (error) {
@@ -187,7 +181,7 @@ export function CollectionEditModal({
     } finally {
       setCandidateLoading(false);
     }
-  }, [addOpen, candidateCategory, candidatePage, candidatePageSize, candidateSearch,
+  }, [addOpen, adminUserId, candidateCategory, candidatePage, candidatePageSize, candidateSearch,
     collection, message, open]);
 
   useEffect(() => {
@@ -199,8 +193,7 @@ export function CollectionEditModal({
     try {
       const values = await form.validateFields();
       setSaving(true);
-      const updated = await collectionApi.update(collection.id, {
-        requestId,
+      const updated = await collectionClient.update(collection.id, {
         name: values.name.trim(),
         // 本地墙上时间，避免后端 LocalDateTime 丢弃 Z 后有效期整体偏移。
         startAt: values.range[0].format("YYYY-MM-DDTHH:mm:ss"),
@@ -209,7 +202,7 @@ export function CollectionEditModal({
         password: values.isPublic ? undefined : values.password,
         allowComment: values.allowComment,
         allowAnonymousComment: values.allowComment && values.allowAnonymousComment,
-      });
+      }, requestId);
       setDetail(updated);
       // 成功后为下一次修改准备新的请求 ID；失败重试仍沿用当前 ID。
       setRequestId(uuidv4());
@@ -225,9 +218,9 @@ export function CollectionEditModal({
   };
 
   const removeItem = async (item: ApplicationCollectionItem) => {
-    if (!collection || detail?.enabled) return;
+    if (!collection || enabledLocked) return;
     try {
-      await collectionApi.removeItem(collection.id, item.id);
+      await collectionClient.removeItem(collection.id, item.id);
       message.success(t("collection.itemRemoved"));
       // 当前页删空后回退一页，避免停留在空页。
       if (items.length === 1 && itemPage > 1) {
@@ -269,7 +262,7 @@ export function CollectionEditModal({
     }
     setAdding(true);
     try {
-      await collectionApi.addItems(collection.id, selectedCandidateKeys);
+      await collectionClient.addItems(collection.id, selectedCandidateKeys);
       message.success(t("collection.itemsAdded", { count: selectedCandidateKeys.length }));
       closeAdd();
       await loadItems();
@@ -320,7 +313,7 @@ export function CollectionEditModal({
       fixed: "right",
       render: (_, item) => (
         <Tooltip
-          title={detail?.enabled ? t("share.manage.enabledLocked") : t("common.delete")}
+          title={enabledLocked ? t("share.manage.enabledLocked") : t("common.delete")}
         >
           <span className="table-action-wrap">
             <Popconfirm
@@ -328,14 +321,14 @@ export function CollectionEditModal({
               okText={t("common.delete")}
               cancelText={t("common.cancel")}
               onConfirm={() => void removeItem(item)}
-              disabled={Boolean(detail?.enabled)}
+              disabled={enabledLocked}
             >
               <Button
                 size="small"
                 type="text"
                 danger
                 icon={<DeleteOutlined />}
-                disabled={Boolean(detail?.enabled)}
+                disabled={enabledLocked}
               />
             </Popconfirm>
           </span>
@@ -490,7 +483,7 @@ export function CollectionEditModal({
           </Button>
         </div>
 
-        <Table
+        <ResponsiveTable
           rowKey="id"
           size="small"
           className="ledger-table"
@@ -504,6 +497,7 @@ export function CollectionEditModal({
             pageSize: itemPageSize,
             total: itemTotal,
             showSizeChanger: true,
+            showQuickJumper: true,
             pageSizeOptions: [10, 20, 50],
             onChange: (page, size) => {
               if (size !== itemPageSize) {
@@ -568,7 +562,7 @@ export function CollectionEditModal({
             {t("collection.selectedCount", { count: selectedCandidateKeys.length })}
           </Tag>
         </div>
-        <Table
+        <ResponsiveTable
           rowKey="id"
           size="small"
           className="ledger-table"
@@ -584,6 +578,7 @@ export function CollectionEditModal({
             pageSize: candidatePageSize,
             total: candidateTotal,
             showSizeChanger: true,
+            showQuickJumper: true,
             pageSizeOptions: [10, 20, 50],
             onChange: (page, size) => {
               if (size !== candidatePageSize) {

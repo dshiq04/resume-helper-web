@@ -7,9 +7,9 @@ import {
   LikeOutlined,
   UserOutlined,
 } from "@ant-design/icons";
-import Comment from "@ant-design/compatible/es/comment";
 import dayjs from "dayjs";
 import { useNavigate } from "react-router-dom";
+import { CommentItem } from "./CommentItem";
 import { jobFairPublicApi } from "../api/jobFairs";
 import { visitorId as getVisitorId } from "../api/share";
 import type { JobFairComment } from "../api/types";
@@ -138,7 +138,7 @@ export function JobFairCommentSection({
   };
 
   const renderComment = (comment: JobFairComment, replyToName?: string) => (
-    <Comment
+    <CommentItem
       key={comment.id}
       author={
         <span className="share-comment-author">

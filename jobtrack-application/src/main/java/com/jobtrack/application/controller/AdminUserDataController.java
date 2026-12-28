@@ -4,7 +4,11 @@ import com.jobtrack.common.api.Result;
 
 import com.jobtrack.application.pojo.po.ApplicationRecord;
 import com.jobtrack.application.pojo.po.Resume;
+import com.jobtrack.application.pojo.dto.ApplicationCollectionItemAddDTO;
+import com.jobtrack.application.pojo.dto.ApplicationCollectionUpdateDTO;
 import com.jobtrack.application.pojo.dto.ApplicationDTO;
+import com.jobtrack.application.pojo.dto.ApplicationHistoryAppendDTO;
+import com.jobtrack.application.pojo.dto.WeeklyGoalDTO;
 import com.jobtrack.application.pojo.dto.ApplicationUpdateDTO;
 import com.jobtrack.application.pojo.dto.IdsDTO;
 import com.jobtrack.application.pojo.dto.JobFairCompanyCreateDTO;
@@ -17,7 +21,19 @@ import com.jobtrack.application.pojo.dto.PendingEventDTO;
 import com.jobtrack.application.pojo.dto.PendingEventUpdateDTO;
 import com.jobtrack.application.pojo.dto.ResumeUpdateDTO;
 import com.jobtrack.application.pojo.dto.ShareLinkUpdateDTO;
+import com.jobtrack.system.pojo.dto.UserResumeCreateDTO;
+import com.jobtrack.system.pojo.dto.UserResumeUpdateDTO;
+import com.jobtrack.system.pojo.vo.UserResumeSummaryVO;
+import com.jobtrack.system.pojo.vo.UserResumeVO;
+import com.jobtrack.system.security.AuthPrincipal;
+import com.jobtrack.system.service.UserResumeService;
+import com.jobtrack.application.pojo.vo.ApplicationCollectionItemVO;
+import com.jobtrack.application.pojo.vo.ApplicationCollectionVO;
 import com.jobtrack.application.pojo.vo.ApplicationSuggestVO;
+import com.jobtrack.application.pojo.vo.DailyStatsVO;
+import com.jobtrack.application.pojo.vo.EnhancedStatsVO;
+import com.jobtrack.application.pojo.vo.FunnelVO;
+import com.jobtrack.application.pojo.vo.GoalVO;
 import com.jobtrack.application.pojo.vo.HistoryVO;
 import com.jobtrack.application.pojo.vo.JobFairCompanyVO;
 import com.jobtrack.application.pojo.vo.JobFairShareVO;
@@ -29,12 +45,21 @@ import com.jobtrack.application.pojo.vo.ShareLinkDetailVO;
 import com.jobtrack.application.pojo.vo.ShareLinkInfoVO;
 import com.jobtrack.application.pojo.vo.ShareLinkManageVO;
 import com.jobtrack.application.pojo.vo.ShareLinkVO;
+import com.jobtrack.application.pojo.vo.StatsVO;
+import com.jobtrack.application.pojo.vo.TrashItemVO;
+import com.jobtrack.application.pojo.vo.UserNotificationDetailVO;
+import com.jobtrack.application.pojo.vo.UserNotificationVO;
+import com.jobtrack.application.pojo.vo.YearListVO;
+import com.jobtrack.application.service.ApplicationCollectionService;
 import com.jobtrack.application.service.ApplicationService;
 import com.jobtrack.application.service.JobFairService;
 import com.jobtrack.application.service.JobFairShareService;
+import com.jobtrack.application.service.NotificationService;
 import com.jobtrack.application.service.PendingEventService;
 import com.jobtrack.application.service.ResumeService;
 import com.jobtrack.application.service.ShareLinkService;
+import com.jobtrack.application.service.StatsService;
+import com.jobtrack.application.service.TrashService;
 import com.jobtrack.common.api.PageResult;
 import com.jobtrack.common.context.TenantContext;
 import com.jobtrack.common.exception.BusinessException;
@@ -77,7 +102,7 @@ import java.util.function.Supplier;
  * 复用现有的投递 / 简历 / 招聘会查询逻辑，返回结果不会串到管理员自己的工作区。</p>
  */
 @Tag(name = "管理后台-用户数据代管", description = """
-        管理员以目标用户身份访问其业务数据：投递台账、状态时间线、分享链接、待处理事项、简历库与招聘会，
+        管理员以目标用户身份访问其业务数据：投递台账、状态时间线、分享链接、待处理事项、简历库、简历集与招聘会，
         路径统一以 /api/admin/users/{userId} 开头。
 
         实现方式：请求默认携带管理员自己的租户上下文，这里临时切换到目标用户的租户，
@@ -99,6 +124,11 @@ public class AdminUserDataController {
     private final PendingEventService pendingEventService;
     private final JobFairService jobFairService;
     private final JobFairShareService jobFairShareService;
+    private final UserResumeService userResumeService;
+    private final NotificationService notificationService;
+    private final ApplicationCollectionService applicationCollectionService;
+    private final StatsService statsService;
+    private final TrashService trashService;
 
     @Operation(summary = "查询用户投递列表", operationId = "listUserApplications", description = """
             管理员分页查看指定用户的投递台账，筛选与排序规则与本人端完全一致
@@ -196,14 +226,30 @@ public class AdminUserDataController {
             @Parameter(description = "投递记录 ID", required = true)
             @PathVariable String applicationId,
             @Parameter(description = "补录内容：status 目标状态，changedAt 到达时间（可留空）", required = true)
-            @RequestBody Map<String, String> body) {
+            @Valid @RequestBody ApplicationHistoryAppendDTO body) {
         SysUser user = requireUser(userId);
         return Result.success(inTenant(user.getTenantId(), () -> {
             List<com.jobtrack.application.pojo.vo.ApplicationChangeVO> items =
                     applicationService.appendHistory(applicationId,
-                            body.get("status"), body.get("changedAt"));
+                            body.getStatus(), body.getChangedAt());
             return Map.of("items", items);
         }));
+    }
+
+    /** 管理员代目标用户删除一条时间线记录。 */
+    @Operation(summary = "代用户删除时间线记录", operationId = "deleteUserApplicationHistory", description = """
+            管理员代目标用户删除指定时间线记录；删除当前状态节点时按剩余时间线回退投递状态。""")
+    @DeleteMapping("/applications/{applicationId}/history/{changeId}")
+    public Result<HistoryVO> deleteApplicationHistory(
+            @Parameter(description = "目标用户 ID", required = true)
+            @PathVariable String userId,
+            @Parameter(description = "投递记录 ID", required = true)
+            @PathVariable String applicationId,
+            @Parameter(description = "时间线记录 ID", required = true)
+            @PathVariable String changeId) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> applicationService.deleteHistory(applicationId, changeId)));
     }
 
     /** 管理员代目标用户修改投递。 */
@@ -248,13 +294,60 @@ public class AdminUserDataController {
     /** 管理员查看目标用户生成的全部分享链接。 */
     @Operation(summary = "查询用户分享链接", operationId = "listUserShareLinks", description = """
             管理员查看目标用户生成的全部分享链接（含投递摘要与赞/踩/评论计数），
-            用于排查分享异常与处理举报。""")
+            用于排查分享异常与处理举报。支持按关键字搜索企业名称 / 投递集名称以及状态、类型筛选。""")
     @GetMapping("/share-links")
-    public Result<List<ShareLinkManageVO>> shareLinks(
+    public Result<PageResult<ShareLinkManageVO>> shareLinks(
             @Parameter(description = "目标用户 ID", required = true)
-            @PathVariable String userId) {
+            @PathVariable String userId,
+            @Parameter(description = "页码，从 1 开始", example = "1")
+            @RequestParam(defaultValue = "1") int page,
+            @Parameter(description = "每页条数，最大 100", example = "10")
+            @RequestParam(defaultValue = "10") int pageSize,
+            @Parameter(description = "关键字：按企业名称 / 投递集名称分词搜索")
+            @RequestParam(required = false) String search,
+            @Parameter(description = "状态筛选：enabled 启用中 / disabled 已关闭")
+            @RequestParam(required = false) String status,
+            @Parameter(description = "类型筛选：application 投递分享 / collection 投递集")
+            @RequestParam(required = false) String type) {
         SysUser user = requireUser(userId);
-        return Result.success(inTenant(user.getTenantId(), shareLinkService::listAll));
+        return Result.success(inTenant(user.getTenantId(),
+                () -> shareLinkService.listAll(page, pageSize, search, status, type)));
+    }
+
+    @Operation(summary = "代用户批量关闭分享链接", operationId = "batchCloseUserShareLinks",
+            description = "单事务批量关闭目标用户的分享链接。")
+    @PostMapping("/share-links/batch-close")
+    public Result<Map<String, Object>> batchCloseShareLinks(
+            @PathVariable String userId,
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
+            @Valid @RequestBody IdsDTO request) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> shareLinkService.batchRevoke(request.getIds(), requestId)));
+    }
+
+    @Operation(summary = "代用户批量重新开启分享链接", operationId = "batchReopenUserShareLinks",
+            description = "单事务批量重新开启目标用户的分享链接。")
+    @PostMapping("/share-links/batch-reopen")
+    public Result<Map<String, Object>> batchReopenShareLinks(
+            @PathVariable String userId,
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
+            @Valid @RequestBody IdsDTO request) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> shareLinkService.batchReopen(request.getIds(), requestId)));
+    }
+
+    @Operation(summary = "代用户批量删除分享链接", operationId = "batchDeleteUserShareLinks",
+            description = "单事务批量删除目标用户的分享链接；管理员不受启用状态限制，级联清理关联数据。")
+    @PostMapping("/share-links/batch-delete")
+    public Result<Map<String, Object>> batchDeleteShareLinks(
+            @PathVariable String userId,
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
+            @Valid @RequestBody IdsDTO request) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> shareLinkService.batchDeleteAsAdmin(request.getIds(), requestId)));
     }
 
     /** 管理员代目标用户修改分享链接（有效期、公开方式、评论开关、启用状态）。 */
@@ -267,10 +360,11 @@ public class AdminUserDataController {
             @PathVariable String userId,
             @Parameter(description = "分享链接 uuid", required = true)
             @PathVariable String uuid,
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
             @Valid @RequestBody ShareLinkUpdateDTO request) {
         SysUser user = requireUser(userId);
         return Result.success(inTenant(user.getTenantId(),
-                () -> shareLinkService.update(uuid, request)));
+                () -> shareLinkService.updateAsAdmin(uuid, request, requestId)));
     }
 
     /** 管理员代目标用户关闭分享链接。 */
@@ -282,27 +376,29 @@ public class AdminUserDataController {
             @Parameter(description = "目标用户 ID", required = true)
             @PathVariable String userId,
             @Parameter(description = "分享链接 uuid", required = true)
-            @PathVariable String uuid) {
+            @PathVariable String uuid,
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId) {
         SysUser user = requireUser(userId);
         return Result.success(inTenant(user.getTenantId(), () -> {
-            shareLinkService.revoke(uuid);
+            shareLinkService.revoke(uuid, requestId);
             return Map.of("revoked", 1);
         }));
     }
 
-    /** 管理员代目标用户删除已关闭的分享链接。 */
+    /** 管理员代目标用户删除分享链接（不受启用状态限制）。 */
     @Operation(summary = "代用户删除分享链接", operationId = "deleteUserShareLink", description = """
-            管理员代目标用户删除已关闭的分享链接。硬删除：连带评论与赞踩记录一并清除，
-            并清理 Redis 门禁缓存；链接未关闭时不允许直接删除。""")
+            管理员代目标用户删除分享链接，不受链接启用状态限制。硬删除：连带评论、赞踩记录、
+            投递集子项一并清除，并清理 Redis 门禁缓存。""")
     @DeleteMapping("/share-links/{uuid}")
     public Result<Map<String, Object>> deleteShareLink(
             @Parameter(description = "目标用户 ID", required = true)
             @PathVariable String userId,
             @Parameter(description = "分享链接 uuid", required = true)
-            @PathVariable String uuid) {
+            @PathVariable String uuid,
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId) {
         SysUser user = requireUser(userId);
         return Result.success(inTenant(user.getTenantId(), () -> {
-            shareLinkService.delete(uuid);
+            shareLinkService.deleteAsAdmin(uuid, requestId);
             return Map.of("deleted", 1);
         }));
     }
@@ -368,10 +464,11 @@ public class AdminUserDataController {
     public Result<PendingEventVO> createPendingEvent(
             @Parameter(description = "目标用户 ID", required = true)
             @PathVariable String userId,
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
             @Valid @RequestBody PendingEventDTO request) {
         SysUser user = requireUser(userId);
         return Result.success(inTenant(user.getTenantId(),
-                () -> pendingEventService.create(request)));
+                () -> pendingEventService.create(request, requestId)));
     }
 
     /** 管理员查看目标用户的待处理事项详情。 */
@@ -398,10 +495,11 @@ public class AdminUserDataController {
             @PathVariable String userId,
             @Parameter(description = "待处理事项编号", required = true)
             @PathVariable String eventId,
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
             @Valid @RequestBody PendingEventUpdateDTO request) {
         SysUser user = requireUser(userId);
         return Result.success(inTenant(user.getTenantId(),
-                () -> pendingEventService.update(eventId, request)));
+                () -> pendingEventService.update(eventId, request, requestId)));
     }
 
     /** 管理员代目标用户删除待处理事项。 */
@@ -412,10 +510,11 @@ public class AdminUserDataController {
             @Parameter(description = "目标用户 ID", required = true)
             @PathVariable String userId,
             @Parameter(description = "待处理事项编号", required = true)
-            @PathVariable String eventId) {
+            @PathVariable String eventId,
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId) {
         SysUser user = requireUser(userId);
         return Result.success(inTenant(user.getTenantId(), () -> {
-            pendingEventService.delete(eventId);
+            pendingEventService.delete(eventId, requestId);
             return Map.of("deleted", 1);
         }));
     }
@@ -495,7 +594,7 @@ public class AdminUserDataController {
             @PathVariable String userId,
             @Parameter(description = "简历 ID", required = true)
             @PathVariable String resumeId,
-            @RequestBody ResumeUpdateDTO request) {
+            @Valid @RequestBody ResumeUpdateDTO request) {
         SysUser user = requireUser(userId);
         return Result.success(inTenant(user.getTenantId(), () -> resumeService.update(resumeId, request)));
     }
@@ -541,6 +640,76 @@ public class AdminUserDataController {
         response.getOutputStream().write(file.content());
     }
 
+    /** 管理员查看目标用户的结构化简历（简历集）列表。 */
+    @Operation(summary = "查询用户简历集列表", operationId = "listUserResumeSets", description = """
+            管理员查看目标用户的简历集摘要列表（结构化个人简历），规则与本人端「个人简历」完全一致：
+            同一账号可保存多份命名简历，每份独立维护内容与公开主页展示开关。""")
+    @GetMapping("/resume-sets")
+    public Result<List<UserResumeSummaryVO>> resumeSets(
+            @Parameter(description = "目标用户 ID", required = true)
+            @PathVariable String userId) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> userResumeService.list(asUserPrincipal(user))));
+    }
+
+    @Operation(summary = "代用户新建简历集简历", operationId = "createUserResumeSet", description = """
+            管理员代目标用户在简历集中新建一份命名简历，可携带初始内容；
+            新简历默认不展示在公开个人主页，需要再打开对应简历的展示开关。""")
+    @PostMapping("/resume-sets")
+    public Result<UserResumeVO> createResumeSet(
+            @Parameter(description = "目标用户 ID", required = true)
+            @PathVariable String userId,
+            @Valid @RequestBody UserResumeCreateDTO request) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> userResumeService.create(asUserPrincipal(user), request)));
+    }
+
+    @Operation(summary = "查询用户简历集详情", operationId = "getUserResumeSet", description = """
+            管理员读取目标用户简历集中指定简历的完整表单内容与展示状态。""")
+    @GetMapping("/resume-sets/{resumeId}")
+    public Result<UserResumeVO> resumeSet(
+            @Parameter(description = "目标用户 ID", required = true)
+            @PathVariable String userId,
+            @Parameter(description = "简历记录 ID", required = true)
+            @PathVariable String resumeId) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> userResumeService.detail(asUserPrincipal(user), resumeId)));
+    }
+
+    @Operation(summary = "代用户修改简历集简历", operationId = "updateUserResumeSet", description = """
+            管理员按需修改目标用户简历集中的指定简历：修改名称、切换公开主页展示开关或保存完整表单内容；
+            同一账号可同时展示多份简历，变更后会清理目标用户租户下的结构化简历缓存。""")
+    @PutMapping("/resume-sets/{resumeId}")
+    public Result<UserResumeVO> updateResumeSet(
+            @Parameter(description = "目标用户 ID", required = true)
+            @PathVariable String userId,
+            @Parameter(description = "简历记录 ID", required = true)
+            @PathVariable String resumeId,
+            @Valid @RequestBody UserResumeUpdateDTO request) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> userResumeService.update(asUserPrincipal(user), resumeId, request)));
+    }
+
+    @Operation(summary = "代用户删除简历集简历", operationId = "deleteUserResumeSet", description = """
+            管理员删除目标用户简历集中的指定简历及其内容，并清理目标用户租户下的结构化简历缓存；
+            删除后不可恢复。""")
+    @DeleteMapping("/resume-sets/{resumeId}")
+    public Result<Map<String, Object>> deleteResumeSet(
+            @Parameter(description = "目标用户 ID", required = true)
+            @PathVariable String userId,
+            @Parameter(description = "简历记录 ID", required = true)
+            @PathVariable String resumeId) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(), () -> {
+            userResumeService.delete(asUserPrincipal(user), resumeId);
+            return Map.of("deleted", true);
+        }));
+    }
+
     @Operation(summary = "查询用户招聘会列表", operationId = "listUserJobFairs", description = """
             管理员分页查看目标用户创建的招聘会，筛选与排序规则与本人端完全一致。
             每条记录附带意向企业数量、实时状态与公开链接启用状态。""")
@@ -562,7 +731,7 @@ public class AdminUserDataController {
             @RequestParam(defaultValue = "10") int pageSize) {
         SysUser user = requireUser(userId);
         return Result.success(inTenant(user.getTenantId(), () -> jobFairService.list(
-                search, province, city, district, page, pageSize)));
+                search, province, city, district, null, page, pageSize)));
     }
 
     @Operation(summary = "查询用户招聘会详情", operationId = "getUserJobFair", description = """
@@ -760,6 +929,206 @@ public class AdminUserDataController {
                         jobFairId, Boolean.TRUE.equals(request.getEnabled()), requestId)));
     }
 
+    @Operation(summary = "管理员查看用户投递集详情", operationId = "getUserApplicationCollection")
+    @GetMapping("/application-collections/{collectionId}")
+    public Result<ApplicationCollectionVO> applicationCollection(
+            @PathVariable String userId, @PathVariable String collectionId) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> applicationCollectionService.get(collectionId)));
+    }
+
+    @Operation(summary = "管理员修改用户投递集", operationId = "updateUserApplicationCollection",
+            description = "管理员代目标用户修改投递集，不受分享链接启用状态限制。")
+    @PutMapping("/application-collections/{collectionId}")
+    public Result<ApplicationCollectionVO> updateApplicationCollection(
+            @PathVariable String userId,
+            @PathVariable String collectionId,
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
+            @Valid @RequestBody ApplicationCollectionUpdateDTO request) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> applicationCollectionService.updateAsAdmin(collectionId, request, requestId)));
+    }
+
+    @Operation(summary = "管理员查看用户投递集子项", operationId = "listUserApplicationCollectionItems")
+    @GetMapping("/application-collections/{collectionId}/items")
+    public Result<PageResult<ApplicationCollectionItemVO>> applicationCollectionItems(
+            @PathVariable String userId,
+            @PathVariable String collectionId,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String category,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "10") int pageSize) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> applicationCollectionService.items(
+                        collectionId, search, category, page, pageSize)));
+    }
+
+    @Operation(summary = "管理员向用户投递集新增投递", operationId = "addUserApplicationCollectionItems")
+    @PostMapping("/application-collections/{collectionId}/items")
+    public Result<Map<String, Object>> addApplicationCollectionItems(
+            @PathVariable String userId,
+            @PathVariable String collectionId,
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
+            @Valid @RequestBody ApplicationCollectionItemAddDTO request) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(), () ->
+                Map.of("added", applicationCollectionService.addItems(
+                        collectionId, request, requestId))));
+    }
+
+    @Operation(summary = "管理员从用户投递集移除投递", operationId = "removeUserApplicationCollectionItem",
+            description = "管理员代目标用户移除投递集子项，不受分享链接启用状态限制。")
+    @DeleteMapping("/application-collections/{collectionId}/items/{itemId}")
+    public Result<Map<String, Object>> removeApplicationCollectionItem(
+            @PathVariable String userId,
+            @PathVariable String collectionId,
+            @PathVariable String itemId,
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(), () -> {
+            applicationCollectionService.removeItemAsAdmin(collectionId, itemId, requestId);
+            return Map.of("deleted", 1);
+        }));
+    }
+
+    @Operation(summary = "管理员查询用户投递年度列表", operationId = "listUserApplicationYears")
+    @GetMapping("/applications/years")
+    public Result<YearListVO> applicationYears(@PathVariable String userId) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(), () -> applicationService.years()));
+    }
+
+    @Operation(summary = "管理员查看用户统计分析概览", operationId = "getUserStats")
+    @GetMapping("/stats")
+    public Result<StatsVO> stats(
+            @PathVariable String userId,
+            @RequestParam(required = false) String from,
+            @RequestParam(required = false) String to,
+            @RequestParam(required = false) Integer year) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(), () -> statsService.stats(from, to, year)));
+    }
+
+    @Operation(summary = "管理员查看用户按天投递趋势", operationId = "getUserDailyStats")
+    @GetMapping("/stats/daily")
+    public Result<DailyStatsVO> dailyStats(
+            @PathVariable String userId,
+            @RequestParam(required = false) String from,
+            @RequestParam(required = false) String to,
+            @RequestParam(required = false) Integer year) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(), () -> statsService.daily(from, to, year)));
+    }
+
+    @Operation(summary = "管理员查看用户阶段转化漏斗", operationId = "getUserFunnel")
+    @GetMapping("/stats/funnel")
+    public Result<FunnelVO> funnel(
+            @PathVariable String userId,
+            @RequestParam(required = false) String from,
+            @RequestParam(required = false) String to,
+            @RequestParam(required = false) Integer year) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(), () -> statsService.funnel(from, to, year)));
+    }
+
+    @Operation(summary = "管理员查看用户增强统计", operationId = "getUserEnhancedStats")
+    @GetMapping("/stats/enhanced")
+    public Result<EnhancedStatsVO> enhanced(
+            @PathVariable String userId,
+            @RequestParam(required = false) String from,
+            @RequestParam(required = false) String to,
+            @RequestParam(required = false) Integer year) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(), () -> statsService.enhanced(from, to, year)));
+    }
+
+    @Operation(summary = "管理员查询用户周投递目标", operationId = "getUserWeeklyGoal")
+    @GetMapping("/stats/goal")
+    public Result<GoalVO> goal(@PathVariable String userId) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(), () -> statsService.weeklyGoal(null)));
+    }
+
+    @Operation(summary = "管理员设置用户周投递目标", operationId = "updateUserWeeklyGoal")
+    @PutMapping("/stats/goal")
+    public Result<GoalVO> updateGoal(
+            @PathVariable String userId,
+            @Valid @RequestBody(required = false) WeeklyGoalDTO request) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(), () ->
+                statsService.weeklyGoal(request == null ? null : request.getWeeklyGoal())));
+    }
+
+    @Operation(summary = "管理员查看用户回收站", operationId = "listUserTrash")
+    @GetMapping("/trash")
+    public Result<PageResult<TrashItemVO>> trash(
+            @PathVariable String userId,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "10") int pageSize) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(), () -> trashService.list(page, pageSize)));
+    }
+
+    @Operation(summary = "管理员恢复用户回收站投递", operationId = "restoreUserTrashItem")
+    @PostMapping("/trash/{trashId}/restore")
+    public Result<ApplicationRecord> restoreTrash(
+            @PathVariable String userId, @PathVariable String trashId) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(), () -> trashService.restore(trashId)));
+    }
+
+    @Operation(summary = "管理员永久删除用户回收站投递", operationId = "deleteUserTrashItem")
+    @DeleteMapping("/trash/{trashId}")
+    public Result<Map<String, Object>> deleteTrash(
+            @PathVariable String userId, @PathVariable String trashId) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> Map.of("deleted", trashService.delete(trashId))));
+    }
+
+    @Operation(summary = "管理员清空用户回收站", operationId = "emptyUserTrash")
+    @DeleteMapping("/trash")
+    public Result<Map<String, Object>> emptyTrash(@PathVariable String userId) {
+        SysUser user = requireUser(userId);
+        return Result.success(inTenant(user.getTenantId(),
+                () -> Map.of("deleted", trashService.empty())));
+    }
+
+    @Operation(summary = "查询用户端通知列表", operationId = "listUserNotifications", description = """
+            管理员分页查看指定用户收到的通知：规则与用户端通知中心一致，
+            search 按标题使用 ngram 分词检索，status 支持 READ / UNREAD 筛选。""")
+    @GetMapping("/notifications")
+    public Result<PageResult<UserNotificationVO>> notifications(
+            @Parameter(description = "目标用户 ID", required = true)
+            @PathVariable String userId,
+            @Parameter(description = "页码，从 1 开始", example = "1")
+            @RequestParam(defaultValue = "1") int page,
+            @Parameter(description = "每页条数，最大 100", example = "10")
+            @RequestParam(defaultValue = "10") int pageSize,
+            @Parameter(description = "按通知标题分词搜索") @RequestParam(required = false) String search,
+            @Parameter(description = "阅读状态筛选：READ / UNREAD，空表示全部")
+            @RequestParam(required = false) String status) {
+        SysUser user = requireUser(userId);
+        return Result.success(notificationService.pageForUser(
+                asUserPrincipal(user), page, pageSize, search, status));
+    }
+
+    @Operation(summary = "查询用户端通知详情", operationId = "getUserNotificationDetail", description = """
+            管理员查看指定用户的一条通知详情（按该用户的阅读状态返回）。""")
+    @GetMapping("/notifications/{notificationId}")
+    public Result<UserNotificationDetailVO> notificationDetail(
+            @Parameter(description = "目标用户 ID", required = true)
+            @PathVariable String userId,
+            @Parameter(description = "通知 ID", required = true)
+            @PathVariable String notificationId) {
+        SysUser user = requireUser(userId);
+        return Result.success(notificationService.detailForUser(
+                notificationId, asUserPrincipal(user)));
+    }
+
     private record ResumeDownload(String fileName, String contentType, byte[] content) {
     }
 
@@ -769,6 +1138,12 @@ public class AdminUserDataController {
             throw BusinessException.notFound(ErrorCodes.USER_NOT_FOUND, "用户不存在");
         }
         return user;
+    }
+
+    /** 以目标用户身份调用业务服务，确保归属校验与缓存 key 都落在目标用户名下。 */
+    private AuthPrincipal asUserPrincipal(SysUser user) {
+        return new AuthPrincipal(user.getId(), user.getTenantId(), user.getUsername(),
+                user.getDisplayName(), user.getRole(), null);
     }
 
     private <T> T inTenant(String tenantId, Supplier<T> action) {

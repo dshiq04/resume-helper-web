@@ -30,6 +30,13 @@ public class JobFairCompanyPosition {
     @JsonIgnore
     private String tenantId;
 
+    @Schema(description = "类型：normal 普通招聘会 / private 私人投递", example = "normal")
+    private String type;
+
+    @Schema(description = "是否已投递：true 投递完毕，false 未投递（默认）", example = "false")
+    @TableField("is_faired")
+    private Boolean isFaired;
+
     @Schema(description = "所属招聘会 ID，关联 job_fair.id", example = "1853216789901234570")
     @TableField("job_fair_id")
     private String jobFairId;

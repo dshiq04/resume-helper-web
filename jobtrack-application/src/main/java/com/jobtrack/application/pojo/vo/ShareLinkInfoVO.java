@@ -1,6 +1,5 @@
 package com.jobtrack.application.pojo.vo;
 
-import com.jobtrack.application.pojo.po.ApplicationCollection;
 import com.jobtrack.application.pojo.po.ApplicationRecord;
 import com.jobtrack.application.pojo.po.ShareLink;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -71,13 +70,12 @@ public class ShareLinkInfoVO {
         return vo;
     }
 
-    public static ShareLinkInfoVO ofCollection(ShareLink link, ApplicationCollection collection,
-                                               long itemCount) {
+    public static ShareLinkInfoVO ofCollection(ShareLink link, long itemCount) {
         ShareLinkInfoVO vo = base(link);
-        if (collection != null) {
-            vo.setCollectionName(collection.getName());
-            vo.setCompanyName(collection.getName());
-            vo.setPosition(collection.getName());
+        if (link.getName() != null) {
+            vo.setCollectionName(link.getName());
+            vo.setCompanyName(link.getName());
+            vo.setPosition(link.getName());
         }
         vo.setCollectionItemCount(itemCount);
         return vo;
@@ -89,7 +87,8 @@ public class ShareLinkInfoVO {
         vo.setShareType(link.getShareType() == null
                 ? ShareLink.TYPE_APPLICATION : link.getShareType());
         vo.setApplicationId(link.getApplicationId());
-        vo.setCollectionId(link.getCollectionId());
+        vo.setCollectionId(ShareLink.TYPE_COLLECTION.equals(link.getShareType())
+                ? link.getId() : null);
         vo.setShareUuid(link.getShareUuid());
         vo.setIsPublic(link.getIsPublic());
         vo.setPassword(link.getPassword());

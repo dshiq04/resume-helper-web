@@ -67,7 +67,6 @@ export function ApplicationCards(props: Props) {
           </div>
 
           <div className="application-card-meta">
-            <StatusChip status={record.status} compact />
             <span className="muted">
               {record.channel || "—"}
               {record.city ? ` · ${record.city}` : ""}

@@ -30,6 +30,13 @@ public class JobFairVO {
     @Schema(description = "招聘会 ID", example = "1853216789901234570")
     private String id;
 
+    @Schema(description = "类型：normal 普通招聘会 / private 私人投递", example = "normal")
+    private String type;
+
+    @Schema(description = "关联分享链接 UUID；招聘会尚未生成链接时为空",
+            accessMode = Schema.AccessMode.READ_ONLY)
+    private String shareUuid;
+
     @Schema(description = "招聘会名称", example = "2027 届秋季校园招聘会")
     private String name;
 
@@ -114,6 +121,8 @@ public class JobFairVO {
                                List<JobFairCompanyVO> companies) {
         JobFairVO vo = new JobFairVO();
         vo.setId(fair.getId());
+        vo.setType(fair.getType() == null
+                ? com.jobtrack.application.pojo.po.JobFair.TYPE_NORMAL : fair.getType());
         vo.setName(fair.getName());
         vo.setProvince(fair.getProvince());
         vo.setCity(fair.getCity());

@@ -45,6 +45,7 @@ export interface AdminUser {
   role: string;
   status: string;
   enabled: boolean;
+  totpEnabled?: boolean;
   tenantName: string;
   avatarUrl?: string | null;
   permissions: string[];
@@ -64,6 +65,41 @@ export interface AdminUser {
 
 export interface AdminUserPage {
   items: AdminUser[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+/** 后端统一分页结构（PageResult）。 */
+/** 统一 OAuth 2.1 登录/授权页使用的客户端元数据。 */
+export interface OAuthClientInfo {
+  clientId: string;
+  clientName?: string | null;
+  names?: Array<{ locale: string; name: string }>;
+  imageUrl?: string | null;
+  scopes?: string[];
+  requireProofKey?: boolean;
+  requireAuthorizationConsent?: boolean;
+}
+
+/** OAuth 2.1 单点登录会话记录。 */
+export interface SsoSession {
+  id: string;
+  clientId: string;
+  clientName?: string | null;
+  scopes?: string[];
+  ip?: string | null;
+  userAgent?: string | null;
+  createdAt?: string | null;
+  lastUsedAt?: string | null;
+  expiresAt?: string | null;
+  revokedAt?: string | null;
+  active: boolean;
+  status: "ACTIVE" | "REVOKED" | "EXPIRED" | string;
+}
+
+export interface PageResult<T> {
+  items: T[];
   total: number;
   page: number;
   pageSize: number;
@@ -98,9 +134,15 @@ export type OperationType =
   | "PROFILE"
   | "SECURITY"
   | "APPLICATION"
+  | "PENDING_EVENT"
+  | "JOB_FAIR"
+  | "SHARE"
+  | "COLLECTION"
   | "RESUME"
   | "TOKEN"
+  | "STATS"
   | "ACCOUNT"
+  | "MAINTENANCE"
   | "ADMIN"
   | "SYSTEM"
   | "OTHER";
@@ -202,6 +244,20 @@ export interface MaintenancePublicStatus {
   secondsUntilStart?: number;
 }
 
+/** 服务状态页可读的维护记录：不包含操作人信息。 */
+export interface MaintenancePublicRecord {
+  id: string;
+  reason?: string | null;
+  startAt: string;
+  endAt: string;
+  actualStartAt?: string | null;
+  actualEndAt?: string | null;
+  status: MaintenanceRecordStatus | string;
+  endMode?: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
 export interface OnlineUser {
   userId: string;
   tenantId: string;
@@ -253,7 +309,14 @@ export interface UserProfile {
 }
 
 export type TokenScope = "read" | "write" | "readwrite";
-export type TokenResource = "applications" | "resumes" | "statistics" | "profile";
+export type TokenResource =
+  | "dashboard"
+  | "applications"
+  | "resumes"
+  | "job_fairs"
+  | "shares"
+  | "statistics"
+  | "trash";
 
 export interface AccessToken {
   id: string;
@@ -301,7 +364,6 @@ export interface CancelStatus {
 
 export interface AccessTokenInput {
   name?: string;
-  scope: TokenScope;
   resources?: TokenResource[];
   expiresOn?: string | null;
 }
@@ -420,6 +482,8 @@ export interface HistoryItem {
   applicationId: string;
   status: Status;
   changedAt: string;
+  /** 笔试 / 面试出现多轮时由后端返回的轮次编号（从 1 开始）；单轮为空。 */
+  round?: number;
   daysSincePrevious?: number;
   daysInStatus?: number;
 }
@@ -742,6 +806,7 @@ export interface ShareReactionResult {
 export interface Preferences {
   idleLockEnabled: boolean;
   idleLockMinutes: number;
+  browserNotificationEnabled: boolean;
 }
 
 export interface OnlineStatus {
@@ -824,10 +889,11 @@ export interface PendingEvent {
   applicationSynced?: boolean;
   /** 事项关联的投递记录编号，纯手工输入的事项为空。 */
   applicationId?: string;
+  /** 事项关联的投递记录（application_changes）编号。 */
+  applicationChangeId?: string;
 }
 
 export interface PendingEventInput {
-  requestId?: string;
   /**
    * 公司搜索选中的投递记录编号；纯手工输入时不传。
    * 显式传 null 表示解除关联（修改时前端清空联想选中后提交）。
@@ -896,9 +962,15 @@ export interface DashboardData {
 /** 招聘会状态：由后端按服务器时间计算。 */
 export type JobFairStatus = "not_started" | "coming_soon" | "ongoing" | "ended";
 
+/** 招聘会类型：normal 普通招聘会，private 私人投递。 */
+export type JobFairType = "normal" | "private";
+
 /** 招聘会意向岗位：一个企业可维护多个岗位，每个岗位记录工作地点与薪资。 */
 export interface JobFairPosition {
   id?: string;
+  type?: JobFairType;
+  /** 是否投递完毕：私人投递可用。 */
+  isFaired?: boolean;
   position: string;
   location?: string;
   salary?: string;
@@ -910,6 +982,9 @@ export interface JobFairPosition {
 export interface JobFairCompany {
   id: string;
   jobFairId: string;
+  type?: JobFairType;
+  /** 是否投递完毕：私人投递可用。 */
+  isFaired?: boolean;
   companyName: string;
   booth: string;
   industry?: string;
@@ -926,6 +1001,9 @@ export interface JobFairCompany {
 /** 招聘会列表 / 详情：详情接口额外返回 companies 与实时状态。 */
 export interface JobFair {
   id: string;
+  type: JobFairType;
+  /** 关联分享链接 UUID（普通公开链接或私人投递专属链接）。 */
+  shareUuid?: string;
   name: string;
   province: string;
   city: string;
@@ -1010,6 +1088,13 @@ export interface JobFairShareInput {
   password?: string;
   allowComment: boolean;
   allowAnonymousComment: boolean;
+}
+
+/** 从公开招聘会加入私人投递的请求体。 */
+export interface PrivateJobFairCreateInput {
+  shareUuid: string;
+  password?: string;
+  companyIds: string[];
 }
 
 /** 招聘会公开页评论。 */

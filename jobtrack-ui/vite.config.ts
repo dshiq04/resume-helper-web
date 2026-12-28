@@ -16,7 +16,11 @@ export default defineConfig(({ mode }) => {
     resolve: {
       // Ant Design 内部也引用 dayjs。统一指向同一入口，避免开发环境出现两份 dayjs
       // 实例，导致日期组件语言与设置中的语言不同步。
-      alias: [{ find: /^dayjs$/, replacement: "dayjs/dayjs.min.js" }],
+      alias: [
+        { find: /^dayjs$/, replacement: "dayjs/dayjs.min.js" },
+        // 限制 anyview 内部 shiki 全量语言包，只保留常用代码语言。
+        { find: /^shiki$/, replacement: fileURLToPath(new URL("./src/utils/shikiLite.ts", import.meta.url)) },
+      ],
       dedupe: ["dayjs"],
     },
     server: {
@@ -24,7 +28,20 @@ export default defineConfig(({ mode }) => {
       port: 5173,
       strictPort: true,
       proxy: {
+        // AIGC 独立服务（jobtrack-aigc，路由前缀 /api/aigc），优先于 /api 匹配。
+        "/api/aigc": {
+          target: env.VITE_AIGC_API_PROXY_TARGET || "http://127.0.0.1:18090",
+          changeOrigin: true,
+        },
         "/api": {
+          target: env.VITE_API_PROXY_TARGET || "http://127.0.0.1:18080",
+          changeOrigin: true,
+        },
+        "/oauth2": {
+          target: env.VITE_API_PROXY_TARGET || "http://127.0.0.1:18080",
+          changeOrigin: true,
+        },
+        "/.well-known": {
           target: env.VITE_API_PROXY_TARGET || "http://127.0.0.1:18080",
           changeOrigin: true,
         },

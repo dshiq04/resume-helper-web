@@ -1,5 +1,6 @@
 package com.jobtrack.system.controller;
 
+import com.jobtrack.common.api.PageResult;
 import com.jobtrack.common.api.Result;
 
 import com.jobtrack.system.pojo.dto.AccessTokenCreateDTO;
@@ -8,6 +9,7 @@ import com.jobtrack.system.pojo.dto.AdminStatusDTO;
 import com.jobtrack.system.pojo.dto.AdminUserUpdateDTO;
 import com.jobtrack.system.pojo.dto.ContactUpdateDTO;
 import com.jobtrack.system.pojo.dto.EncryptedFormDTO;
+import com.jobtrack.system.pojo.dto.SsoSessionBatchDTO;
 import com.jobtrack.system.pojo.dto.TokenStatusDTO;
 import com.jobtrack.system.pojo.dto.UserProfileDTO;
 import com.jobtrack.system.pojo.vo.AccessTokenLogPageVO;
@@ -15,6 +17,7 @@ import com.jobtrack.system.pojo.vo.AccessTokenVO;
 import com.jobtrack.system.pojo.vo.AdminUserDetailVO;
 import com.jobtrack.system.pojo.vo.AdminUserPageVO;
 import com.jobtrack.system.pojo.vo.AdminUserVO;
+import com.jobtrack.system.pojo.vo.OAuthSsoSessionVO;
 import com.jobtrack.system.pojo.vo.UserAgreementVO;
 import com.jobtrack.system.pojo.vo.UserProfileVO;
 import com.jobtrack.system.security.FormCryptoService;
@@ -70,8 +73,8 @@ public class AdminUserController {
             @RequestParam(required = false) String status,
             @Parameter(description = "页码，从 1 开始", example = "1")
             @RequestParam(defaultValue = "1") int page,
-            @Parameter(description = "每页条数，最大受限流保护", example = "20")
-            @RequestParam(defaultValue = "20") int pageSize) {
+            @Parameter(description = "每页条数，最大受限流保护", example = "10")
+            @RequestParam(defaultValue = "10") int pageSize) {
         return Result.success(adminService.listUsers(search, status, page, pageSize));
     }
 
@@ -164,6 +167,82 @@ public class AdminUserController {
         return Result.success(adminService.updateStatus(SecurityUtils.currentUserId(), id, request));
     }
 
+    @Operation(summary = "关闭用户二次验证", operationId = "disableAdminUserTwoFactor", description = """
+            管理员强制关闭指定用户的 TOTP 二次验证：清空已保存的密钥与开启时间并关闭开关，
+            用户下次登录只需用户名和密码。""")
+    @PostMapping("/{id}/2fa/disable")
+    public Result<AdminUserVO> disableTwoFactor(
+            @Parameter(description = "用户 ID", required = true) @PathVariable String id) {
+        return Result.success(adminService.disableTwoFactor(SecurityUtils.currentUserId(), id));
+    }
+
+    @Operation(summary = "分页查询用户单点登录会话", operationId = "listAdminUserSsoSessions", description = """
+            管理员查看指定用户的全部 OAuth 2.1 单点登录会话（含在线、已退出与已过期），
+            支持通过 page / pageSize 查询参数分页，并可按应用/客户端、授权范围与登录时间筛选。""")
+    @GetMapping("/{id}/sso")
+    public Result<PageResult<OAuthSsoSessionVO>> ssoSessions(
+            @Parameter(description = "用户 ID", required = true) @PathVariable String id,
+            @Parameter(description = "页码，从 1 开始", example = "1")
+            @RequestParam(defaultValue = "1") int page,
+            @Parameter(description = "每页条数", example = "10")
+            @RequestParam(defaultValue = "10") int pageSize,
+            @Parameter(description = "应用 / 客户端 ID 筛选（可多选）")
+            @RequestParam(required = false) List<String> clientIds,
+            @Parameter(description = "授权范围筛选（可多选）")
+            @RequestParam(required = false) List<String> scopes,
+            @Parameter(description = "登录时间起（含）")
+            @RequestParam(required = false) String from,
+            @Parameter(description = "登录时间止（含）")
+            @RequestParam(required = false) String to) {
+        return Result.success(adminService.ssoSessions(id, page, pageSize,
+                clientIds, scopes, from, to));
+    }
+
+    @Operation(summary = "退出用户单点登录会话", operationId = "logoutAdminUserSsoSession", description = """
+            管理员退出指定用户的一条单点登录会话，效果与用户本人在单点登录管理中退出登录一致：
+            写入已退出状态并清理 Redis 中的 OAuth 会话、登录会话及授权服务器授权记录。""")
+    @PostMapping("/{id}/sso/{sessionId}/logout")
+    public Result<Map<String, Object>> logoutSsoSession(
+            @Parameter(description = "用户 ID", required = true) @PathVariable String id,
+            @Parameter(description = "单点登录会话 ID", required = true) @PathVariable String sessionId) {
+        adminService.logoutSsoSession(id, sessionId);
+        return Result.success(Map.of("revoked", true));
+    }
+
+    @Operation(summary = "批量退出用户单点登录会话", operationId = "batchLogoutAdminUserSsoSessions", description = """
+            管理员批量退出指定用户的单点登录会话，效果与用户本人在单点登录管理中逐条退出登录一致：
+            写入已退出状态并清理 Redis 中的 OAuth 会话、登录会话及授权服务器授权记录；
+            已退出或不属于目标用户的会话会被忽略，返回实际退出条数。""")
+    @PostMapping("/{id}/sso/batch-logout")
+    public Result<Map<String, Object>> batchLogoutSsoSessions(
+            @Parameter(description = "用户 ID", required = true) @PathVariable String id,
+            @Valid @RequestBody SsoSessionBatchDTO request) {
+        int revoked = adminService.logoutSsoSessionsBatch(id, request.getIds());
+        return Result.success(Map.of("revoked", revoked));
+    }
+
+    @Operation(summary = "批量删除用户单点登录会话", operationId = "batchDeleteAdminUserSsoSessions", description = """
+            管理员批量删除指定用户的单点登录会话记录；若会话仍在线，会同时删除 Redis 中的
+            OAuth 会话与登录会话，使对应令牌立即失效，返回实际删除条数。""")
+    @PostMapping("/{id}/sso/batch-delete")
+    public Result<Map<String, Object>> batchDeleteSsoSessions(
+            @Parameter(description = "用户 ID", required = true) @PathVariable String id,
+            @Valid @RequestBody SsoSessionBatchDTO request) {
+        int deleted = adminService.deleteSsoSessionsBatch(id, request.getIds());
+        return Result.success(Map.of("deleted", deleted));
+    }
+
+    @Operation(summary = "删除用户单点登录会话", operationId = "deleteAdminUserSsoSession", description = """
+            管理员删除指定用户的一条单点登录会话记录；若会话仍在线，会同时删除 Redis 中的
+            OAuth 会话与登录会话，使该令牌立即失效。""")
+    @DeleteMapping("/{id}/sso/{sessionId}")
+    public Result<Map<String, Object>> deleteSsoSession(
+            @Parameter(description = "用户 ID", required = true) @PathVariable String id,
+            @Parameter(description = "单点登录会话 ID", required = true) @PathVariable String sessionId) {
+        adminService.deleteSsoSession(id, sessionId);
+        return Result.success(Map.of("deleted", true));
+    }
+
     @Operation(summary = "删除用户", operationId = "deleteAdminUser", description = """
             硬删除指定用户及其整个工作区：级联清除投递记录、状态时间线、回收站、简历（含对象存储中的
             加密文件）、租户设置、协议存证、封禁记录、资料与授权码相关数据，操作不可恢复。
@@ -187,7 +266,7 @@ public class AdminUserController {
     }
 
     @Operation(summary = "代用户签发授权码", operationId = "createAdminUserToken", description = """
-            为指定用户创建授权码，规则与本人签发一致（rt_ 前缀、读写范围与数据范围）；
+            为指定用户创建授权码，规则与本人签发一致（rt_ 前缀、统一读写权限与数据范围）；
             完整明文只在响应中返回一次。""")
     @PostMapping("/{id}/tokens")
     public Result<AccessTokenVO> createToken(

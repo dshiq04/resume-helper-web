@@ -1,19 +1,26 @@
-import { Descriptions, Empty, Modal, Tag } from "antd";
-import type { JobFairCompany } from "../api/types";
+import { Checkbox, Descriptions, Empty, Modal, Tag } from "antd";
+import type { JobFairCompany, JobFairPosition } from "../api/types";
 import { useI18n } from "../i18n";
 
 /**
  * 意向企业只读详情：展示企业名称、展位、行业、联系人、岗位列表（含岗位要求）与备注。
- * 本人端「查看」操作与公开分享页的企业名称超链接共用。
+ * 本人端「查看」操作与公开分享页的企业名称超链接共用；私人投递模式下可逐岗位标记投递。
  */
 export function JobFairCompanyViewModal({
   open,
   company,
   onClose,
+  privateMode = false,
+  saving = false,
+  onTogglePosition,
 }: {
   open: boolean;
   company: JobFairCompany | null;
   onClose: () => void;
+  /** 私人投递：在岗位详情中显示「是否投递」勾选。 */
+  privateMode?: boolean;
+  saving?: boolean;
+  onTogglePosition?: (position: JobFairPosition, next: boolean) => void | Promise<void>;
 }) {
   const { t } = useI18n();
   const positions = company?.positions ?? [];
@@ -66,6 +73,22 @@ export function JobFairCompanyViewModal({
                       {item.salary && <Tag color="blue">{item.salary}</Tag>}
                     </div>
                   </div>
+                  {privateMode && (
+                    <div className="job-fair-position-faired">
+                      <Checkbox
+                        checked={Boolean(item.isFaired)}
+                        disabled={saving || !item.id}
+                        onChange={(event) => void onTogglePosition?.(item, event.target.checked)}
+                      >
+                        {item.isFaired
+                          ? t("jobFair.private.faired")
+                          : t("jobFair.private.markPositionDone")}
+                      </Checkbox>
+                      {item.isFaired && (
+                        <Tag color="green">{t("jobFair.private.faired")}</Tag>
+                      )}
+                    </div>
+                  )}
                   {item.requirement && (
                     <p>
                       <span>{t("jobFair.detail.positionRequirement")}</span>

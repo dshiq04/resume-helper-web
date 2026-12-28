@@ -1,6 +1,6 @@
 package com.jobtrack.application.pojo.vo;
 
-import com.jobtrack.application.pojo.po.ShareComment;
+import com.jobtrack.application.pojo.po.CommentRecord;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
@@ -79,7 +79,7 @@ public class SharedCommentVO {
             + "无回复时为空数组", accessMode = Schema.AccessMode.READ_ONLY)
     private List<SharedCommentVO> children = new ArrayList<>();
 
-    public static SharedCommentVO of(ShareComment comment) {
+    public static SharedCommentVO of(CommentRecord comment) {
         SharedCommentVO vo = new SharedCommentVO();
         vo.setId(comment.getId());
         vo.setParentId(comment.getParentId());

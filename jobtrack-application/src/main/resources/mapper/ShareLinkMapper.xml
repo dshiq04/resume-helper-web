@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.jobtrack.application.mapper.ShareLinkMapper">
+
+    <resultMap id="ShareLinkMap" type="com.jobtrack.application.pojo.po.ShareLink">
+        <id column="id" property="id"/>
+        <result column="tenant_id" property="tenantId"/>
+        <result column="share_uuid" property="shareUuid"/>
+        <result column="share_type" property="shareType"/>
+        <result column="name" property="name"/>
+        <result column="application_id" property="applicationId"/>
+        <result column="is_public" property="isPublic"/>
+        <result column="access_password" property="password"/>
+        <result column="allow_comment" property="allowComment"/>
+        <result column="allow_anonymous_comment" property="allowAnonymousComment"/>
+        <result column="enabled" property="enabled"/>
+        <result column="start_at" property="startAt"/>
+        <result column="end_at" property="endAt"/>
+        <result column="total_likes" property="totalLikes"/>
+        <result column="total_dislikes" property="totalDislikes"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+    </resultMap>
+
+    <select id="selectManagePage" resultMap="ShareLinkMap">
+        SELECT sl.*
+        FROM share_link sl
+        LEFT JOIN applications a
+               ON a.id = sl.application_id
+              AND a.tenant_id = sl.tenant_id
+        WHERE sl.tenant_id = #{tenantId}
+        <if test="shareType != null and shareType != ''">
+            AND sl.share_type = #{shareType}
+        </if>
+        <if test="enabled != null">
+            AND sl.enabled = #{enabled}
+        </if>
+        <if test="search != null and search != ''">
+            <choose>
+                <!-- MySQL：company_name / name 已建立 ngram 全文索引，按分词匹配企业或投递集名称。 -->
+                <when test="_databaseId == 'mysql' and search.length() >= 2">
+                    AND (
+                        MATCH(a.company_name) AGAINST (#{search} IN NATURAL LANGUAGE MODE)
+                        OR MATCH(sl.name) AGAINST (#{search} IN NATURAL LANGUAGE MODE)
+                    )
+                </when>
+                <!-- 单字符关键字（低于 ngram_token_size）与 PostgreSQL：退化为子串匹配，仍可命中索引。 -->
+                <otherwise>
+                    AND (
+                        LOWER(a.company_name) LIKE LOWER(CONCAT('%', #{search}, '%'))
+                        OR LOWER(sl.name) LIKE LOWER(CONCAT('%', #{search}, '%'))
+                    )
+                </otherwise>
+            </choose>
+        </if>
+        ORDER BY sl.created_at DESC, sl.id DESC
+    </select>
+
+</mapper>

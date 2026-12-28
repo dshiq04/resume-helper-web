@@ -50,10 +50,10 @@ public class AccessTokenLog {
             example = "read")
     private String scope;
 
-    /** 数据范围，逗号分隔：applications,resumes,statistics,profile */
-    @Schema(description = "授权码的数据范围快照，逗号分隔，取值来自 applications / resumes / "
-            + "statistics / profile", accessMode = Schema.AccessMode.READ_ONLY,
-            example = "applications,resumes,statistics,profile")
+    /** 数据范围，逗号分隔：dashboard,applications,resumes,job_fairs,shares,statistics,trash */
+    @Schema(description = "授权码的数据范围快照，逗号分隔，取值来自 dashboard / applications / "
+            + "resumes / job_fairs / shares / statistics / trash", accessMode = Schema.AccessMode.READ_ONLY,
+            example = "dashboard,applications,resumes,job_fairs,shares,statistics,trash")
     private String resources;
 
     /** valid / invalid / expired / disabled */

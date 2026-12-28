@@ -48,6 +48,8 @@ public class ApplicationRecordListener {
         }
         TransactionTemplate template = new TransactionTemplate(transactionManager);
         template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        String[] createdApplicationId = new String[1];
+        String[] createdChangeId = new String[1];
         Integer affected = template.execute(status -> {
             TenantContext.set(message.getTenantId());
             try {
@@ -63,13 +65,16 @@ public class ApplicationRecordListener {
                 record.setAppliedAt(appliedAt);
                 record.setPinned(false);
                 int inserted = applicationMapper.insert(record);
+                createdApplicationId[0] = record.getId();
 
-                // 投递记录表：时间线从「待定」开始。
+                // 投递记录表：时间线从「待定」开始，来源记为 event，供事项删除时直接清理。
                 ApplicationChange change = new ApplicationChange();
                 change.setApplicationId(record.getId());
                 change.setStatus(DomainConstants.STATUS_PENDING);
+                change.setSource("event");
                 change.setChangedAt(appliedAt);
                 int changeInserted = changeMapper.insert(change);
+                createdChangeId[0] = change.getId();
 
                 evictDashboardCaches();
                 return inserted + changeInserted;
@@ -81,7 +86,14 @@ public class ApplicationRecordListener {
                 TenantContext.clear();
             }
         });
-        return String.valueOf(affected == null ? 0 : affected);
+        int count = affected == null ? 0 : affected;
+        if (count < 2 || createdApplicationId[0] == null) {
+            return String.valueOf(count);
+        }
+        // 回复中携带新建投递编号与状态记录编号，调用方回写到 pending_events，
+        // 保证后续修改 / 删除事项时能直接修改 / 删除对应的投递记录。
+        return count + ":" + createdApplicationId[0] + ":"
+                + (createdChangeId[0] == null ? "" : createdChangeId[0]);
     }
 
     /**

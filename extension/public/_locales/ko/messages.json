@@ -1,0 +1,17 @@
+{
+  "extensionName": {
+    "message": "ResumeTrail · 빠른 입력"
+  },
+  "extensionDescription": {
+    "message": "채용 페이지에서 회사명, 직무, 지원 링크를 한 번에 ResumeTrail에 추가합니다."
+  },
+  "actionTitle": {
+    "message": "지원 내역에 추가"
+  },
+  "quickEntryTitle": {
+    "message": "ResumeTrail · 빠른 입력"
+  },
+  "contextMenuTitle": {
+    "message": "지원 내역에 추가"
+  }
+}

@@ -12,13 +12,14 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 /**
- * 状态里程碑。每个投递的每个状态只保留一条，时间线因此稳定，
- * 来回切换状态不会产生重复节点。
+ * 状态里程碑。待定 / 初筛 / Offer / 淘汰等阶段每个投递只保留一条，时间线因此稳定，
+ * 来回切换状态不会产生重复节点；笔试与面试支持多轮，同一状态可保留多条记录。
  */
 @Data
 @TableName("application_changes")
 @Schema(description = "状态里程碑：一条投递进入某个状态的变更记录，对应 application_changes 表。"
-        + "同一投递的同一状态只保留一行，详情接口的状态时间轴与回收站快照的历史数组都由它构成")
+        + "同一投递除笔试 / 面试外同一状态只保留一行，笔试 / 面试可按轮次保留多行；"
+        + "详情接口的状态时间轴与回收站快照的历史数组都由它构成")
 public class ApplicationChange {
 
     @Schema(description = "里程碑记录 ID（雪花算法字符串）", example = "1853216789901234568")

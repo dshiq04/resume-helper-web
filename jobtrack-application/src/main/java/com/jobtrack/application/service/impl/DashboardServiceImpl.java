@@ -52,8 +52,8 @@ public class DashboardServiceImpl implements DashboardService {
     private final JobFairMapper jobFairMapper;
 
     @Override
-    // 缓存键加 v2：招聘会合并进待处理事项后，旧快照缺少 pendingJobFairs 字段，不能复用。
-    @Cacheable(cacheNames = CacheNames.DASHBOARD, key = "'v2:' + #today")
+    // 缓存键加 v3：招聘会增加 type 字段，私人投递不进入普通招聘会的待处理事项。
+    @Cacheable(cacheNames = CacheNames.DASHBOARD, key = "'v3:' + #today")
     public SummarySnapshot summary(LocalDate today) {
         if (today == null) {
             today = LocalDate.now();
@@ -91,7 +91,8 @@ public class DashboardServiceImpl implements DashboardService {
 
         // 招聘会同样作为待处理事项展示：取同一时间窗口，控制器统一按开始时间排序后合并。
         QueryWrapper<JobFair> fairQuery = new QueryWrapper<>();
-        fairQuery.ge("end_at", LocalDateTime.now().minusDays(PENDING_WINDOW_DAYS))
+        fairQuery.eq("type", JobFair.TYPE_NORMAL)
+                .ge("end_at", LocalDateTime.now().minusDays(PENDING_WINDOW_DAYS))
                 .orderByAsc("start_at")
                 .last("LIMIT " + PENDING_LIMIT);
         List<JobFair> pendingJobFairs = jobFairMapper.selectList(fairQuery);
@@ -101,7 +102,7 @@ public class DashboardServiceImpl implements DashboardService {
     }
 
     @Override
-    @Cacheable(cacheNames = CacheNames.CALENDAR, key = "'v2:' + (#month == null ? '' : #month)")
+    @Cacheable(cacheNames = CacheNames.CALENDAR, key = "'v3:' + (#month == null ? '' : #month)")
     public CalendarMonthVO calendar(String month) {
         YearMonth yearMonth = parseMonth(month);
         LocalDate firstDay = yearMonth.atDay(1);
@@ -123,7 +124,8 @@ public class DashboardServiceImpl implements DashboardService {
 
         // 招聘会也进入日历：与待处理事项一样按开始时间归入日期单元格。
         QueryWrapper<JobFair> fairQuery = new QueryWrapper<>();
-        fairQuery.ge("start_at", firstDay.atStartOfDay())
+        fairQuery.eq("type", JobFair.TYPE_NORMAL)
+                .ge("start_at", firstDay.atStartOfDay())
                 .lt("start_at", lastDay.plusDays(1).atStartOfDay());
         List<JobFair> fairs = jobFairMapper.selectList(fairQuery);
         for (JobFair fair : fairs) {
@@ -141,7 +143,7 @@ public class DashboardServiceImpl implements DashboardService {
     }
 
     @Override
-    @Cacheable(cacheNames = CacheNames.DASHBOARD_DAY, key = "'v2:' + #date")
+    @Cacheable(cacheNames = CacheNames.DASHBOARD_DAY, key = "'v3:' + #date")
     public CalendarDayVO calendarDay(String date) {
         LocalDate day = parseDate(date);
         QueryWrapper<PendingEvent> query = new QueryWrapper<>();
@@ -150,7 +152,8 @@ public class DashboardServiceImpl implements DashboardService {
         List<PendingEvent> events = pendingEventMapper.selectList(query);
 
         QueryWrapper<JobFair> fairQuery = new QueryWrapper<>();
-        fairQuery.ge("start_at", day.atStartOfDay()).lt("start_at", day.plusDays(1).atStartOfDay())
+        fairQuery.eq("type", JobFair.TYPE_NORMAL)
+                .ge("start_at", day.atStartOfDay()).lt("start_at", day.plusDays(1).atStartOfDay())
                 .orderByAsc("start_at");
         List<JobFair> jobFairs = jobFairMapper.selectList(fairQuery);
         return new CalendarDayVO(day.toString(), new ArrayList<>(events), jobFairs);

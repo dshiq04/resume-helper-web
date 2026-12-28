@@ -1,4 +1,4 @@
-import { downloadBlob, request } from "./client";
+import { downloadBlob, request } from "../utils/request";
 import type { DatabaseInfo, DatabaseTestResult } from "./types";
 
 /** 对应后端 DatabaseController：数据库配置只读，来源于 application-{profile}.yml。 */

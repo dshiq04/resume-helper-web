@@ -1,0 +1,6 @@
+-r requirements.txt
+
+pytest==9.0.3
+httpx==0.28.1
+aiosqlite==0.22.1
+fakeredis==2.42.0

@@ -1,14 +1,16 @@
-import { useCallback, useEffect } from "react";
+import { useEffect } from "react";
 import { App as AntdApp, Spin, Watermark } from "antd";
 import { useLocation, useRoutes } from "react-router-dom";
 import { useAuth } from "./context/AuthContext";
 import { useI18n } from "./i18n";
 import { AgreementGate } from "./components/AgreementGate";
+import { NotificationStreamBridge } from "./components/NotificationStreamBridge";
 import { LoginPage } from "./pages/LoginPage";
 import { appRoutes } from "./route";
 import { APP_NAME } from "./utils/appInfo";
 import { useAppDispatch, useAppSelector } from "./store/hooks";
 import { loadPreferences, refreshStats } from "./store/slices/metaSlice";
+import { refreshUnreadCount, resetUnreadCount } from "./store/slices/notificationsSlice";
 
 function AppShell() {
   const { user, loading, logout } = useAuth();
@@ -26,15 +28,30 @@ function AppShell() {
     document.documentElement.dataset.theme = themeMode;
   }, [themeMode]);
 
-  const reload = useCallback(() => {
-    if (!user) return;
+  // 偏好设置在登录后基本不变：仅在登录用户变化时加载一次，
+  // 不再随每次路由切换重复请求；统计刷新由 jobtrack:data-changed 事件驱动。
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId) {
+      dispatch(resetUnreadCount());
+      return;
+    }
     void dispatch(refreshStats());
     void dispatch(loadPreferences());
-  }, [dispatch, user]);
+    void dispatch(refreshUnreadCount());
+  }, [dispatch, userId]);
 
+  // 收到实时通知或标记已读后刷新侧边栏与仪表盘的未读通知数量。
   useEffect(() => {
-    reload();
-  }, [reload, location.pathname]);
+    if (!userId) return;
+    const refresh = () => void dispatch(refreshUnreadCount());
+    window.addEventListener("jobtrack:notification", refresh);
+    window.addEventListener("jobtrack:notification-read", refresh);
+    return () => {
+      window.removeEventListener("jobtrack:notification", refresh);
+      window.removeEventListener("jobtrack:notification-read", refresh);
+    };
+  }, [dispatch, userId]);
 
   useEffect(() => {
     const handler = () => {
@@ -80,7 +97,9 @@ function AppShell() {
   // /job-fair-share/{uuid}）。
   const isPublicShare = location.pathname.startsWith("/resume-detail/")
     || location.pathname.startsWith("/job-fair-share/")
-    || location.pathname.startsWith("/u/");
+    || location.pathname.startsWith("/u/")
+    || location.pathname.startsWith("/oauth/")
+    || location.pathname.startsWith("/service-status");
   const body = isPublicShare ? (
     routeElement
   ) : loading ? (
@@ -112,11 +131,13 @@ function AppShell() {
       style={{ minHeight: "100vh" }}
     >
       {body}
+      {user && <NotificationStreamBridge />}
       {user && <AgreementGate />}
     </Watermark>
   ) : (
     <>
       {body}
+      {user && <NotificationStreamBridge />}
       {user && <AgreementGate />}
     </>
   );

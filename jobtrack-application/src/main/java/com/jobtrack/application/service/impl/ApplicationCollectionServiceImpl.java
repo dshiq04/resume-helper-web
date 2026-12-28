@@ -1,15 +1,13 @@
 package com.jobtrack.application.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.jobtrack.application.config.CacheNames;
 import com.jobtrack.application.mapper.ApplicationCollectionItemMapper;
-import com.jobtrack.application.mapper.ApplicationCollectionMapper;
 import com.jobtrack.application.mapper.ApplicationRecordMapper;
 import com.jobtrack.application.mapper.ShareLinkMapper;
 import com.jobtrack.application.pojo.dto.ApplicationCollectionCreateDTO;
 import com.jobtrack.application.pojo.dto.ApplicationCollectionItemAddDTO;
 import com.jobtrack.application.pojo.dto.ApplicationCollectionUpdateDTO;
-import com.jobtrack.application.pojo.po.ApplicationCollection;
 import com.jobtrack.application.pojo.po.ApplicationCollectionItem;
 import com.jobtrack.application.pojo.po.ApplicationRecord;
 import com.jobtrack.application.pojo.po.ShareLink;
@@ -22,6 +20,8 @@ import com.jobtrack.common.context.TenantContext;
 import com.jobtrack.common.exception.BusinessException;
 import com.jobtrack.common.exception.ErrorCodes;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,33 +40,28 @@ import java.util.UUID;
 /**
  * 投递集实现。
  *
- * <p>生成流程：Spring Validation 校验请求格式 → 功能代码校验业务规则 →
- * 校验投递真实存在 → 插入投递集（受影响行数必须为 1）→ 插入父子关系 →
- * 在 share_link 写入对外分享记录。任一步失败由 {@code @Transactional} 回滚。</p>
- *
- * <p>编辑流程：父表保存投递集基本信息，子表 application_collection_item
- * 保存集合成员；新增与删除都会校验投递、投递集、父子关系是否存在，
- * 并校验受影响行数是否为 1。</p>
+ * <p>投递集父表已合并进 share_link：share_type = collection 的行就是投递集，
+ * 子项 application_collection_item.collection_id 关联 share_link.id。</p>
  */
 @Service
 @RequiredArgsConstructor
 public class ApplicationCollectionServiceImpl implements ApplicationCollectionService {
 
-    private final ApplicationCollectionMapper collectionMapper;
+    private static final String TYPE_COLLECTION = ShareLink.TYPE_COLLECTION;
+
     private final ApplicationCollectionItemMapper itemMapper;
     private final ApplicationRecordMapper applicationMapper;
     private final ShareLinkMapper shareLinkMapper;
     private final ApplicationHistoryService historyService;
     private final ShareLinkStateCache stateCache;
+    private final RequestRecordGuard requestGuard;
 
     @Override
     @Transactional
-    public ApplicationCollectionVO create(ApplicationCollectionCreateDTO request) {
-        String requestId = request.getRequestId() == null ? "" : request.getRequestId().trim();
-        // Spring Validation 已保证非空和 UUID 格式，这里保留防御性校验。
-        if (requestId.isEmpty()) {
-            throw BusinessException.badRequest(ErrorCodes.REQUEST_ID_REQUIRED, "缺少唯一请求标识");
-        }
+    @CacheEvict(cacheNames = CacheNames.SHARE_LINKS, allEntries = true)
+    public ApplicationCollectionVO create(ApplicationCollectionCreateDTO request, String headerRequestId) {
+        String requestId = requestGuard.normalizeRequired(headerRequestId);
+        requestGuard.checkUnused(requestId);
         String name = requireName(request.getName());
         LocalDateTime startAt = request.getStartAt();
         LocalDateTime endAt = request.getEndAt();
@@ -93,13 +88,6 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
                     "请至少选择 2 条不同的投递记录");
         }
 
-        // requestId 唯一索引：重复提交直接拒绝，避免用户连续点击生成多份投递集。
-        Long existing = collectionMapper.selectCount(
-                new QueryWrapper<ApplicationCollection>().eq("request_id", requestId));
-        if (existing != null && existing > 0) {
-            throw BusinessException.conflict(ErrorCodes.DUPLICATE_REQUEST, "请勿重复提交，请关闭后重新打开");
-        }
-
         // 校验投递记录真实存在（投递表参与租户拦截，自动限定当前工作区）。
         List<ApplicationRecord> records = applicationMapper.selectByIds(applicationIds);
         Map<String, ApplicationRecord> recordMap = new HashMap<>();
@@ -113,10 +101,13 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
             }
         }
 
-        ApplicationCollection collection = new ApplicationCollection();
-        collection.setTenantId(TenantContext.require());
-        collection.setRequestId(requestId);
+        String tenantId = TenantContext.require();
+        ShareLink collection = new ShareLink();
+        collection.setTenantId(tenantId);
         collection.setName(name);
+        collection.setShareUuid(UUID.randomUUID().toString());
+        collection.setShareType(TYPE_COLLECTION);
+        collection.setApplicationId(null);
         collection.setIsPublic(isPublic);
         collection.setPassword(isPublic ? null : password);
         collection.setAllowComment(allowComment);
@@ -126,21 +117,20 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
         collection.setEndAt(endAt);
         collection.setTotalLikes(0L);
         collection.setTotalDislikes(0L);
-
-        int collectionInserted;
+        int inserted;
         try {
-            collectionInserted = collectionMapper.insert(collection);
+            inserted = shareLinkMapper.insert(collection);
         } catch (DuplicateKeyException exception) {
-            throw BusinessException.conflict(ErrorCodes.DUPLICATE_REQUEST, "请勿重复提交，请关闭后重新打开");
+            throw BusinessException.conflict(ErrorCodes.DUPLICATE_REQUEST, "该请求已处理成功，请勿重复提交");
         }
-        if (collectionInserted != 1) {
+        if (inserted != 1) {
             throw BusinessException.internal(ErrorCodes.COLLECTION_INSERT_FAILED, "投递集创建失败，请稍后重试");
         }
 
         int order = 0;
         for (String applicationId : applicationIds) {
             ApplicationCollectionItem item = new ApplicationCollectionItem();
-            item.setTenantId(TenantContext.require());
+            item.setTenantId(tenantId);
             item.setCollectionId(collection.getId());
             item.setApplicationId(applicationId);
             item.setSortOrder(order++);
@@ -150,65 +140,56 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
                         "投递集明细写入失败，已回滚");
             }
         }
-
-        ShareLink link = new ShareLink();
-        link.setTenantId(TenantContext.require());
-        link.setShareUuid(UUID.randomUUID().toString());
-        link.setShareType(ShareLink.TYPE_COLLECTION);
-        link.setApplicationId(null);
-        link.setCollectionId(collection.getId());
-        link.setIsPublic(isPublic);
-        link.setPassword(isPublic ? null : password);
-        link.setAllowComment(allowComment);
-        link.setAllowAnonymousComment(allowAnonymous);
-        link.setEnabled(true);
-        link.setStartAt(startAt);
-        link.setEndAt(endAt);
-        link.setTotalLikes(0L);
-        link.setTotalDislikes(0L);
-        int linkInserted = shareLinkMapper.insert(link);
-        if (linkInserted != 1) {
-            throw BusinessException.internal(ErrorCodes.SHARE_LINK_INSERT_FAILED,
-                    "分享链接写入失败，已回滚");
-        }
-        stateCache.evict(link.getShareUuid());
-        return ApplicationCollectionVO.of(collection, link.getId(), link.getShareUuid(),
-                applicationIds.size());
+        stateCache.evict(collection.getShareUuid());
+        requestGuard.record(requestId, "collection", collection.getId(), "collection.create");
+        return ApplicationCollectionVO.of(collection, applicationIds.size());
     }
 
     @Override
+    @Cacheable(cacheNames = CacheNames.SHARE_LINKS)
     public List<ApplicationCollectionVO> list() {
-        List<ApplicationCollection> collections = collectionMapper.selectList(
-                Wrappers.<ApplicationCollection>lambdaQuery()
-                        .orderByDesc(ApplicationCollection::getCreatedAt));
+        List<ShareLink> collections = shareLinkMapper.selectList(
+                Wrappers.<ShareLink>lambdaQuery()
+                        .eq(ShareLink::getTenantId, TenantContext.require())
+                        .eq(ShareLink::getShareType, TYPE_COLLECTION)
+                        .orderByDesc(ShareLink::getCreatedAt));
         List<ApplicationCollectionVO> result = new ArrayList<>();
-        for (ApplicationCollection collection : collections) {
-            result.add(toVO(collection));
+        for (ShareLink collection : collections) {
+            result.add(ApplicationCollectionVO.of(collection, countItems(collection.getId())));
         }
         return result;
     }
 
     @Override
+    @Cacheable(cacheNames = CacheNames.SHARE_LINKS)
     public ApplicationCollectionVO get(String id) {
-        return toVO(requireCollection(id));
+        ShareLink collection = requireCollection(id);
+        return ApplicationCollectionVO.of(collection, countItems(collection.getId()));
     }
 
     @Override
     @Transactional
-    public ApplicationCollectionVO update(String id, ApplicationCollectionUpdateDTO request) {
-        // 修改请求使用一次性 UUID：命中已有记录说明是重复提交，直接拒绝。
-        String requestId = request.getRequestId() == null ? "" : request.getRequestId().trim();
-        if (requestId.isEmpty()) {
-            throw BusinessException.badRequest(ErrorCodes.REQUEST_ID_REQUIRED, "缺少唯一请求标识");
-        }
-        Long duplicate = collectionMapper.selectCount(
-                new QueryWrapper<ApplicationCollection>().eq("request_id", requestId));
-        if (duplicate != null && duplicate > 0) {
-            throw BusinessException.conflict(ErrorCodes.DUPLICATE_REQUEST,
-                    "请勿重复提交，请重新打开编辑窗口");
-        }
+    @CacheEvict(cacheNames = CacheNames.SHARE_LINKS, allEntries = true)
+    public ApplicationCollectionVO update(String id, ApplicationCollectionUpdateDTO request,
+                                          String headerRequestId) {
+        return updateInternal(id, request, headerRequestId, false);
+    }
 
-        ApplicationCollection collection = requireCollection(id);
+    @Override
+    @Transactional
+    @CacheEvict(cacheNames = CacheNames.SHARE_LINKS, allEntries = true)
+    public ApplicationCollectionVO updateAsAdmin(String id, ApplicationCollectionUpdateDTO request,
+                                                 String headerRequestId) {
+        return updateInternal(id, request, headerRequestId, true);
+    }
+
+    private ApplicationCollectionVO updateInternal(String id, ApplicationCollectionUpdateDTO request,
+                                                   String headerRequestId,
+                                                   boolean ignoreEnabledLock) {
+        String requestId = requestGuard.normalizeRequired(headerRequestId);
+        requestGuard.checkUnused(requestId);
+
+        ShareLink collection = requireCollection(id);
         String name = requireName(request.getName());
         LocalDateTime startAt = request.getStartAt();
         LocalDateTime endAt = request.getEndAt();
@@ -230,19 +211,12 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
                     "开启匿名评论前请先开启评论");
         }
 
-        // 关联分享链接已开启时禁止修改投递集；需先在分享管理页关闭链接。
-        ShareLink link = shareLinkMapper.selectOne(Wrappers.<ShareLink>lambdaQuery()
-                .eq(ShareLink::getTenantId, TenantContext.require())
-                .eq(ShareLink::getCollectionId, collection.getId()));
-        if (link == null) {
-            throw BusinessException.notFound(ErrorCodes.SHARE_LINK_NOT_FOUND, "投递集分享链接不存在");
-        }
-        if (Boolean.TRUE.equals(link.getEnabled())) {
+        // 已开启的投递集禁止修改；需先在分享管理页关闭链接；管理员代管不受限制。
+        if (!ignoreEnabledLock && Boolean.TRUE.equals(collection.getEnabled())) {
             throw BusinessException.badRequest(ErrorCodes.LINK_NOT_CLOSED,
                     "分享链接已开启，请先关闭后再修改或删除");
         }
 
-        collection.setRequestId(requestId);
         collection.setName(name);
         collection.setStartAt(startAt);
         collection.setEndAt(endAt);
@@ -253,38 +227,25 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
         collection.setUpdatedAt(LocalDateTime.now());
         int updated;
         try {
-            updated = collectionMapper.updateById(collection);
+            updated = shareLinkMapper.updateById(collection);
         } catch (DuplicateKeyException exception) {
             throw BusinessException.conflict(ErrorCodes.DUPLICATE_REQUEST,
-                    "请勿重复提交，请重新打开编辑窗口");
+                    "该请求已处理成功，请勿重复提交");
         }
         if (updated != 1) {
             throw BusinessException.internal(ErrorCodes.COLLECTION_UPDATE_FAILED,
                     "投递集修改失败，已回滚");
         }
-
-        // 同步分享链接：有效地址继续沿用，只更新访问规则与有效期。
-        link.setStartAt(startAt);
-        link.setEndAt(endAt);
-        link.setIsPublic(isPublic);
-        link.setPassword(isPublic ? null : password);
-        link.setAllowComment(allowComment);
-        link.setAllowAnonymousComment(allowAnonymous);
-        link.setUpdatedAt(LocalDateTime.now());
-        int linkUpdated = shareLinkMapper.updateById(link);
-        if (linkUpdated != 1) {
-            throw BusinessException.internal(ErrorCodes.SHARE_LINK_UPDATE_FAILED,
-                    "分享链接修改失败，已回滚");
-        }
-        stateCache.evict(link.getShareUuid());
-        return ApplicationCollectionVO.of(collection, link.getId(), link.getShareUuid(),
-                countItems(collection.getId()));
+        stateCache.evict(collection.getShareUuid());
+        requestGuard.record(requestId, "collection", collection.getId(), "collection.update");
+        return ApplicationCollectionVO.of(collection, countItems(collection.getId()));
     }
 
     @Override
+    @Cacheable(cacheNames = CacheNames.SHARE_LINKS)
     public PageResult<ApplicationCollectionItemVO> items(String id, String search, String category,
                                                          int page, int pageSize) {
-        ApplicationCollection collection = requireCollection(id);
+        ShareLink collection = requireCollection(id);
         int currentPage = Math.max(page, 1);
         int currentSize = Math.min(Math.max(pageSize, 1), 100);
 
@@ -335,58 +296,102 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
 
     @Override
     @Transactional
-    public int addItems(String id, ApplicationCollectionItemAddDTO request) {
+    @CacheEvict(cacheNames = CacheNames.SHARE_LINKS, allEntries = true)
+    public int addItems(String id, ApplicationCollectionItemAddDTO request, String headerRequestId) {
+        String requestId = requestGuard.normalizeOptional(headerRequestId);
+        requestGuard.checkUnused(requestId);
         List<String> applicationIds = normalizeIds(request.getApplicationIds());
         if (applicationIds.isEmpty()) {
             throw BusinessException.badRequest(ErrorCodes.IDS_REQUIRED, "请至少选择 1 条投递记录");
         }
-        int inserted = 0;
+        ShareLink collection = requireCollection(id);
+        // ① 批量查出投递记录，避免循环 selectById。
+        Map<String, ApplicationRecord> records = new HashMap<>();
+        for (ApplicationRecord record : applicationMapper.selectByIds(applicationIds)) {
+            records.put(record.getId(), record);
+        }
         for (String applicationId : applicationIds) {
-            // ① 投递记录必须真实存在。
-            ApplicationRecord record = applicationMapper.selectById(applicationId);
-            if (record == null) {
+            if (!records.containsKey(applicationId)) {
                 throw BusinessException.notFound(ErrorCodes.APPLICATION_NOT_FOUND,
                         "投递记录不存在：" + applicationId);
             }
-            // ② 投递集必须存在且属于当前租户。
-            ApplicationCollection collection = collectionMapper.selectById(id);
-            if (collection == null) {
-                throw BusinessException.notFound(ErrorCodes.COLLECTION_NOT_FOUND, "投递集不存在");
+        }
+        // ② 一次查出已有子项与最大排序号，避免循环 selectCount / nextSortOrder。
+        List<ApplicationCollectionItem> existingItems = itemMapper.selectList(
+                Wrappers.<ApplicationCollectionItem>lambdaQuery()
+                        .eq(ApplicationCollectionItem::getCollectionId, collection.getId())
+                        .in(ApplicationCollectionItem::getApplicationId, applicationIds));
+        Set<String> existingIds = new LinkedHashSet<>();
+        int nextOrder = 0;
+        for (ApplicationCollectionItem item : existingItems) {
+            existingIds.add(item.getApplicationId());
+            if (item.getSortOrder() != null) {
+                nextOrder = Math.max(nextOrder, item.getSortOrder() + 1);
             }
-            // ③ 该投递不能已经在该投递集中。
-            Long existing = itemMapper.selectCount(Wrappers.<ApplicationCollectionItem>lambdaQuery()
-                    .eq(ApplicationCollectionItem::getCollectionId, collection.getId())
-                    .eq(ApplicationCollectionItem::getApplicationId, applicationId));
-            if (existing != null && existing > 0) {
-                throw BusinessException.conflict(ErrorCodes.APPLICATION_ALREADY_IN_COLLECTION,
-                        "该投递已在投递集中：" + record.getCompanyName());
-            }
+        }
+        if (!existingIds.isEmpty()) {
+            String applicationId = existingIds.iterator().next();
+            ApplicationRecord record = records.get(applicationId);
+            throw BusinessException.conflict(ErrorCodes.APPLICATION_ALREADY_IN_COLLECTION,
+                    "该投递已在投递集中：" + (record == null ? applicationId : record.getCompanyName()));
+        }
+        // ③ 补齐已存在子项之后的排序号，再批量插入。
+        ApplicationCollectionItem last = itemMapper.selectOne(
+                Wrappers.<ApplicationCollectionItem>lambdaQuery()
+                        .eq(ApplicationCollectionItem::getCollectionId, collection.getId())
+                        .orderByDesc(ApplicationCollectionItem::getSortOrder)
+                        .last("LIMIT 1"));
+        if (last != null && last.getSortOrder() != null) {
+            nextOrder = Math.max(nextOrder, last.getSortOrder() + 1);
+        }
+        List<ApplicationCollectionItem> items = new ArrayList<>(applicationIds.size());
+        for (String applicationId : applicationIds) {
             ApplicationCollectionItem item = new ApplicationCollectionItem();
             item.setTenantId(TenantContext.require());
             item.setCollectionId(collection.getId());
             item.setApplicationId(applicationId);
-            item.setSortOrder(nextSortOrder(collection.getId()));
-            int affected;
-            try {
-                affected = itemMapper.insert(item);
-            } catch (DuplicateKeyException exception) {
-                throw BusinessException.conflict(ErrorCodes.APPLICATION_ALREADY_IN_COLLECTION,
-                        "该投递已在投递集中：" + record.getCompanyName());
-            }
-            if (affected != 1) {
-                throw BusinessException.internal(ErrorCodes.COLLECTION_ITEM_INSERT_FAILED,
-                        "新增投递失败，已回滚");
-            }
-            inserted++;
+            item.setSortOrder(nextOrder++);
+            items.add(item);
         }
+        int inserted = 0;
+        try {
+            for (ApplicationCollectionItem item : items) {
+                inserted += itemMapper.insert(item);
+            }
+        } catch (DuplicateKeyException exception) {
+            String applicationId = applicationIds.get(0);
+            ApplicationRecord record = records.get(applicationId);
+            throw BusinessException.conflict(ErrorCodes.APPLICATION_ALREADY_IN_COLLECTION,
+                    "该投递已在投递集中：" + (record == null ? applicationId : record.getCompanyName()));
+        }
+        if (inserted != items.size()) {
+            throw BusinessException.internal(ErrorCodes.COLLECTION_ITEM_INSERT_FAILED,
+                    "新增投递失败，已回滚");
+        }
+        requestGuard.record(requestId, "collection", collection.getId(), "collection.items.add");
         return inserted;
     }
 
     @Override
     @Transactional
-    public void removeItem(String id, String itemId) {
+    @CacheEvict(cacheNames = CacheNames.SHARE_LINKS, allEntries = true)
+    public void removeItem(String id, String itemId, String headerRequestId) {
+        removeItemInternal(id, itemId, headerRequestId, false);
+    }
+
+    @Override
+    @Transactional
+    @CacheEvict(cacheNames = CacheNames.SHARE_LINKS, allEntries = true)
+    public void removeItemAsAdmin(String id, String itemId, String headerRequestId) {
+        removeItemInternal(id, itemId, headerRequestId, true);
+    }
+
+    private void removeItemInternal(String id, String itemId, String headerRequestId,
+                                    boolean ignoreEnabledLock) {
+        String requestId = requestGuard.normalizeOptional(headerRequestId);
+        requestGuard.checkUnused(requestId);
         // ① 投递集必须存在。
-        ApplicationCollection collection = requireCollection(id);
+        ShareLink collection = requireCollection(id);
         // ② 子项记录必须存在。
         ApplicationCollectionItem item = itemMapper.selectById(itemId);
         if (item == null) {
@@ -397,11 +402,8 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
             throw BusinessException.notFound(ErrorCodes.COLLECTION_ITEM_MISMATCH,
                     "该投递不属于此投递集");
         }
-        // ④ 公开链接已开启时禁止删除，避免公开页内容与投递集不一致。
-        ShareLink link = shareLinkMapper.selectOne(Wrappers.<ShareLink>lambdaQuery()
-                .eq(ShareLink::getTenantId, TenantContext.require())
-                .eq(ShareLink::getCollectionId, collection.getId()));
-        if (link != null && Boolean.TRUE.equals(link.getEnabled())) {
+        // ④ 公开链接已开启时禁止删除，避免公开页内容与投递集不一致；管理员代管不受限制。
+        if (!ignoreEnabledLock && Boolean.TRUE.equals(collection.getEnabled())) {
             throw BusinessException.badRequest(ErrorCodes.LINK_NOT_CLOSED,
                     "公开链接已开启，请先关闭后再删除投递");
         }
@@ -410,23 +412,17 @@ public class ApplicationCollectionServiceImpl implements ApplicationCollectionSe
             throw BusinessException.internal(ErrorCodes.COLLECTION_ITEM_DELETE_FAILED,
                     "删除投递失败，已回滚");
         }
+        requestGuard.record(requestId, "collection", collection.getId(), "collection.item.remove");
     }
 
-    private ApplicationCollectionVO toVO(ApplicationCollection collection) {
-        ShareLink link = shareLinkMapper.selectOne(Wrappers.<ShareLink>lambdaQuery()
-                .eq(ShareLink::getTenantId, TenantContext.require())
-                .eq(ShareLink::getCollectionId, collection.getId()));
-        return ApplicationCollectionVO.of(collection,
-                link == null ? null : link.getId(),
-                link == null ? null : link.getShareUuid(),
-                countItems(collection.getId()));
-    }
-
-    private ApplicationCollection requireCollection(String id) {
+    private ShareLink requireCollection(String id) {
         if (id == null || id.isBlank()) {
             throw BusinessException.badRequest(ErrorCodes.INVALID_ID, "投递集编号不正确");
         }
-        ApplicationCollection collection = collectionMapper.selectById(id);
+        ShareLink collection = shareLinkMapper.selectOne(Wrappers.<ShareLink>lambdaQuery()
+                .eq(ShareLink::getTenantId, TenantContext.require())
+                .eq(ShareLink::getId, id)
+                .eq(ShareLink::getShareType, TYPE_COLLECTION));
         if (collection == null) {
             throw BusinessException.notFound(ErrorCodes.COLLECTION_NOT_FOUND, "投递集不存在");
         }

@@ -398,7 +398,9 @@ public class StatsServiceImpl implements StatsService {
                 .comparingLong(FunnelVO.CompanyFunnel::getTotal).reversed()
                 .thenComparing(FunnelVO.CompanyFunnel::getCompany));
         if (companyFunnels.size() > 12) {
-            companyFunnels = companyFunnels.subList(0, 12);
+            // 必须复制成普通 ArrayList：subList 视图（ArrayList$SubList）不可序列化，
+            // 放进 Redis 缓存后读取会反序列化失败，导致漏斗缓存每次失效。
+            companyFunnels = new ArrayList<>(companyFunnels.subList(0, 12));
         }
 
         FunnelVO response = new FunnelVO();

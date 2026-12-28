@@ -2,9 +2,11 @@ package com.jobtrack.system.service.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.jobtrack.common.api.PageResult;
 import com.jobtrack.common.context.TenantContext;
 import com.jobtrack.common.exception.BusinessException;
 import com.jobtrack.common.exception.ErrorCodes;
+import com.jobtrack.system.oauth.OAuthSsoService;
 import com.jobtrack.system.mapper.SysTenantMapper;
 import com.jobtrack.system.mapper.SysUserMapper;
 import com.jobtrack.system.mapper.UserProfileMapper;
@@ -25,6 +27,7 @@ import com.jobtrack.system.pojo.vo.AccessTokenVO;
 import com.jobtrack.system.pojo.vo.AdminUserDetailVO;
 import com.jobtrack.system.pojo.vo.AdminUserPageVO;
 import com.jobtrack.system.pojo.vo.AdminUserVO;
+import com.jobtrack.system.pojo.vo.OAuthSsoSessionVO;
 import com.jobtrack.system.pojo.vo.OnlineUserVO;
 import com.jobtrack.system.pojo.vo.PermissionVO;
 import com.jobtrack.system.pojo.vo.UserAgreementVO;
@@ -99,6 +102,7 @@ public class AdminServiceImpl implements AdminService {
     private final AsyncTaskPublisher publisher;
     private final CacheService cacheService;
     private final JdbcTemplate jdbcTemplate;
+    private final OAuthSsoService oauthSsoService;
 
     public AdminUserPageVO listUsers(String search, String status, int page, int pageSize) {
         int current = Math.max(1, page);
@@ -313,6 +317,7 @@ public class AdminServiceImpl implements AdminService {
 
     @Transactional
     public AdminUserVO resetPassword(String userId, AdminPasswordDTO request) {
+        com.jobtrack.system.security.PasswordPolicy.validate(request.getNewPassword());
         SysUser user = requireUser(userId);
         user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
         userMapper.updateById(user);
@@ -405,6 +410,7 @@ public class AdminServiceImpl implements AdminService {
         jdbcTemplate.update("DELETE FROM applications WHERE tenant_id = ?", tenantId);
         jdbcTemplate.update("DELETE FROM deleted_applications WHERE tenant_id = ?", tenantId);
         jdbcTemplate.update("DELETE FROM resumes WHERE tenant_id = ?", tenantId);
+        jdbcTemplate.update("DELETE FROM user_resume WHERE user_id = ?", userId);
         jdbcTemplate.update("DELETE FROM tenant_setting WHERE tenant_id = ?", tenantId);
         jdbcTemplate.update("DELETE FROM sys_user_ban WHERE user_id = ?", userId);
         jdbcTemplate.update("DELETE FROM user_agreement WHERE user_id = ?", userId);
@@ -428,6 +434,58 @@ public class AdminServiceImpl implements AdminService {
             }
         }
         log.info("管理员已删除用户 {}（租户 {}），清理文件 {} 个", userId, tenantId, fileKeys.size());
+    }
+
+    @Override
+    @Transactional
+    public AdminUserVO disableTwoFactor(String operatorId, String userId) {
+        SysUser user = requireUser(userId);
+        userMapper.update(null, Wrappers.<SysUser>lambdaUpdate()
+                .eq(SysUser::getId, userId)
+                .set(SysUser::getTotpSecret, null)
+                .set(SysUser::getTotpEnabled, false)
+                .set(SysUser::getTotpEnabledAt, null));
+        user.setTotpSecret(null);
+        user.setTotpEnabled(false);
+        user.setTotpEnabledAt(null);
+        log.info("管理员 {} 关闭了用户 {} 的二次验证", operatorId, userId);
+        return view(user, tenantNames(), onlineCounts());
+    }
+
+    @Override
+    public PageResult<OAuthSsoSessionVO> ssoSessions(String userId, int page, int pageSize,
+                                                     java.util.List<String> clientIds,
+                                                     java.util.List<String> scopes,
+                                                     String from, String to) {
+        requireUser(userId);
+        return oauthSsoService.listAllForUser(userId, page, pageSize,
+                clientIds, scopes, from, to);
+    }
+
+    @Override
+    public void logoutSsoSession(String userId, String sessionId) {
+        requireUser(userId);
+        oauthSsoService.logoutForAdmin(userId, sessionId);
+    }
+
+    @Override
+    public void deleteSsoSession(String userId, String sessionId) {
+        requireUser(userId);
+        oauthSsoService.deleteForAdmin(userId, sessionId);
+    }
+
+    @Override
+    @Transactional
+    public int logoutSsoSessionsBatch(String userId, List<String> sessionIds) {
+        requireUser(userId);
+        return oauthSsoService.logoutBatchForAdmin(userId, sessionIds);
+    }
+
+    @Override
+    @Transactional
+    public int deleteSsoSessionsBatch(String userId, List<String> sessionIds) {
+        requireUser(userId);
+        return oauthSsoService.deleteBatchForAdmin(userId, sessionIds);
     }
 
     public List<AccessTokenVO> tokens(String userId) {
@@ -503,9 +561,8 @@ public class AdminServiceImpl implements AdminService {
 
     public int kick(String operatorId, String userId) {
         SysUser user = requireUser(userId);
-        if (operatorId != null && operatorId.equals(userId)) {
-            throw BusinessException.badRequest(ErrorCodes.CANNOT_KICK_SELF, "不能踢出当前登录的管理员账号");
-        }
+        // 允许踢出当前登录的管理员自身：测试与运维中多次登录会累积大量在线会话，
+        // 管理员可在「在线用户」页直接清理自己的全部会话（当前令牌随之失效，需重新登录）。
         int sessions = sessionService.listSessions().stream()
                 .filter(item -> item.info() != null && userId.equals(item.info().getUserId()))
                 .toList().size();
@@ -605,6 +662,7 @@ public class AdminServiceImpl implements AdminService {
         view.setRole(PermissionService.roleOf(permissions));
         view.setStatus(ban != null ? "BANNED" : statusOf(user));
         view.setEnabled(user.getEnabled());
+        view.setTotpEnabled(Boolean.TRUE.equals(user.getTotpEnabled()));
         view.setTenantName(tenantNames.getOrDefault(user.getTenantId(), ""));
         view.setAvatarUrl(profile == null ? null
                 : avatarService.url(user.getId(), profile.getAvatarUrl()));

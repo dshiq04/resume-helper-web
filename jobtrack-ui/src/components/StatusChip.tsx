@@ -10,12 +10,20 @@ const STATUS_CLASS: Record<Status, string> = {
   rejected: "is-rejected",
 };
 
-export function StatusChip({ status, compact = false }: { status: Status; compact?: boolean }) {
+export function StatusChip({
+  status,
+  compact = false,
+  label,
+}: {
+  status: Status;
+  compact?: boolean;
+  label?: string;
+}) {
   const { t } = useI18n();
   return (
     <span className={`status-chip ${STATUS_CLASS[status]}${compact ? " is-compact" : ""}`}>
       <i />
-      {t(`status.${status}`)}
+      {label ?? t(`status.${status}`)}
     </span>
   );
 }

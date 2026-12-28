@@ -1,0 +1,17 @@
+{
+  "extensionName": {
+    "message": "ResumeTrail · クイック登録"
+  },
+  "extensionDescription": {
+    "message": "求人ページから会社名・職種・応募リンクをワンクリックで ResumeTrail に追加します。"
+  },
+  "actionTitle": {
+    "message": "応募管理に追加"
+  },
+  "quickEntryTitle": {
+    "message": "ResumeTrail · クイック登録"
+  },
+  "contextMenuTitle": {
+    "message": "応募管理に追加"
+  }
+}

@@ -1,6 +1,6 @@
 package com.jobtrack.application.pojo.vo;
 
-import com.jobtrack.application.pojo.po.JobFairComment;
+import com.jobtrack.application.pojo.po.CommentRecord;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
@@ -52,13 +52,13 @@ public class JobFairCommentVO {
     @Schema(description = "子回复列表，按创建时间正序")
     private List<JobFairCommentVO> children = new ArrayList<>();
 
-    public static JobFairCommentVO of(JobFairComment comment) {
+    public static JobFairCommentVO of(CommentRecord comment) {
         JobFairCommentVO vo = new JobFairCommentVO();
         vo.setId(comment.getId());
         vo.setParentId(comment.getParentId());
         vo.setNickname(comment.getNickname());
         vo.setContent(comment.getContent());
-        vo.setAnonymous(comment.getAnonymous());
+        vo.setAnonymous(Boolean.TRUE.equals(comment.getAnonymous()));
         vo.setLikes(comment.getLikes() == null ? 0L : comment.getLikes());
         vo.setDislikes(comment.getDislikes() == null ? 0L : comment.getDislikes());
         vo.setLiked(false);

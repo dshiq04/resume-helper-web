@@ -23,8 +23,9 @@ WORKDIR /build
 COPY . .
 
 # Maven 本地仓库挂到 BuildKit 缓存，跨次构建复用，避免每次重新下载依赖
+# 构建时执行后端单元测试，避免带着失败用例发布
 RUN --mount=type=cache,target=/root/.m2/repository \
-    mvn -B -ntp -DskipTests package
+    mvn -B -ntp package
 
 # ------------------------- 运行阶段 -------------------------
 FROM eclipse-temurin:21-jre-alpine

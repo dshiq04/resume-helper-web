@@ -5,6 +5,8 @@ export const ADMIN_ONLINE = "ADMIN_ONLINE";
 export const ADMIN_OPERATIONS = "ADMIN_OPERATIONS";
 export const ADMIN_PERMISSIONS = "ADMIN_PERMISSIONS";
 export const ADMIN_MAINTENANCE = "ADMIN_MAINTENANCE";
+export const ADMIN_NOTIFICATIONS = "ADMIN_NOTIFICATIONS";
+export const ADMIN_OAUTH_APPS = "ADMIN_OAUTH_APPS";
 export const ADMIN_CONSOLE = "ADMIN_CONSOLE";
 export const TESTER = "TESTER";
 
@@ -46,6 +48,16 @@ export function canManageMaintenance(user?: User | null) {
   return hasAdminPermission(user, ADMIN_MAINTENANCE);
 }
 
+/** 通知管理：只有管理员可以发布、修改、删除通知并查看已读 / 未读用户。 */
+export function canManageNotifications(user?: User | null) {
+  return hasAdminPermission(user, ADMIN_NOTIFICATIONS);
+}
+
+/** 授权应用管理：维护 OAuth 2.1 单点登录应用与图标。 */
+export function canManageOAuthApps(user?: User | null) {
+  return hasAdminPermission(user, ADMIN_OAUTH_APPS);
+}
+
 /** 测试员权限：维护期间仍可登录并使用授权码与令牌。 */
 export function isTester(user?: User | null) {
   return !!user && permissionSet(user).has(TESTER);
@@ -55,5 +67,6 @@ export function isTester(user?: User | null) {
 export function isAdminUser(user?: User | null) {
   return canManageUsers(user) || canViewOnline(user)
     || canViewOperations(user) || canGrantPermissions(user)
-    || canManageMaintenance(user);
+    || canManageMaintenance(user) || canManageNotifications(user)
+    || canManageOAuthApps(user);
 }

@@ -137,6 +137,68 @@ public class MaintenanceServiceImpl implements MaintenanceService {
         return view;
     }
 
+    public MaintenanceStatusVO restore(String reason, LocalDateTime startAt, LocalDateTime endAt,
+                                       LocalDateTime actualStartAt, String operatorId,
+                                       String operatorName, String token) {
+        LocalDateTime now = LocalDateTime.now();
+        if (endAt == null || !endAt.isAfter(now)) {
+            clearLocal();
+            if (useRedis()) {
+                try {
+                    redisTemplate.delete(redisKey());
+                } catch (Exception exception) {
+                    log.warn("清理已到期维护状态失败: {}", exception.getMessage());
+                }
+            }
+            return MaintenanceStatusVO.inactive();
+        }
+        if (startAt == null || !startAt.isBefore(endAt)) {
+            startAt = now;
+        }
+        boolean active = !startAt.isAfter(now);
+        LocalDateTime actual = active
+                ? (actualStartAt == null || actualStartAt.isAfter(now) ? now : actualStartAt)
+                : null;
+        Map<String, String> state = new LinkedHashMap<>();
+        state.put("active", active ? "1" : "0");
+        state.put("startAt", startAt.toString());
+        state.put("endAt", endAt.toString());
+        state.put("actualStartAt", actual == null ? "" : actual.toString());
+        state.put("reason", reason == null ? "" : reason.trim());
+        state.put("operatorId", operatorId == null ? "" : operatorId);
+        state.put("operatorName", operatorName == null ? "" : operatorName);
+        state.put("token", token == null ? "" : token);
+        localState = Map.copyOf(state);
+        MaintenanceStatusVO view = toStatus(state, now);
+        cachedStatus = view;
+        cachedAt = System.currentTimeMillis();
+
+        if (useRedis()) {
+            String key = redisKey();
+            try {
+                redisTemplate.opsForHash().putAll(key, state);
+                Duration ttl = Duration.between(now, endAt);
+                Boolean expired = redisTemplate.expire(key, ttl.isNegative() || ttl.isZero()
+                        ? Duration.ofSeconds(1) : ttl);
+                if (!Boolean.TRUE.equals(expired)) {
+                    throw new IllegalStateException("维护状态 TTL 设置失败");
+                }
+                localOnly = false;
+            } catch (Exception exception) {
+                try {
+                    redisTemplate.delete(key);
+                } catch (Exception ignored) {
+                    // Redis 不可用时由进程内状态与定时恢复兜底。
+                }
+                localOnly = true;
+                log.warn("恢复维护状态到 Redis 失败，本次使用进程内状态: {}", exception.getMessage());
+            }
+        } else {
+            localOnly = true;
+        }
+        return view;
+    }
+
     public MaintenanceStatusVO update(String reason, LocalDateTime startAt, LocalDateTime endAt) {
         LocalDateTime now = LocalDateTime.now();
         if (startAt == null) {
@@ -189,6 +251,12 @@ public class MaintenanceServiceImpl implements MaintenanceService {
                 }
                 localOnly = false;
             } catch (Exception exception) {
+                // 避免保留旧 TTL 或没有 TTL 的 Hash 导致维护提前/无法结束。
+                try {
+                    redisTemplate.delete(key);
+                } catch (Exception ignored) {
+                    // Redis 已不可用，清理失败时由本机状态兜底。
+                }
                 localOnly = true;
                 log.warn("修改 Redis 维护状态失败，本次使用进程内状态: {}", exception.getMessage());
             }

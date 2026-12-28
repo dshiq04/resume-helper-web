@@ -19,5 +19,5 @@ public class CaptchaSettings {
     private int length = 4;
     private int width = 130;
     private int height = 44;
-    private int ttlSeconds = 180;
+    private int ttlSeconds = 300;
 }

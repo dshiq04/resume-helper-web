@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
-import { App as AntdApp, Button, Input, Popconfirm, Table, Tag, Tooltip } from "antd";
+import { App as AntdApp, Button, Input, Popconfirm, Tag, Tooltip } from "antd";
+import { ResponsiveTable } from "../../components/ResponsiveTable";
 import type { ColumnsType } from "antd/es/table";
 import {
   DeleteOutlined,
@@ -9,7 +10,7 @@ import {
 } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { adminApi } from "../../api/admin";
-import { downloadBlob } from "../../api/client";
+import { downloadBlob } from "../../utils/request";
 import type { Resume } from "../../api/types";
 import { ResumeUploadModal } from "../../components/ResumeUploadModal";
 import { useTableQuery } from "../../hooks/useTableQuery";
@@ -205,13 +206,12 @@ export function AdminUserResumesPanel({ userId }: { userId: string }) {
           </Button>
         </div>
       </div>
-      <Table<Resume>
+      <ResponsiveTable<Resume>
         rowKey="id"
         size="small"
         loading={loading}
         columns={columns}
         dataSource={rows}
-        pagination={false}
         scroll={{ x: "max-content" }}
         locale={{ emptyText: t("admin.noResumes") }}
       />

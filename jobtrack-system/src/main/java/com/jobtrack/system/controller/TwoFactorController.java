@@ -1,9 +1,12 @@
 package com.jobtrack.system.controller;
 
 import com.jobtrack.common.api.Result;
+import com.jobtrack.system.pojo.dto.EncryptedFormDTO;
 import com.jobtrack.system.pojo.dto.TwoFactorCodeDTO;
+import com.jobtrack.system.pojo.dto.TwoFactorSetupDTO;
 import com.jobtrack.system.pojo.vo.TwoFactorSetupVO;
 import com.jobtrack.system.pojo.vo.TwoFactorStatusVO;
+import com.jobtrack.system.security.FormCryptoService;
 import com.jobtrack.system.security.SecurityUtils;
 import com.jobtrack.system.service.TwoFactorService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -37,6 +40,7 @@ import java.util.Map;
 public class TwoFactorController {
 
     private final TwoFactorService twoFactorService;
+    private final FormCryptoService formCryptoService;
 
     @Operation(summary = "查询二次验证状态", operationId = "getTwoFactorStatus", description = """
             返回是否已开启、开启时间，以及是否存在未确认的待绑定密钥。""")
@@ -47,10 +51,13 @@ public class TwoFactorController {
 
     @Operation(summary = "生成二次验证密钥", operationId = "setupTwoFactor", description = """
             生成新的 TOTP 密钥并返回二维码与 otpauth 链接，同时把密钥以“待确认”状态保存。
+            提交前必须先验证当前账号登录密码：请求体是 RSA 加密的 EncryptedFormDTO（解密后为 TwoFactorSetupDTO），
+            密码错误时返回 400「密码不正确」且不生成密钥。
             此时尚未开启二次验证，需要再提交一次有效动态验证码。已开启时拒绝重新生成。""")
     @PostMapping("/setup")
-    public Result<TwoFactorSetupVO> setup() {
-        return Result.success(twoFactorService.setup(SecurityUtils.current()));
+    public Result<TwoFactorSetupVO> setup(@Valid @RequestBody EncryptedFormDTO form) {
+        TwoFactorSetupDTO request = formCryptoService.decrypt(form, TwoFactorSetupDTO.class);
+        return Result.success(twoFactorService.setup(SecurityUtils.current(), request.getPassword()));
     }
 
     @Operation(summary = "开启二次验证", operationId = "enableTwoFactor", description = """

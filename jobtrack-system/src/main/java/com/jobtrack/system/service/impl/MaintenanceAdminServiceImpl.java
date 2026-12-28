@@ -79,6 +79,81 @@ public class MaintenanceAdminServiceImpl implements MaintenanceAdminService {
         return maintenanceService.status();
     }
 
+    @Override
+    public void recover() {
+        LocalDateTime now = LocalDateTime.now();
+        MaintenanceRecord open = latestOpenRecord();
+        if (open == null) {
+            MaintenanceStatusVO state = maintenanceService.status();
+            if (state.isActive() || state.isScheduled()) {
+                maintenanceService.stop();
+                log.info("启动恢复：数据库中没有未结束的维护记录，已清理残留维护状态");
+            }
+            warmAfterMaintenance();
+            return;
+        }
+        String token = open.getToken();
+        LocalDateTime endAt = open.getEndAt();
+        if (endAt == null || !endAt.isAfter(now)) {
+            String current = maintenanceService.currentToken();
+            if (current == null || current.equals(token)) {
+                if (!maintenanceService.finishIfCurrent(token)) {
+                    // 状态中结束时间与数据库记录不一致时，以数据库已到期记录为准强制清理。
+                    maintenanceService.stop();
+                }
+                markEnded(open, "AUTO");
+                warmAfterMaintenance();
+                log.info("维护记录已到期结束（启动恢复），结束时间={}", endAt);
+            } else {
+                // Redis 中是另一条更新的维护状态，只关闭已过期的旧记录，不能误清当前维护。
+                markEnded(open, "AUTO");
+            }
+            return;
+        }
+
+        LocalDateTime startAt = open.getStartAt() != null ? open.getStartAt()
+                : (open.getCreatedAt() != null ? open.getCreatedAt() : now);
+        LocalDateTime currentNow = LocalDateTime.now();
+        String current = maintenanceService.currentToken();
+        boolean stateMatches = token != null && token.equals(current);
+        boolean recordActive = STATUS_ACTIVE.equals(open.getStatus());
+
+        if (startAt.isAfter(currentNow)) {
+            // 仍在预约阶段：Redis 状态丢失时按数据库记录补写，并重投开始 / 结束消息。
+            if (!stateMatches) {
+                maintenanceService.restore(open.getReason(), startAt, endAt,
+                        null, open.getOperatorId(), open.getOperatorName(), token);
+                log.info("维护计划状态已从数据库恢复，开始时间={}，结束时间={}", startAt, endAt);
+            }
+            scheduleStart(token, startAt, endAt);
+            scheduleEnd(token, endAt);
+            return;
+        }
+
+        // 已到开始时间：未激活则补执行强制下线；Redis 状态丢失则按记录恢复。
+        if (!recordActive) {
+            LocalDateTime actualStartAt = open.getActualStartAt() != null
+                    ? open.getActualStartAt() : currentNow;
+            maintenanceService.restore(open.getReason(), startAt, endAt,
+                    actualStartAt, open.getOperatorId(), open.getOperatorName(), token);
+            invalidateAllTokens(token);
+            updateRecordState(open, STATUS_ACTIVE, actualStartAt, null, null);
+            scheduleEnd(token, endAt);
+            log.info("系统维护已自动开始（启动恢复），开始时间={}", actualStartAt);
+            return;
+        }
+
+        if (!stateMatches) {
+            LocalDateTime actualStartAt = open.getActualStartAt() != null
+                    ? open.getActualStartAt() : currentNow;
+            maintenanceService.restore(open.getReason(), startAt, endAt,
+                    actualStartAt, open.getOperatorId(), open.getOperatorName(), token);
+            log.info("维护状态已从数据库恢复，结束时间={}", endAt);
+        }
+        // 重新投递结束消息，避免应用或 Broker 重启导致自动结束消息丢失。
+        scheduleEnd(token, endAt);
+    }
+
     public MaintenanceStatusVO start(AuthPrincipal operator, MaintenanceStartDTO request) {
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime startAt = request.getStartAt();

@@ -28,7 +28,7 @@ public class ApplicationCollectionItem {
     @JsonIgnore
     private String tenantId;
 
-    @Schema(description = "所属投递集 ID，关联 application_collection.id",
+    @Schema(description = "所属投递集 ID，关联 share_link.id（share_type = collection 的投递集记录）",
             example = "1853216789901234570")
     @TableField("collection_id")
     private String collectionId;
