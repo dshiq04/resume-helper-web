@@ -46,6 +46,7 @@ deploy/
 | `DB_PASSWORD` | 建议 | PostgreSQL 密码 |
 | `REDIS_PASSWORD` | 建议 | Redis 密码 |
 | `CORS_ALLOWED_ORIGINS` | 可选 | 前端站点地址，同域部署可留默认 `*` |
+| `FRONTEND_URL` | 建议 | 前端对外访问地址（默认 `http://192.168.150.10:81`），OAuth 2.1 登录/授权/回调页跳转基址，扩展与前端分离部署时必须可被浏览器访问 |
 | `AIGC_PIP_INDEX_URL` | 可选 | Python 依赖源，默认阿里云国内源 `https://mirrors.aliyun.com/pypi/simple/` |
 | `AIGC_DB_PASSWORD` / `OPENAI_API_KEY` 等 | 可选 | 仅当变量非空时覆盖 AIGC 镜像内 `env/.env.prod`（`APP_ENV=prod`）中的数据库、Redis、大模型参数；完整变量见 `.gitlab-ci.yml` 中 `deploy-aigc` |
 
@@ -64,6 +65,7 @@ deploy/
 - 前端部署目录：`DEPLOY_HOST_DIR`（默认 `/opt/resume-helper`）
 - 后端与 AIGC 共同使用的 docker 网络：`DOCKER_NETWORK`（默认 `dshiq04`）
 - nginx 代理后端地址：`BACKEND_UPSTREAM`（默认 `http://127.0.0.1:18080`）
+- OAuth 2.1 前端跳转地址：`FRONTEND_URL`（默认 `http://192.168.150.10:81`，需与浏览器访问前端的地址一致）
 - nginx 代理 AIGC 服务地址：`AIGC_UPSTREAM`（默认 `http://127.0.0.1:18090`，对应 jobtrack-aigc；`/api/aigc/` 会转发到该地址）
 - AIGC 的 OAuth JWKS 地址：`AIGC_OAUTH_JWKS_URI`（留空默认 `http://jobtrack-backend:18080/oauth2/jwks`）
 - 其他分支触发：把 `workflow.rules` 中的 main 限制放开

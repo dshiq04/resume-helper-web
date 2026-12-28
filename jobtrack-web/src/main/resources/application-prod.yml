@@ -61,6 +61,8 @@ captcha:
 app:
   data-dir: ./data
   log-dir: ./log
+  # 前端对外访问地址（OAuth 2.1 登录/授权确认/回调页跳转基址），容器部署通过 FRONTEND_URL 注入。
+  frontend-url: ${FRONTEND_URL:}
   seed-demo: false
   cors:
     allowed-origins: "*"

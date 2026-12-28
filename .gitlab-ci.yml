@@ -56,6 +56,7 @@ variables:
   DEPLOY_HOST_DIR: "/opt/resume-helper"             # 宿主机部署根目录
   FRONTEND_DIR_NAME: "resume-helper"                # 前端产物目录名（dist 重命名后的名字）
   BACKEND_UPSTREAM: "http://127.0.0.1:18080"        # 宿主机 nginx 访问后端地址（后端容器 -p 18080:18080 映射到宿主机）
+  FRONTEND_URL: "http://192.168.150.10:81"          # 前端对外访问地址（OAuth 2.1 登录/授权/回调页跳转基址）
   AIGC_UPSTREAM: "http://127.0.0.1:18090"           # 宿主机 nginx 访问 AIGC 服务地址（jobtrack-aigc 默认端口 18090）
   AIGC_DIR: "jobtrack-aigc"                         # Python AIGC 项目目录（docker build 构建上下文）
   AIGC_IMAGE: "jobtrack-aigc"                       # AIGC 镜像名
@@ -188,6 +189,7 @@ deploy-backend:
         --network "$DOCKER_NETWORK" \
         --add-host host.docker.internal:host-gateway \
         -e TZ=Asia/Shanghai \
+        -e FRONTEND_URL="$FRONTEND_URL" \
         -v "$DEPLOY_HOST_DIR/backend/data:/app/data" \
         -v "$DEPLOY_HOST_DIR/backend/log:/app/log" \
         -p 18080:18080 \
