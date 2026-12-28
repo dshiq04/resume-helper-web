@@ -1,20 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  App as AntdApp,
-  Button,
-  DatePicker,
-  Form,
-  Input,
-  Modal,
-  Popconfirm,
-  Segmented,
-  Select,
-  Switch,
-  Table,
-  Tag,
-  Tooltip,
-  Typography,
-} from "antd";
+  App as AntdApp, Button, DatePicker, Form, Input, Modal, Popconfirm, Select, Switch, Tag, Tooltip, Typography } from "antd";
+import { ResponsiveTable } from "../../components/ResponsiveTable";
 import type { ColumnsType } from "antd/es/table";
 import {
   CheckCircleFilled,
@@ -29,7 +16,6 @@ import type {
   AccessToken,
   AccessTokenLog,
   TokenResource,
-  TokenScope,
 } from "../../api/types";
 import { useTableQuery } from "../../hooks/useTableQuery";
 import { useI18n } from "../../i18n";
@@ -37,17 +23,10 @@ import { errorMessage } from "../../utils/errors";
 
 interface CreateValues {
   name?: string;
-  scope: TokenScope;
   resources: TokenResource[];
   permanent: boolean;
   expiresOn?: Dayjs;
 }
-
-const SCOPE_COLORS: Record<TokenScope, string> = {
-  read: "blue",
-  write: "orange",
-  readwrite: "green",
-};
 
 const LOG_COLORS: Record<AccessTokenLog["result"] | string, string> = {
   valid: "green",
@@ -58,7 +37,15 @@ const LOG_COLORS: Record<AccessTokenLog["result"] | string, string> = {
   maintenance: "volcano",
 };
 
-const ALL_RESOURCES: TokenResource[] = ["applications", "resumes", "statistics", "profile"];
+const ALL_RESOURCES: TokenResource[] = [
+  "dashboard",
+  "applications",
+  "resumes",
+  "job_fairs",
+  "shares",
+  "statistics",
+  "trash",
+];
 
 export function AdminUserTokensPanel({ userId }: { userId: string }) {
   const { t } = useI18n();
@@ -76,6 +63,7 @@ export function AdminUserTokensPanel({ userId }: { userId: string }) {
     tokenLogName: "",
     tokenLogResult: "",
     tokenLogPage: 1,
+    tokenLogPageSize: 10,
   });
   const [logTotal, setLogTotal] = useState(0);
   const [logNameInput, setLogNameInput] = useState(logQuery.tokenLogName);
@@ -98,7 +86,7 @@ export function AdminUserTokensPanel({ userId }: { userId: string }) {
     void adminApi
       .tokenLogs(userId, {
         page: logQuery.tokenLogPage,
-        pageSize: 10,
+        pageSize: logQuery.tokenLogPageSize,
         name: logQuery.tokenLogName || undefined,
         result: logQuery.tokenLogResult || undefined,
       })
@@ -108,7 +96,7 @@ export function AdminUserTokensPanel({ userId }: { userId: string }) {
       })
       .catch((error) => message.error(errorMessage(error)))
       .finally(() => setLogsLoading(false));
-  }, [logQuery.tokenLogName, logQuery.tokenLogPage, logQuery.tokenLogResult, message, userId]);
+  }, [logQuery.tokenLogName, logQuery.tokenLogPage, logQuery.tokenLogPageSize, logQuery.tokenLogResult, message, userId]);
 
   useEffect(() => {
     loadTokens();
@@ -119,18 +107,7 @@ export function AdminUserTokensPanel({ userId }: { userId: string }) {
     loadLogs();
   }, [loadLogs]);
 
-  const scopeLabel = (scope: TokenScope) => {
-    if (scope === "read") return t("admin.scopeRead");
-    if (scope === "write") return t("admin.scopeWrite");
-    return t("admin.scopeReadwrite");
-  };
-
-  const resourceLabel = (resource: TokenResource) => {
-    if (resource === "applications") return t("admin.resourceApplications");
-    if (resource === "resumes") return t("admin.resourceResumes");
-    if (resource === "statistics") return t("admin.resourceStatistics");
-    return t("admin.resourceProfile");
-  };
+  const resourceLabel = (resource: TokenResource) => t(`oauth.scope.${resource}`);
 
   const logResultLabel = (result: string) => {
     if (result === "valid") return t("admin.logValid");
@@ -150,7 +127,6 @@ export function AdminUserTokensPanel({ userId }: { userId: string }) {
     if (!createOpen) return;
     form.resetFields();
     form.setFieldsValue({
-      scope: "readwrite",
       resources: ALL_RESOURCES,
       permanent: false,
       expiresOn: dayjs().add(30, "day"),
@@ -162,7 +138,6 @@ export function AdminUserTokensPanel({ userId }: { userId: string }) {
     try {
       const token = await adminApi.createToken(userId, {
         name: values.name?.trim(),
-        scope: values.scope,
         resources: values.resources,
         expiresOn: values.permanent ? null : values.expiresOn?.format("YYYY-MM-DD"),
       });
@@ -207,12 +182,6 @@ export function AdminUserTokensPanel({ userId }: { userId: string }) {
         title: t("admin.tokenName"),
         dataIndex: "name",
         render: (name: string) => <strong className="token-name">{name}</strong>,
-      },
-      {
-        title: t("admin.tokenScope"),
-        dataIndex: "scope",
-        width: 90,
-        render: (scope: TokenScope) => <Tag color={SCOPE_COLORS[scope]}>{scopeLabel(scope)}</Tag>,
       },
       {
         title: t("admin.tokenStatus"),
@@ -320,12 +289,6 @@ export function AdminUserTokensPanel({ userId }: { userId: string }) {
         ),
       },
       {
-        title: t("admin.tokenScope"),
-        dataIndex: "scope",
-        width: 90,
-        render: (scope: TokenScope | null) => (scope ? scopeLabel(scope) : "—"),
-      },
-      {
         title: t("admin.tokenResources"),
         dataIndex: "resources",
         width: 170,
@@ -385,13 +348,12 @@ export function AdminUserTokensPanel({ userId }: { userId: string }) {
             />
           </div>
         )}
-        <Table<AccessToken>
+        <ResponsiveTable<AccessToken>
           rowKey="id"
           size="small"
           loading={loading}
           columns={columns}
           dataSource={tokens}
-          pagination={false}
           scroll={{ x: "max-content" }}
           locale={{ emptyText: t("admin.noTokens") }}
         />
@@ -435,7 +397,7 @@ export function AdminUserTokensPanel({ userId }: { userId: string }) {
             </Button>
           </div>
         </div>
-        <Table<AccessTokenLog>
+        <ResponsiveTable<AccessTokenLog>
           rowKey="id"
           size="small"
           loading={logsLoading}
@@ -443,10 +405,18 @@ export function AdminUserTokensPanel({ userId }: { userId: string }) {
           dataSource={logs}
           pagination={{
             current: logQuery.tokenLogPage,
-            pageSize: 10,
+            pageSize: logQuery.tokenLogPageSize,
             total: logTotal,
-            showSizeChanger: false,
-            onChange: (page) => setLogQuery({ tokenLogPage: page }),
+            showSizeChanger: true,
+            showQuickJumper: true,
+            pageSizeOptions: [10, 20, 50, 100],
+            onChange: (page, size) => {
+              if (size !== logQuery.tokenLogPageSize) {
+                setLogQuery({ tokenLogPage: 1, tokenLogPageSize: size });
+              } else {
+                setLogQuery({ tokenLogPage: page });
+              }
+            },
           }}
           scroll={{ x: 840 }}
           locale={{ emptyText: t("admin.noLogs") }}
@@ -466,16 +436,6 @@ export function AdminUserTokensPanel({ userId }: { userId: string }) {
         <Form form={form} layout="vertical" onFinish={createToken} requiredMark={false}>
           <Form.Item name="name" label={t("admin.tokenName")}>
             <Input maxLength={64} placeholder={t("admin.tokenNamePlaceholder")} />
-          </Form.Item>
-          <Form.Item name="scope" label={t("admin.tokenScope")} rules={[{ required: true }]}>
-            <Segmented
-              block
-              options={[
-                { value: "read", label: t("admin.scopeRead") },
-                { value: "write", label: t("admin.scopeWrite") },
-                { value: "readwrite", label: t("admin.scopeReadwrite") },
-              ]}
-            />
           </Form.Item>
           <Form.Item
             name="resources"

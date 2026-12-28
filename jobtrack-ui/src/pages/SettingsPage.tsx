@@ -12,10 +12,10 @@ import {
   Upload,
 } from "antd";
 import {
+  BellOutlined,
   CopyOutlined,
   DownloadOutlined,
   InfoCircleOutlined,
-  LogoutOutlined,
   UploadOutlined,
   UserOutlined,
 } from "@ant-design/icons";
@@ -31,6 +31,11 @@ import { setTheme, setUiStyle } from "../store/slices/uiSlice";
 import { errorMessage } from "../utils/errors";
 import { APP_NAME, appVersionLabel } from "../utils/appInfo";
 import { copyText, getClientInfo, getDeviceId, type ClientInfo } from "../utils/clientInfo";
+import {
+  getBrowserNotificationPermission,
+  requestBrowserNotificationPermission,
+  type BrowserPermissionState,
+} from "../utils/browserNotifications";
 
 interface ProfileValues {
   displayName: string;
@@ -39,7 +44,7 @@ interface ProfileValues {
 export function SettingsPage() {
   const { t, lang, setLang } = useI18n();
   const { message } = AntdApp.useApp();
-  const { user, logout, refreshUser } = useAuth();
+  const { user, refreshUser } = useAuth();
   const dispatch = useAppDispatch();
   const themeMode = useAppSelector((state) => state.ui.themeMode);
   const uiStyle = useAppSelector((state) => state.ui.uiStyle);
@@ -48,6 +53,7 @@ export function SettingsPage() {
   const [idleEnabled, setIdleEnabled] = useState(preferences?.idleLockEnabled ?? false);
   const [idleMinutes, setIdleMinutes] = useState(preferences?.idleLockMinutes ?? 15);
   const [savingIdle, setSavingIdle] = useState(false);
+  const [savingBrowserNotify, setSavingBrowserNotify] = useState(false);
   const [dbInfo, setDbInfo] = useState<DatabaseInfo | null>(null);
   const [dbTesting, setDbTesting] = useState(false);
   const [dbBackingUp, setDbBackingUp] = useState(false);
@@ -172,6 +178,44 @@ export function SettingsPage() {
     }
   };
 
+  const toggleBrowserNotification = async (enabled: boolean) => {
+    if (savingBrowserNotify) return;
+    if (enabled) {
+      const current = getBrowserNotificationPermission();
+      if (current === "unsupported") {
+        message.warning(t("notification.browserUnsupported"));
+        return;
+      }
+      let permission: BrowserPermissionState = current;
+      if (permission !== "granted") {
+        permission = await requestBrowserNotificationPermission();
+      }
+      if (permission === "denied") {
+        message.warning(t("notification.browserDenied"));
+        return;
+      }
+      if (permission === "unsupported") {
+        message.warning(t("notification.browserUnsupported"));
+        return;
+      }
+    }
+    setSavingBrowserNotify(true);
+    try {
+      await dispatch(
+        savePreferences({ browserNotificationEnabled: enabled }),
+      ).unwrap();
+      message.success(
+        enabled
+          ? t("notification.browserEnabledToast")
+          : t("notification.browserDisabledToast"),
+      );
+    } catch (error) {
+      message.error(errorMessage(error));
+    } finally {
+      setSavingBrowserNotify(false);
+    }
+  };
+
   return (
     <>
       <PageHeader eyebrow={t("nav.settings")} title={t("settings.title")} subtitle={t("settings.subtitle")} />
@@ -220,6 +264,23 @@ export function SettingsPage() {
           <Button loading={savingIdle} onClick={() => void saveIdle()}>
             {t("common.save")}
           </Button>
+        </section>
+
+        <section className="setting-card">
+          <div className="setting-card-head">
+            <BellOutlined />
+            <h2>{t("settings.browserNotification")}</h2>
+          </div>
+          <p className="setting-hint">{t("settings.browserNotificationHint")}</p>
+          <div className="setting-row">
+            <span>{t("settings.browserNotification")}</span>
+            <Switch
+              checked={Boolean(preferences?.browserNotificationEnabled)}
+              loading={savingBrowserNotify}
+              onChange={(checked) => void toggleBrowserNotification(checked)}
+            />
+          </div>
+          <p className="setting-hint">{t("settings.browserNotificationPermissionHint")}</p>
         </section>
 
         <section className="setting-card">
@@ -385,12 +446,6 @@ export function SettingsPage() {
             </div>
           </div>
         </section>
-      </div>
-
-      <div className="settings-foot">
-        <Button danger icon={<LogoutOutlined />} onClick={() => void logout()}>
-          {t("settings.logout")}
-        </Button>
       </div>
     </>
   );

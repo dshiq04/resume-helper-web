@@ -13,6 +13,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -94,7 +95,7 @@ public class ResumeController {
     public Result<ResumeVO> update(
             @Parameter(description = "简历 ID", required = true)
             @PathVariable String id,
-            @RequestBody ResumeUpdateDTO request) {
+            @Valid @RequestBody ResumeUpdateDTO request) {
         return Result.success(resumeService.update(id, request));
     }
 

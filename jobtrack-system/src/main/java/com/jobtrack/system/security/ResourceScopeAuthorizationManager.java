@@ -17,7 +17,8 @@ import java.util.stream.Collectors;
  * <p>授权码同时携带两类权限：</p>
  * <ul>
  *   <li>SCOPE_read / SCOPE_write / SCOPE_readwrite：决定能读还是能写；</li>
- *   <li>RES_applications / RES_resumes / RES_statistics / RES_profile：决定能访问哪类数据。</li>
+ *   <li>RES_dashboard / RES_applications / RES_resumes / RES_job_fairs / RES_shares /
+ *       RES_statistics / RES_trash：决定能访问哪类数据，与 OAuth 2.1 单点登录范围一致。</li>
  * </ul>
  *
  * <p>两者必须同时满足。网页端 JWT 登录用户拥有全部 SCOPE_* 与 RES_*，
@@ -34,7 +35,7 @@ public final class ResourceScopeAuthorizationManager
         this.resource = resource;
     }
 
-    /** 创建针对指定数据范围（applications / resumes / statistics / profile）的校验器。 */
+    /** 创建针对指定数据范围的校验器。 */
     public static ResourceScopeAuthorizationManager of(String resource) {
         return new ResourceScopeAuthorizationManager(resource);
     }

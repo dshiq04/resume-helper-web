@@ -1,20 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  App as AntdApp,
-  Button,
-  Empty,
-  Input,
-  Popconfirm,
-  Spin,
-  Table,
-  Tooltip,
-  type TableColumnsType,
-} from "antd";
+  App as AntdApp, Button, Empty, Input, Popconfirm, Spin, Tooltip, type TableColumnsType } from "antd";
+import { ResponsiveTable } from "../components/ResponsiveTable";
 import {
   ArrowLeftOutlined,
   DeleteOutlined,
   EditOutlined,
   EyeOutlined,
+  FileTextOutlined,
   InfoCircleOutlined,
   LinkOutlined,
   PlusOutlined,
@@ -174,7 +167,8 @@ export function JobFairDetailPage({ adminUserId }: { adminUserId?: string } = {}
     await refresh();
   };
 
-  const closed = fair ? isJobFairClosed(fair.status) : false;
+  // 管理员代管不受招聘会状态与公开链接限制，可直接维护意向企业。
+  const closed = !adminUserId && fair ? isJobFairClosed(fair.status) : false;
   const linkLocked = !adminUserId && Boolean(fair?.publicLinkEnabled);
   const companyLocked = closed || linkLocked;
 
@@ -304,7 +298,7 @@ export function JobFairDetailPage({ adminUserId }: { adminUserId?: string } = {}
   if (notFound || !fair) {
     return (
       <Empty
-        image={<div className="empty-mark">会</div>}
+        image={<div className="empty-mark"><FileTextOutlined /></div>}
         description={
           <div className="empty-copy">
             <strong>{t("jobFair.detail.notFound")}</strong>
@@ -429,7 +423,7 @@ export function JobFairDetailPage({ adminUserId }: { adminUserId?: string } = {}
 
       {companies.length === 0 ? (
         <Empty
-          image={<div className="empty-mark">企</div>}
+          image={<div className="empty-mark"><FileTextOutlined /></div>}
           description={
             <div className="empty-copy">
               <strong>{t("jobFair.detail.empty")}</strong>
@@ -452,7 +446,7 @@ export function JobFairDetailPage({ adminUserId }: { adminUserId?: string } = {}
         </Empty>
       ) : (
         <section className="ledger-panel">
-          <Table
+          <ResponsiveTable
             rowKey="id"
             size="middle"
             className="ledger-table"
@@ -475,6 +469,7 @@ export function JobFairDetailPage({ adminUserId }: { adminUserId?: string } = {}
               pageSize: query.pageSize > 0 ? query.pageSize : 10,
               total: companies.length,
               showSizeChanger: true,
+              showQuickJumper: true,
               pageSizeOptions: [10, 20, 50, 100],
               showTotal: (total) => `${total} ${t("common.items")}`,
               onChange: (page, size) => {

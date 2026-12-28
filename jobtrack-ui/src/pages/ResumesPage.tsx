@@ -11,7 +11,7 @@ import {
   StarOutlined,
   UploadOutlined,
 } from "@ant-design/icons";
-import { downloadBlob } from "../api/client";
+import { downloadBlob } from "../utils/request";
 import { resumeApi } from "../api/resumes";
 import type { Resume } from "../api/types";
 import { PageHeader } from "../components/PageHeader";
@@ -124,7 +124,7 @@ export function ResumesPage() {
         </div>
       ) : items.length === 0 ? (
         <Empty
-          image={<div className="empty-mark">历</div>}
+          image={<div className="empty-mark"><FileTextOutlined /></div>}
           description={
             <div className="empty-copy">
               <strong>{t("resume.empty")}</strong>

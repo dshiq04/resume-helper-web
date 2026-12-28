@@ -92,6 +92,11 @@ public class PendingEventVO {
             + "笔试/面试事项携带该编号时后端会同步投递状态", example = "1853216789901234560")
     private String applicationId;
 
+    /** 事项关联的状态记录编号（application_changes.id）。 */
+    @Schema(description = "关联的状态记录编号（application_changes.id）：新增 / 修改事项同步写入，"
+            + "修改事项时同步修改该记录，删除事项时删除该记录", example = "1853216789901234568")
+    private String applicationChangeId;
+
     public static PendingEventVO of(PendingEvent event, LocalDateTime now) {
         PendingEventVO vo = new PendingEventVO();
         vo.setId(event.getId());
@@ -104,6 +109,7 @@ public class PendingEventVO {
         vo.setLink(event.getLink());
         vo.setNotes(event.getNotes());
         vo.setApplicationId(event.getApplicationId());
+        vo.setApplicationChangeId(event.getApplicationChangeId());
         return vo;
     }
 

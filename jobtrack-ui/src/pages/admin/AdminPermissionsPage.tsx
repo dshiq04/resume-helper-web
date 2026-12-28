@@ -1,14 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  App as AntdApp,
-  Button,
-  Form,
-  Popconfirm,
-  Select,
-  Space,
-  Table,
-  Tag,
-} from "antd";
+  App as AntdApp, Button, Form, Popconfirm, Select, Space, Tag } from "antd";
+import { ResponsiveTable } from "../../components/ResponsiveTable";
 import type { ColumnsType } from "antd/es/table";
 import { ReloadOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
 import { adminApi } from "../../api/admin";
@@ -31,7 +24,7 @@ export function AdminPermissionsPage() {
   const [loading, setLoading] = useState(true);
   const [granting, setGranting] = useState(false);
   // 表格是前端分页，页码写入地址栏，刷新后仍停留在同一页。
-  const [query, setQuery] = useTableQuery({ permissionPage: 1 });
+  const [query, setQuery] = useTableQuery({ permissionPage: 1, permissionPageSize: 10 });
 
   const load = useCallback(() => {
     setLoading(true);
@@ -137,7 +130,9 @@ export function AdminPermissionsPage() {
                       ? "green"
                       : code === "ADMIN_MAINTENANCE"
                         ? "volcano"
-                        : "blue"
+                        : code === "ADMIN_NOTIFICATIONS"
+                          ? "cyan"
+                          : "blue"
                 }
                 className="admin-permission-tag"
               >
@@ -162,58 +157,54 @@ export function AdminPermissionsPage() {
   return (
     <div className="admin-permissions-layout">
       <section className="setting-card admin-card">
-        <div className="admin-toolbar">
-          <div>
-            <h2 className="admin-section-title">{t("admin.grantTitle")}</h2>
-            <p className="setting-hint">{t("admin.permissionUsersHint")}</p>
-          </div>
+        <div className="admin-permission-toolbar">
+          <Form
+            form={form}
+            layout="inline"
+            onFinish={grant}
+            requiredMark={false}
+            className="admin-grant-form"
+          >
+            <Form.Item
+              name="userId"
+              label={t("admin.selectUser")}
+              rules={[{ required: true, message: t("admin.checkUser") }]}
+            >
+              <Select
+                showSearch
+                optionFilterProp="label"
+                placeholder={t("admin.selectUser")}
+                style={{ width: 260 }}
+                options={userOptions}
+              />
+            </Form.Item>
+            <Form.Item
+              name="code"
+              label={t("admin.selectPermission")}
+              rules={[{ required: true, message: t("admin.checkPermission") }]}
+            >
+              <Select
+                placeholder={t("admin.selectPermission")}
+                style={{ width: 220 }}
+                options={permissions.map((item) => ({
+                  value: item.code,
+                  label: `${item.name} · ${item.code}`,
+                }))}
+              />
+            </Form.Item>
+            <Form.Item>
+              <Button
+                type="primary"
+                htmlType="submit"
+                loading={granting}
+                icon={<SafetyCertificateOutlined />}
+              >
+                {t("admin.grant")}
+              </Button>
+            </Form.Item>
+          </Form>
           <Button icon={<ReloadOutlined />} onClick={load}>{t("admin.refresh")}</Button>
         </div>
-        <Form
-          form={form}
-          layout="inline"
-          onFinish={grant}
-          requiredMark={false}
-          className="admin-grant-form"
-        >
-          <Form.Item
-            name="userId"
-            label={t("admin.selectUser")}
-            rules={[{ required: true, message: t("admin.checkUser") }]}
-          >
-            <Select
-              showSearch
-              optionFilterProp="label"
-              placeholder={t("admin.selectUser")}
-              style={{ width: 260 }}
-              options={userOptions}
-            />
-          </Form.Item>
-          <Form.Item
-            name="code"
-            label={t("admin.selectPermission")}
-            rules={[{ required: true, message: t("admin.checkPermission") }]}
-          >
-            <Select
-              placeholder={t("admin.selectPermission")}
-              style={{ width: 220 }}
-              options={permissions.map((item) => ({
-                value: item.code,
-                label: `${item.name} · ${item.code}`,
-              }))}
-            />
-          </Form.Item>
-          <Form.Item>
-            <Button
-              type="primary"
-              htmlType="submit"
-              loading={granting}
-              icon={<SafetyCertificateOutlined />}
-            >
-              {t("admin.grant")}
-            </Button>
-          </Form.Item>
-        </Form>
         <p className="setting-hint" style={{ marginTop: 12 }}>{t("admin.testerHint")}</p>
       </section>
 
@@ -221,7 +212,7 @@ export function AdminPermissionsPage() {
         <div className="admin-toolbar">
           <h2 className="admin-section-title">{t("admin.userPermissions")}</h2>
         </div>
-        <Table<AdminUser>
+        <ResponsiveTable<AdminUser>
           rowKey="id"
           size="middle"
           loading={loading}
@@ -229,9 +220,17 @@ export function AdminPermissionsPage() {
           dataSource={users}
           pagination={{
             current: query.permissionPage,
-            pageSize: 20,
-            showSizeChanger: false,
-            onChange: (page) => setQuery({ permissionPage: page }),
+            pageSize: query.permissionPageSize,
+            showSizeChanger: true,
+            showQuickJumper: true,
+            pageSizeOptions: [10, 20, 50, 100],
+            onChange: (page, size) => {
+              if (size !== query.permissionPageSize) {
+                setQuery({ permissionPage: 1, permissionPageSize: size });
+              } else {
+                setQuery({ permissionPage: page });
+              }
+            },
           }}
           scroll={{ x: 760 }}
           locale={{ emptyText: t("common.none") }}

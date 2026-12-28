@@ -55,10 +55,12 @@ public interface ErrorCodes {
     public static final String USERNAME_TAKEN = "username_taken";
     public static final String USERNAME_RESERVED = "username_reserved";
     public static final String INVALID_PASSWORD = "invalid_password";
+    public static final String WEAK_PASSWORD = "weak_password";
     public static final String PASSWORD_MISMATCH = "password_mismatch";
     public static final String SAME_PASSWORD = "same_password";
     public static final String ACCOUNT_DISABLED = "account_disabled";
     public static final String ACCOUNT_BANNED = "account_banned";
+    public static final String LOGIN_LOCKED = "login_locked";
     public static final String AGREEMENT_REQUIRED = "agreement_required";
     public static final String TENANT_NAME_TOO_LONG = "tenant_name_too_long";
     public static final String CONTACT_REQUIRED = "contact_required";
@@ -108,6 +110,7 @@ public interface ErrorCodes {
     public static final String LINK_REQUIRED = "link_required";
     public static final String LINK_TOO_LONG = "link_too_long";
     public static final String INVALID_EVENT_TYPE = "invalid_event_type";
+    public static final String PENDING_EVENT_DUPLICATE = "pending_event_duplicate";
     public static final String INVALID_APPLIED_AT = "invalid_applied_at";
     public static final String INVALID_NEXT_ACTION = "invalid_next_action";
     public static final String INVALID_WEEKLY_GOAL = "invalid_weekly_goal";
@@ -130,6 +133,7 @@ public interface ErrorCodes {
     public static final String COLLECTION_ITEM_INSERT_FAILED = "collection_item_insert_failed";
     public static final String COLLECTION_ITEM_DELETE_FAILED = "collection_item_delete_failed";
     public static final String SHARE_LINK_NOT_FOUND = "share_link_not_found";
+    public static final String SHARE_LINK_ALREADY_EXISTS = "share_link_already_exists";
     public static final String SHARE_LINK_INSERT_FAILED = "share_link_insert_failed";
     public static final String SHARE_LINK_UPDATE_FAILED = "share_link_update_failed";
     public static final String LINK_DELETE_FAILED = "link_delete_failed";
@@ -168,6 +172,9 @@ public interface ErrorCodes {
     public static final String JOB_FAIR_SHARE_INSERT_FAILED = "job_fair_share_insert_failed";
     public static final String JOB_FAIR_SHARE_UPDATE_FAILED = "job_fair_share_update_failed";
     public static final String JOB_FAIR_COMMENT_INSERT_FAILED = "job_fair_comment_insert_failed";
+    public static final String JOB_FAIR_PRIVATE_LOGIN_REQUIRED = "job_fair_private_login_required";
+    public static final String JOB_FAIR_PRIVATE_FORBIDDEN = "job_fair_private_forbidden";
+    public static final String JOB_FAIR_PRIVATE_NOT_SUPPORTED = "job_fair_private_not_supported";
     public static final String LOCATION_REQUIRED = "location_required";
     public static final String ADDRESS_REQUIRED = "address_required";
     public static final String BOOTH_REQUIRED = "booth_required";

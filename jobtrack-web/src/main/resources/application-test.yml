@@ -41,12 +41,12 @@ spring:
 
 redis:
   enabled: true
-  host: ${REDIS_HOST:127.0.0.1}
-  port: ${REDIS_PORT:6379}
-  password: ${REDIS_PASSWORD:}
-  database: ${REDIS_DATABASE:1}
+  host: ${spring.data.redis.host:127.0.0.1}
+  port: ${spring.data.redis.port:6379}
+  password: ${spring.data.redis.password:}
+  database: ${spring.data.redis.database:0}
   key-prefix: "jobtrack-test:"
-  timeout: 2s
+  timeout: ${spring.data.redis.timeout:2s}
 
 captcha:
   enabled: true
@@ -54,11 +54,15 @@ captcha:
   length: 4
   width: 130
   height: 44
-  ttl-seconds: 180
+  ttl-seconds: 300
 
 app:
   data-dir: ./data
   log-dir: ./log
+  # OAuth 2.1 单点登录登录页 / 授权确认页所在的前端地址。
+  frontend-url: ${FRONTEND_URL:}
+  oauth:
+    frontend-port: ${OAUTH_FRONTEND_PORT:4173}
   seed-demo: false
   cors:
     allowed-origins:

@@ -4,6 +4,7 @@ import com.jobtrack.system.security.JwtAuthenticationFilter;
 import com.jobtrack.system.security.ResourceScopeAuthorizationManager;
 import com.jobtrack.system.security.RestAccessDeniedHandler;
 import com.jobtrack.system.security.RestAuthenticationEntryPoint;
+import jakarta.servlet.DispatcherType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -95,6 +96,9 @@ public class SecurityConfig {
                         .authenticationEntryPoint(authenticationEntryPoint)
                         .accessDeniedHandler(accessDeniedHandler))
                 .authorizeHttpRequests(authorize -> authorize
+                        // SSE 长连接结束时的内部 ASYNC/ERROR 派发不再携带认证上下文；
+                        // 原请求已完成鉴权且响应可能已提交，这里放行内部派发避免重复鉴权报错。
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(
                                 "/api/auth/login",
@@ -105,12 +109,19 @@ public class SecurityConfig {
                                 "/api/auth/public-key",
                                 "/api/auth/forgot-password/**",
                                 "/api/tokens/validate",
+                                "/api/oauth/validate",
+                                "/api/oauth/client-info",
+                                "/api/oauth/apps/**",
+                                "/api/oauth/browser-callback",
                                 "/api/avatar/**",
                                 "/api/health",
                                 "/api/config",
                                 "/api/maintenance",
+                                "/api/maintenance/records",
                                 // 公开个人主页：访客无需登录即可查看公开简历与公开分享内容。
-                                "/api/public-profiles/**")
+                                "/api/public-profiles/**",
+                                // 通知正文图片：按随机 ID 输出解密后的图片，供 Markdown 预览直接加载。
+                                "/api/notifications/images/**")
                         .permitAll()
                         // 监控看板：独立监控令牌由控制器校验；关闭 monitor.enabled 时路由不存在。
                         .requestMatchers("/api/monitor/login", "/api/monitor/logout").permitAll()
@@ -134,8 +145,12 @@ public class SecurityConfig {
                         .hasAnyRole("ADMIN", "ADMIN_CONSOLE", "ADMIN_PERMISSIONS")
                         .requestMatchers("/api/admin/maintenance", "/api/admin/maintenance/**")
                         .hasAnyRole("ADMIN", "ADMIN_CONSOLE", "ADMIN_MAINTENANCE")
+                        .requestMatchers("/api/admin/notifications", "/api/admin/notifications/**")
+                        .hasAnyRole("ADMIN", "ADMIN_CONSOLE", "ADMIN_NOTIFICATIONS")
                         .requestMatchers("/api/admin/online/**")
                         .hasAnyRole("ADMIN", "ADMIN_CONSOLE", "ADMIN_ONLINE")
+                        .requestMatchers("/api/admin/oauth-apps", "/api/admin/oauth-apps/**")
+                        .hasAnyRole("ADMIN", "ADMIN_CONSOLE", "ADMIN_OAUTH_APPS")
                         .requestMatchers("/api/admin/operations", "/api/admin/operations/**")
                         .hasAnyRole("ADMIN", "ADMIN_CONSOLE", "ADMIN_OPERATIONS")
                         .requestMatchers("/api/admin/users/**")
@@ -151,17 +166,41 @@ public class SecurityConfig {
                         .hasAuthority("SESSION_WEB")
                         .requestMatchers("/api/account/tokens", "/api/account/tokens/**")
                         .hasAuthority("SESSION_WEB")
+                        // 单点登录管理与会话桥接同样只允许网页登录态访问。
+                        .requestMatchers("/api/account/sso", "/api/account/sso/**")
+                        .hasAuthority("SESSION_WEB")
+                        .requestMatchers("/api/oauth/session")
+                        .hasAuthority("SESSION_WEB")
                         // 授权码的数据范围（resources）在这里生效：
                         // 同时校验 SCOPE_*（读/写）与 RES_*（可访问的数据范围）。
                         // 网页端 JWT 登录用户拥有全部 SCOPE_* 与 RES_*，不受影响。
+                        // 仪表盘（含待处理事项）
+                        .requestMatchers("/api/applications/dashboard",
+                                "/api/applications/dashboard/**",
+                                "/api/applications/pending-events",
+                                "/api/applications/pending-events/**")
+                        .access(ResourceScopeAuthorizationManager.of("dashboard"))
+                        // 投递分享（需在 /api/application/** 之前匹配）
+                        .requestMatchers("/api/share-links", "/api/share-links/**",
+                                "/api/application/*/share-links",
+                                "/api/application/*/share-links/**")
+                        .access(ResourceScopeAuthorizationManager.of("shares"))
+                        // 招聘会
+                        .requestMatchers("/api/job-fairs", "/api/job-fairs/**")
+                        .access(ResourceScopeAuthorizationManager.of("job_fairs"))
+                        // 回收站
+                        .requestMatchers("/api/trash", "/api/trash/**")
+                        .access(ResourceScopeAuthorizationManager.of("trash"))
+                        // 投递台账（含投递集与快速录入默认值）
                         .requestMatchers("/api/applications", "/api/applications/**",
                                 "/api/application/**", "/api/application-collections",
                                 "/api/application-collections/**",
-                                "/api/job-fairs", "/api/job-fairs/**",
-                                "/api/trash", "/api/trash/**")
+                                "/api/system/quick-entry", "/api/system/quick-entry/**")
                         .access(ResourceScopeAuthorizationManager.of("applications"))
+                        // 简历库
                         .requestMatchers("/api/resumes", "/api/resumes/**", "/api/resume/**")
                         .access(ResourceScopeAuthorizationManager.of("resumes"))
+                        // 统计分析
                         .requestMatchers("/api/stats", "/api/stats/**")
                         .access(ResourceScopeAuthorizationManager.of("statistics"))
                         .requestMatchers("/api/account/profile", "/api/account/contact",

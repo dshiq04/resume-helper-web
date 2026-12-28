@@ -1,20 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  App as AntdApp,
-  Button,
-  DatePicker,
-  Form,
-  Input,
-  Modal,
-  Popconfirm,
-  Segmented,
-  Select,
-  Switch,
-  Table,
-  Tag,
-  Tooltip,
-  Typography,
-} from "antd";
+  App as AntdApp, Button, DatePicker, Form, Input, Modal, Popconfirm, Select, Switch, Tag, Tooltip, Typography } from "antd";
+import { ResponsiveTable } from "../components/ResponsiveTable";
 import type { ColumnsType } from "antd/es/table";
 import {
   CheckCircleFilled,
@@ -27,24 +14,17 @@ import {
 } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
 import { accountApi } from "../api/account";
-import type { AccessToken, AccessTokenLog, TokenResource, TokenScope } from "../api/types";
+import type { AccessToken, AccessTokenLog, TokenResource } from "../api/types";
 import { useTableQuery } from "../hooks/useTableQuery";
 import { useI18n } from "../i18n";
 import { errorMessage } from "../utils/errors";
 
 interface CreateValues {
   name?: string;
-  scope: TokenScope;
   resources: TokenResource[];
   permanent: boolean;
   expiresOn?: Dayjs;
 }
-
-const SCOPE_COLORS: Record<TokenScope, string> = {
-  read: "blue",
-  write: "orange",
-  readwrite: "green",
-};
 
 const LOG_COLORS: Record<AccessTokenLog["result"], string> = {
   valid: "green",
@@ -55,7 +35,15 @@ const LOG_COLORS: Record<AccessTokenLog["result"], string> = {
   maintenance: "volcano",
 };
 
-const ALL_RESOURCES: TokenResource[] = ["applications", "resumes", "statistics", "profile"];
+const ALL_RESOURCES: TokenResource[] = [
+  "dashboard",
+  "applications",
+  "resumes",
+  "job_fairs",
+  "shares",
+  "statistics",
+  "trash",
+];
 
 export function AccountTokensPage() {
   const { t } = useI18n();
@@ -73,6 +61,7 @@ export function AccountTokensPage() {
     tokenLogName: "",
     tokenLogResult: "",
     tokenLogPage: 1,
+    tokenLogPageSize: 10,
   });
   const [logTotal, setLogTotal] = useState(0);
   const [logNameInput, setLogNameInput] = useState(logQuery.tokenLogName);
@@ -86,7 +75,7 @@ export function AccountTokensPage() {
     void accountApi
       .tokenLogs({
         page: logQuery.tokenLogPage,
-        pageSize: 10,
+        pageSize: logQuery.tokenLogPageSize,
         name: logQuery.tokenLogName || undefined,
         result: logQuery.tokenLogResult || undefined,
       })
@@ -96,7 +85,7 @@ export function AccountTokensPage() {
       })
       .catch((error) => message.error(errorMessage(error)))
       .finally(() => setLogsLoading(false));
-  }, [logQuery.tokenLogName, logQuery.tokenLogPage, logQuery.tokenLogResult, message]);
+  }, [logQuery.tokenLogName, logQuery.tokenLogPage, logQuery.tokenLogPageSize, logQuery.tokenLogResult, message]);
 
   useEffect(() => {
     void accountApi
@@ -120,18 +109,7 @@ export function AccountTokensPage() {
     }
   };
 
-  const scopeLabel = (scope: TokenScope) => {
-    if (scope === "read") return t("tokens.scopeRead");
-    if (scope === "write") return t("tokens.scopeWrite");
-    return t("tokens.scopeReadwrite");
-  };
-
-  const resourceLabel = (resource: TokenResource) => {
-    if (resource === "applications") return t("tokens.resourceApplications");
-    if (resource === "resumes") return t("tokens.resourceResumes");
-    if (resource === "statistics") return t("tokens.resourceStatistics");
-    return t("tokens.resourceProfile");
-  };
+  const resourceLabel = (resource: TokenResource) => t(`oauth.scope.${resource}`);
 
   const logResultLabel = (result: AccessTokenLog["result"]) => {
     if (result === "valid") return t("tokens.logValid");
@@ -156,7 +134,6 @@ export function AccountTokensPage() {
     if (!createOpen) return;
     form.resetFields();
     form.setFieldsValue({
-      scope: "readwrite",
       resources: ALL_RESOURCES,
       permanent: false,
       expiresOn: dayjs().add(30, "day"),
@@ -168,7 +145,6 @@ export function AccountTokensPage() {
     try {
       const token = await accountApi.createToken({
         name: values.name?.trim(),
-        scope: values.scope,
         resources: values.resources,
         expiresOn: values.permanent ? null : values.expiresOn?.format("YYYY-MM-DD"),
       });
@@ -202,14 +178,6 @@ export function AccountTokensPage() {
         title: t("tokens.columnName"),
         dataIndex: "name",
         render: (name: string) => <strong className="token-name">{name}</strong>,
-      },
-      {
-        title: t("tokens.columnScope"),
-        dataIndex: "scope",
-        width: 96,
-        render: (scope: TokenScope) => (
-          <Tag color={SCOPE_COLORS[scope]}>{scopeLabel(scope)}</Tag>
-        ),
       },
       {
         title: t("tokens.columnStatus"),
@@ -324,12 +292,6 @@ export function AccountTokensPage() {
         ),
       },
       {
-        title: t("tokens.columnScope"),
-        dataIndex: "scope",
-        width: 90,
-        render: (scope: TokenScope | null) => (scope ? scopeLabel(scope) : "—"),
-      },
-      {
         title: t("tokens.columnResources"),
         dataIndex: "resources",
         width: 180,
@@ -390,13 +352,12 @@ export function AccountTokensPage() {
           </div>
         )}
 
-        <Table<AccessToken>
+        <ResponsiveTable<AccessToken>
           rowKey="id"
           size="middle"
           loading={loading}
           columns={columns}
           dataSource={tokens}
-          pagination={false}
           scroll={{ x: "max-content" }}
           locale={{
             emptyText: (
@@ -416,7 +377,9 @@ export function AccountTokensPage() {
             <h2>{t("tokens.logsTitle")}</h2>
             <p className="setting-hint">{t("tokens.logsHint")}</p>
           </div>
-          <div className="token-log-actions">
+        </div>
+        <div className="account-log-toolbar">
+          <div className="account-log-filters">
             <Input.Search
               allowClear
               placeholder={t("tokens.logNameFilter")}
@@ -443,12 +406,12 @@ export function AccountTokensPage() {
                 { value: "maintenance", label: t("admin.logMaintenance") },
               ]}
             />
-            <Button icon={<ReloadOutlined />} onClick={loadLogs}>
-              {t("tokens.refresh")}
-            </Button>
           </div>
+          <Button icon={<ReloadOutlined />} onClick={loadLogs}>
+            {t("tokens.refresh")}
+          </Button>
         </div>
-        <Table<AccessTokenLog>
+        <ResponsiveTable<AccessTokenLog>
           rowKey="id"
           size="middle"
           loading={logsLoading}
@@ -456,11 +419,19 @@ export function AccountTokensPage() {
           dataSource={logs}
           pagination={{
             current: logQuery.tokenLogPage,
-            pageSize: 10,
+            pageSize: logQuery.tokenLogPageSize,
             total: logTotal,
-            showSizeChanger: false,
+            showSizeChanger: true,
+            showQuickJumper: true,
+            pageSizeOptions: [10, 20, 50, 100],
             showTotal: (total) => t("tokens.logTotal", { total }),
-            onChange: (page) => setLogQuery({ tokenLogPage: page }),
+            onChange: (page, size) => {
+              if (size !== logQuery.tokenLogPageSize) {
+                setLogQuery({ tokenLogPage: 1, tokenLogPageSize: size });
+              } else {
+                setLogQuery({ tokenLogPage: page });
+              }
+            },
           }}
           scroll={{ x: 860 }}
           locale={{
@@ -502,31 +473,6 @@ export function AccountTokensPage() {
               placeholder={t("tokens.namePlaceholder")}
               prefix={<CopyOutlined />}
             />
-          </Form.Item>
-          <Form.Item name="scope" label={t("tokens.scope")} rules={[{ required: true }]}>
-            <Segmented
-              block
-              options={[
-                { value: "read", label: t("tokens.scopeRead") },
-                { value: "write", label: t("tokens.scopeWrite") },
-                { value: "readwrite", label: t("tokens.scopeReadwrite") },
-              ]}
-            />
-          </Form.Item>
-          <Form.Item
-            noStyle
-            shouldUpdate={(prev, next) => prev.scope !== next.scope}
-          >
-            {({ getFieldValue }) => {
-              const scope = getFieldValue("scope") as TokenScope | undefined;
-              const hint =
-                scope === "read"
-                  ? t("tokens.scopeReadHint")
-                  : scope === "write"
-                    ? t("tokens.scopeWriteHint")
-                    : t("tokens.scopeReadwriteHint");
-              return <p className="modal-lead token-scope-hint">{hint}</p>;
-            }}
           </Form.Item>
           <Form.Item
             name="resources"

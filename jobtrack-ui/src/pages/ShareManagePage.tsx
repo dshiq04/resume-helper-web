@@ -1,25 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  App as AntdApp,
-  Avatar,
-  Button,
-  Checkbox,
-  DatePicker,
-  Empty,
-  Input,
-  Modal,
-  Popconfirm,
-  Space,
-  Table,
-  Tag,
-  Tooltip,
-  Typography,
-} from "antd";
+  App as AntdApp, Avatar, Button, Checkbox, DatePicker, Dropdown, Empty, Input, Modal, Popconfirm, Select, Space, Tag, Tooltip, Typography } from "antd";
+import { ResponsiveTable } from "../components/ResponsiveTable";
+import type { MenuProps } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import {
   CheckCircleOutlined,
   CopyOutlined,
   DeleteOutlined,
+  DownOutlined,
   EditOutlined,
   EyeOutlined,
   MessageOutlined,
@@ -30,22 +19,26 @@ import {
 } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
 import { adminApi } from "../api/admin";
-import { shareApi, sharePageUrl } from "../api/share";
+import { shareApi, sharePageUrl, type ShareLinkListParams } from "../api/share";
 import type { ShareInfo, ShareLinkDetail, ShareLinkManage } from "../api/types";
 import { CollectionEditModal } from "../components/CollectionEditModal";
 import { PageHeader } from "../components/PageHeader";
 import { ShareInfoModal } from "../components/ShareInfoModal";
 import { StatusChip } from "../components/StatusChip";
+import { useTableQuery } from "../hooks/useTableQuery";
 import { useI18n } from "../i18n";
 import { copyText } from "../utils/clientInfo";
 import { errorMessage } from "../utils/errors";
 import { uuidv4 } from "../utils/uuid";
 
+type ShareStatusFilter = "all" | "enabled" | "disabled";
+type ShareTypeFilter = "all" | "application" | "collection";
+
 /**
  * 投递分享管理页（主菜单）：集中查看与本人创建、管理的所有分享链接。
  *
- * <p>提供查看评论（含赞/踩人数与人员信息）、修改限时范围与公开方式、
- * 关闭 / 重新启用，以及在新标签页预览访客视角的分享页。
+ * <p>提供关键字搜索、状态与类型筛选、查看评论（含赞/踩人数与人员信息）、
+ * 修改限时范围与公开方式、关闭 / 重新启用，以及在新标签页预览访客视角的分享页。
  * 已开启的链接禁止修改与删除，需先关闭。</p>
  */
 export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) {
@@ -56,17 +49,56 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
     () =>
       adminUserId
         ? {
-            listAll: () => adminApi.userShareLinks(adminUserId),
-            update: (uuid: string, input: Parameters<typeof shareApi.update>[1]) =>
-              adminApi.updateUserShareLink(adminUserId, uuid, input),
-            remove: (uuid: string) => adminApi.deleteUserShareLink(adminUserId, uuid),
+            listAll: (params: ShareLinkListParams) =>
+              adminApi.userShareLinks(adminUserId, params),
+            update: (
+              uuid: string,
+              input: Parameters<typeof shareApi.update>[1],
+              requestId?: string,
+            ) => adminApi.updateUserShareLink(adminUserId, uuid, input, requestId),
+            remove: (uuid: string, requestId?: string) =>
+              adminApi.deleteUserShareLink(adminUserId, uuid, requestId),
+            batchClose: (uuids: string[], requestId?: string) =>
+              adminApi.batchCloseUserShareLinks(adminUserId, uuids, requestId),
+            batchReopen: (uuids: string[], requestId?: string) =>
+              adminApi.batchReopenUserShareLinks(adminUserId, uuids, requestId),
+            batchDelete: (uuids: string[], requestId?: string) =>
+              adminApi.batchDeleteUserShareLinks(adminUserId, uuids, requestId),
             detail: (uuid: string) => adminApi.userShareLinkDetail(adminUserId, uuid),
             info: (id: string) => adminApi.userShareLinkInfo(adminUserId, id),
           }
         : shareApi,
     [adminUserId],
   );
+  // 搜索、状态、类型与分页同步到地址栏，刷新/分享链接可还原当前查询。
+  const [query, setQuery] = useTableQuery<{
+    search: string;
+    status: ShareStatusFilter;
+    type: ShareTypeFilter;
+    page: number;
+    pageSize: number;
+  }>({
+    search: "",
+    status: "all",
+    type: "all",
+    page: 1,
+    pageSize: 10,
+  });
+  const page = Number.isInteger(query.page) && query.page > 0 ? query.page : 1;
+  const pageSize = [10, 20, 50].includes(query.pageSize) ? query.pageSize : 10;
+  const search = query.search;
+  const statusFilter: ShareStatusFilter =
+    query.status === "enabled" || query.status === "disabled" ? query.status : "all";
+  const typeFilter: ShareTypeFilter =
+    query.type === "application" || query.type === "collection" ? query.type : "all";
+  const [searchInput, setSearchInput] = useState(search);
+
+  useEffect(() => {
+    setSearchInput(search);
+  }, [search]);
+
   const [links, setLinks] = useState<ShareLinkManage[]>([]);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<ShareLinkManage | null>(null);
   const [editingCollection, setEditingCollection] = useState<ShareLinkManage | null>(null);
@@ -74,17 +106,35 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
   const [detailLoading, setDetailLoading] = useState(false);
   const [shareInfo, setShareInfo] = useState<ShareInfo | null>(null);
   const [sharingId, setSharingId] = useState<string | null>(null);
+  const [selectedRowKeys, setSelectedRowKeys] = useState<string[]>([]);
+  const [batchLoading, setBatchLoading] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      setLinks(await shareClient.listAll());
+      const data = await shareClient.listAll({
+        page,
+        pageSize,
+        search: search || undefined,
+        status: statusFilter === "all" ? undefined : statusFilter,
+        type: typeFilter === "all" ? undefined : typeFilter,
+      });
+      // 当前页被删空或筛选后页码越界时自动回退到最后一页。
+      if (data.items.length === 0 && data.total > 0 && page > 1) {
+        setQuery({ page: Math.max(1, Math.ceil(data.total / pageSize)) });
+        return;
+      }
+      setLinks(data.items);
+      setTotal(data.total);
+      setSelectedRowKeys((current) =>
+        current.filter((key) => data.items.some((link) => link.id === key)),
+      );
     } catch (error) {
       message.error(errorMessage(error));
     } finally {
       setLoading(false);
     }
-  }, [message, shareClient]);
+  }, [message, page, pageSize, search, setQuery, shareClient, statusFilter, typeFilter]);
 
   useEffect(() => {
     void load();
@@ -118,10 +168,7 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
 
   const toggleEnabled = async (link: ShareLinkManage, enabled: boolean) => {
     try {
-      await shareClient.update(link.shareUuid, {
-        requestId: uuidv4(),
-        enabled,
-      });
+      await shareClient.update(link.shareUuid, { enabled }, uuidv4());
       message.success(enabled ? t("share.manage.reopened") : t("share.manage.closed"));
       await load();
     } catch (error) {
@@ -130,10 +177,10 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
   };
 
   /**
-   * 打开编辑窗口：已开启的分享链接禁止修改，点击时直接提示用户先关闭。
+   * 打开编辑窗口：普通用户修改已开启链接前需先关闭；管理员代管不受限制。
    */
   const startEdit = (link: ShareLinkManage) => {
-    if (link.enabled) {
+    if (link.enabled && !adminUserId) {
       message.warning(t("share.manage.enabledLocked"));
       return;
     }
@@ -160,7 +207,7 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
    * 并清理 Redis）；点击「取消」不做任何操作。
    */
   const confirmDelete = (link: ShareLinkManage) => {
-    if (link.enabled) {
+    if (link.enabled && !adminUserId) {
       message.warning(t("share.manage.enabledLocked"));
       return;
     }
@@ -177,6 +224,132 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
   const copyLink = (link: ShareLinkManage) => {
     void copyText(sharePageUrl(link.shareUuid));
     message.success(t("common.copied"));
+  };
+
+  const selectedIdSet = useMemo(() => new Set(selectedRowKeys.map(String)), [selectedRowKeys]);
+  const selectedLinks = useMemo(
+    () => links.filter((link) => selectedIdSet.has(link.id)),
+    [links, selectedIdSet],
+  );
+  const selectedEnabledLinks = selectedLinks.filter((link) => link.enabled);
+  const selectedClosedLinks = selectedLinks.filter((link) => !link.enabled);
+
+  /** 统一执行批量操作：单事务提交 + 单个 requestId，结束后刷新列表与选中状态。 */
+  const runBatch = async (
+    action: "close" | "reopen" | "delete",
+    uuids: string[],
+    successText: string,
+  ) => {
+    setBatchLoading(true);
+    try {
+      const requestId = uuidv4();
+      if (action === "close") {
+        await shareClient.batchClose(uuids, requestId);
+      } else if (action === "reopen") {
+        await shareClient.batchReopen(uuids, requestId);
+      } else {
+        await shareClient.batchDelete(uuids, requestId);
+      }
+      message.success(successText);
+      setSelectedRowKeys([]);
+      await load();
+    } catch (error) {
+      message.error(errorMessage(error));
+      await load();
+    } finally {
+      setBatchLoading(false);
+    }
+  };
+
+  const batchClose = () => {
+    if (selectedEnabledLinks.length === 0) return;
+    const uuids = selectedEnabledLinks.map((link) => link.shareUuid);
+    Modal.confirm({
+      title: t("share.manage.batchCloseTitle"),
+      content: t("share.manage.batchCloseConfirm", { count: uuids.length }),
+      okText: t("common.confirm"),
+      cancelText: t("common.cancel"),
+      onOk: () =>
+        runBatch(
+          "close",
+          uuids,
+          t("share.manage.batchClosed", { count: uuids.length }),
+        ),
+    });
+  };
+
+  const batchReopen = () => {
+    if (selectedClosedLinks.length === 0) return;
+    const uuids = selectedClosedLinks.map((link) => link.shareUuid);
+    Modal.confirm({
+      title: t("share.manage.batchReopenTitle"),
+      content: t("share.manage.batchReopenConfirm", { count: uuids.length }),
+      okText: t("common.confirm"),
+      cancelText: t("common.cancel"),
+      onOk: () =>
+        runBatch(
+          "reopen",
+          uuids,
+          t("share.manage.batchReopened", { count: uuids.length }),
+        ),
+    });
+  };
+
+  const batchDelete = () => {
+    if (selectedLinks.length === 0) return;
+    if (selectedEnabledLinks.length > 0 && !adminUserId) {
+      message.warning(t("share.manage.enabledLocked"));
+      return;
+    }
+    const uuids = selectedLinks.map((link) => link.shareUuid);
+    Modal.confirm({
+      title: t("share.manage.batchDeleteTitle"),
+      content: t("share.manage.batchDeleteConfirm", { count: uuids.length }),
+      okText: t("common.delete"),
+      okButtonProps: { danger: true },
+      cancelText: t("common.cancel"),
+      onOk: () =>
+        runBatch(
+          "delete",
+          uuids,
+          t("share.manage.batchDeleted", { count: uuids.length }),
+        ),
+    });
+  };
+
+  const batchMenuItems: MenuProps["items"] = [
+    {
+      key: "close",
+      icon: <StopOutlined />,
+      label: t("share.manage.batchClose"),
+      disabled: selectedEnabledLinks.length === 0,
+    },
+    {
+      key: "reopen",
+      icon: <CheckCircleOutlined />,
+      label: t("share.manage.batchReopen"),
+      disabled: selectedClosedLinks.length === 0,
+    },
+    { type: "divider" },
+    {
+      key: "delete",
+      icon: <DeleteOutlined />,
+      label: t("share.manage.batchDelete"),
+      danger: true,
+      disabled:
+        selectedLinks.length === 0
+        || (!adminUserId && selectedEnabledLinks.length > 0),
+    },
+  ];
+
+  const handleBatchMenu: MenuProps["onClick"] = ({ key }) => {
+    if (key === "close") {
+      batchClose();
+    } else if (key === "reopen") {
+      batchReopen();
+    } else if (key === "delete") {
+      batchDelete();
+    }
   };
 
   const columns: ColumnsType<ShareLinkManage> = [
@@ -348,26 +521,97 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
     },
   ];
 
+  const shareActions = (
+    <Space>
+      <Dropdown
+        trigger={["click"]}
+        disabled={selectedRowKeys.length === 0 || batchLoading}
+        menu={{ items: batchMenuItems, onClick: handleBatchMenu }}
+      >
+        <Button icon={<DownOutlined />} loading={batchLoading}>
+          {t("share.manage.batchAction")}
+          {selectedRowKeys.length > 0 ? ` (${selectedRowKeys.length})` : ""}
+        </Button>
+      </Dropdown>
+      <Button icon={<ReloadOutlined />} onClick={() => void load()}>
+        {t("common.refresh")}
+      </Button>
+    </Space>
+  );
+
   return (
     <>
-      <PageHeader
-        eyebrow={t("nav.shares")}
-        title={t("share.manage.title")}
-        subtitle={t("share.manage.subtitle")}
-        actions={
-          <Button icon={<ReloadOutlined />} onClick={() => void load()}>
-            {t("common.refresh")}
-          </Button>
-        }
-      />
+      {adminUserId ? (
+        <div className="admin-embedded-actions">{shareActions}</div>
+      ) : (
+        <PageHeader
+          eyebrow={t("nav.shares")}
+          title={t("share.manage.title")}
+          subtitle={t("share.manage.subtitle")}
+          actions={shareActions}
+        />
+      )}
+
+      <div className="ledger-toolbar compact-toolbar">
+        <Input.Search
+          className="toolbar-search"
+          allowClear
+          placeholder={t("share.manage.searchPlaceholder")}
+          value={searchInput}
+          onChange={(event) => setSearchInput(event.target.value)}
+          onSearch={(value) => setQuery({ search: value.trim(), page: 1 })}
+        />
+        <Select
+          className="toolbar-select"
+          value={statusFilter}
+          onChange={(value) => setQuery({ status: value as ShareStatusFilter, page: 1 })}
+          options={[
+            { value: "all", label: t("share.manage.statusAll") },
+            { value: "enabled", label: t("share.manage.open") },
+            { value: "disabled", label: t("share.manage.closedTag") },
+          ]}
+        />
+        <Select
+          className="toolbar-select"
+          value={typeFilter}
+          onChange={(value) => setQuery({ type: value as ShareTypeFilter, page: 1 })}
+          options={[
+            { value: "all", label: t("share.manage.typeAll") },
+            { value: "application", label: t("share.manage.typeApplication") },
+            { value: "collection", label: t("share.manage.typeCollection") },
+          ]}
+        />
+        <span className="toolbar-count">
+          {t("share.manage.totalCount", { count: total })}
+        </span>
+      </div>
 
       <section className="ledger-panel">
-        <Table
+        <ResponsiveTable
           rowKey="id"
+          rowSelection={{
+            selectedRowKeys,
+            onChange: (keys) => setSelectedRowKeys(keys.map(String)),
+          }}
           columns={columns}
           dataSource={links}
           loading={loading}
-          pagination={false}
+          pagination={{
+            current: page,
+            pageSize,
+            total,
+            showSizeChanger: true,
+            showQuickJumper: true,
+            pageSizeOptions: ["10", "20", "50"],
+            showTotal: (count) => t("share.manage.totalCount", { count }),
+            onChange: (nextPage, nextPageSize) => {
+              if (nextPageSize !== pageSize) {
+                setQuery({ page: 1, pageSize: nextPageSize });
+              } else {
+                setQuery({ page: nextPage, pageSize: nextPageSize });
+              }
+            },
+          }}
           scroll={{ x: "max-content" }}
           locale={{
             emptyText: <Empty description={t("share.manage.empty")} />,
@@ -396,6 +640,7 @@ export function ShareManagePage({ adminUserId }: { adminUserId?: string } = {}) 
               }
             : null
         }
+        adminUserId={adminUserId}
         onClose={() => setEditingCollection(null)}
         onSaved={() => void load()}
       />
@@ -476,7 +721,6 @@ function ShareEditModal({
     setSaving(true);
     try {
       const input = {
-        requestId,
         // 本地墙上时间，避免后端 LocalDateTime 丢弃 Z 后有效期偏移 8 小时。
         startAt: range ? range[0].startOf("day").format("YYYY-MM-DDTHH:mm:ss") : null,
         endAt: range ? range[1].endOf("day").format("YYYY-MM-DDTHH:mm:ss") : null,
@@ -487,9 +731,9 @@ function ShareEditModal({
         allowAnonymousComment: allowAnonymous && allowComment,
       };
       if (adminUserId) {
-        await adminApi.updateUserShareLink(adminUserId, link.shareUuid, input);
+        await adminApi.updateUserShareLink(adminUserId, link.shareUuid, input, requestId);
       } else {
-        await shareApi.update(link.shareUuid, input);
+        await shareApi.update(link.shareUuid, input, requestId);
       }
       setRequestId(uuidv4());
       message.success(t("share.manage.saved"));

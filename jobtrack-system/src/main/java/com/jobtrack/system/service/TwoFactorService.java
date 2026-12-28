@@ -13,8 +13,8 @@ public interface TwoFactorService {
     /** 查询当前账号的二次验证状态。 */
     TwoFactorStatusVO status(AuthPrincipal principal);
 
-    /** 生成新的密钥与二维码；已开启时拒绝重新设置。 */
-    TwoFactorSetupVO setup(AuthPrincipal principal);
+    /** 校验当前登录密码后生成新的密钥与二维码；已开启时拒绝重新设置。 */
+    TwoFactorSetupVO setup(AuthPrincipal principal, String password);
 
     /** 输入一次有效验证码后正式开启二次验证。 */
     TwoFactorStatusVO enable(AuthPrincipal principal, String code);

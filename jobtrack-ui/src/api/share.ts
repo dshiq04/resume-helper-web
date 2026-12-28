@@ -1,5 +1,5 @@
 import { uuidv4 } from "../utils/uuid";
-import { request } from "./client";
+import { REQUEST_ID_HEADER, request } from "../utils/request";
 import type {
   ShareInfo,
   ShareLink,
@@ -9,6 +9,7 @@ import type {
   SharedApplicationView,
   SharedComment,
   SharedCommentInput,
+  PageResult,
 } from "./types";
 
 /** 访客标识：匿名点赞/踩时用于在 Redis 集合中区分不同访客。 */
@@ -23,31 +24,82 @@ export function visitorId(): string {
   return id;
 }
 
+function requestIdHeaders(requestId?: string) {
+  return requestId ? { [REQUEST_ID_HEADER]: requestId } : undefined;
+}
+
+/** 分享管理列表查询参数：关键字、状态与类型筛选均可选。 */
+export interface ShareLinkListParams {
+  page: number;
+  pageSize: number;
+  search?: string;
+  status?: "enabled" | "disabled";
+  type?: "application" | "collection";
+}
+
 /** 本人端分享链接管理（需登录），对应后端 ShareLinkController。 */
 export const shareApi = {
-  create(applicationId: string, input: ShareLinkInput) {
+  create(applicationId: string, input: ShareLinkInput, requestId?: string) {
     return request<ShareLink>(`/application/${applicationId}/share-links`, {
       method: "POST",
       data: input,
+      headers: requestIdHeaders(requestId),
     });
   },
   list(applicationId: string) {
     return request<ShareLink[]>(`/application/${applicationId}/share-links`);
   },
-  /** 管理页：当前工作区全部分享链接（含投递摘要与赞/踩/评论计数）。 */
-  listAll() {
-    return request<ShareLinkManage[]>(`/share-links`);
+  /** 管理页：当前工作区分页查询分享链接（含投递摘要与赞/踩/评论计数）。 */
+  listAll(params: ShareLinkListParams) {
+    const query = new URLSearchParams();
+    query.set("page", String(params.page));
+    query.set("pageSize", String(params.pageSize));
+    if (params.search) query.set("search", params.search);
+    if (params.status) query.set("status", params.status);
+    if (params.type) query.set("type", params.type);
+    return request<PageResult<ShareLinkManage>>(`/share-links?${query.toString()}`);
+  },
+  /** 批量关闭分享链接（单事务，同一 requestId 幂等）。 */
+  batchClose(uuids: string[], requestId?: string) {
+    return request<{ revoked: number }>("/share-links/batch-close", {
+      method: "POST",
+      data: { ids: uuids },
+      headers: requestIdHeaders(requestId),
+    });
+  },
+  /** 批量重新开启分享链接。 */
+  batchReopen(uuids: string[], requestId?: string) {
+    return request<{ reopened: number }>("/share-links/batch-reopen", {
+      method: "POST",
+      data: { ids: uuids },
+      headers: requestIdHeaders(requestId),
+    });
+  },
+  /** 批量删除已关闭的分享链接。 */
+  batchDelete(uuids: string[], requestId?: string) {
+    return request<{ deleted: number }>("/share-links/batch-delete", {
+      method: "POST",
+      data: { ids: uuids },
+      headers: requestIdHeaders(requestId),
+    });
   },
   /** 修改链接：限时范围、公开方式、评论开关、启用状态。 */
-  update(uuid: string, input: ShareLinkUpdateInput) {
-    return request<ShareLink>(`/share-links/${uuid}`, { method: "PUT", data: input });
+  update(uuid: string, input: ShareLinkUpdateInput, requestId?: string) {
+    return request<ShareLink>(`/share-links/${uuid}`, {
+      method: "PUT",
+      data: input,
+      headers: requestIdHeaders(requestId),
+    });
   },
   /**
    * 删除链接（硬删除，连带评论与赞踩记录，并清理 Redis 相关数据）。
    * 后端校验流程：链接存在 → 投递存在 → 状态为已关闭；不通过会抛错。
    */
-  remove(uuid: string) {
-    return request<{ deleted: number }>(`/share-links/${uuid}`, { method: "DELETE" });
+  remove(uuid: string, requestId?: string) {
+    return request<{ deleted: number }>(`/share-links/${uuid}`, {
+      method: "DELETE",
+      headers: requestIdHeaders(requestId),
+    });
   },
   /** 链接详情：评论树 + 点赞/踩人数与用户名单。 */
   detail(uuid: string) {
@@ -149,8 +201,6 @@ export const sharePublicApi = {
 };
 
 export interface ShareLinkInput {
-  /** 前端随机生成的 UUID，作为防重复提交的唯一请求标识。 */
-  requestId: string;
   startAt?: string | null;
   endAt?: string | null;
   isPublic: boolean;
@@ -162,8 +212,6 @@ export interface ShareLinkInput {
 
 /** 修改分享链接：全部字段可选，null/未提供表示保持原值，空字符串表示清除密码。 */
 export interface ShareLinkUpdateInput {
-  /** 本次修改新生成的 UUID，用于识别重复修改请求。 */
-  requestId: string;
   startAt?: string | null;
   endAt?: string | null;
   isPublic?: boolean;

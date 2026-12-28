@@ -9,6 +9,7 @@ import {
 import {
   AppstoreOutlined,
   BarChartOutlined,
+  BellOutlined,
   CloseOutlined,
   DashboardOutlined,
   DeleteOutlined,
@@ -35,7 +36,7 @@ import {
   AuditOutlined,
   HistoryOutlined,
 } from "@ant-design/icons";
-import { App as AntdApp, Breadcrumb, Drawer, Dropdown, Menu as AntdMenu, type MenuProps } from "antd";
+import { App as AntdApp, Breadcrumb, Drawer, Dropdown, Menu as AntdMenu, Tooltip, type MenuProps } from "antd";
 import dayjs from "dayjs";
 import {
   NavLink,
@@ -46,17 +47,20 @@ import {
 import type { PageTab } from "../store/slices/tabsSlice";
 import { useAuth } from "../context/AuthContext";
 import { useMediaQuery } from "../hooks/useMediaQuery";
+import { BrowserNotificationToggle } from "../components/BrowserNotificationToggle";
 import { UserSearchModal } from "../features/profile/UserSearchModal";
 import { useProfileText } from "../features/profile/useProfileText";
 import { useI18n } from "../i18n";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
-import { loadOnline } from "../store/slices/metaSlice";
-import { closeTab, syncRoute } from "../store/slices/tabsSlice";
+import { closeAllTabs, closeTab, syncRoute } from "../store/slices/tabsSlice";
 import { setSidebarCollapsed, toggleTheme } from "../store/slices/uiSlice";
 import { APP_NAME } from "../utils/appInfo";
+import aigcLogo from "../assets/aigc-logo.svg";
 import {
   canGrantPermissions,
   canManageMaintenance,
+  canManageNotifications,
+  canManageOAuthApps,
   canManageUsers,
   canViewOnline,
   canViewOperations,
@@ -72,6 +76,17 @@ function withCount(label: string, count?: number) {
   );
 }
 
+function withUnreadCount(label: string, count: number) {
+  return (
+    <span className="menu-label">
+      <span>{label}</span>
+      <span className={`menu-count${count > 0 ? " is-unread" : ""}`}>
+        {count > 99 ? "99+" : count}
+      </span>
+    </span>
+  );
+}
+
 const PATH_KEYS: Record<string, string> = {
   "/dashboard": "nav.overview",
   "/all": "nav.all",
@@ -82,6 +97,8 @@ const PATH_KEYS: Record<string, string> = {
   "/resumes": "nav.resumes",
   "/job-fairs": "nav.jobFairs",
   "/shares": "nav.shares",
+  "/notifications": "nav.notifications",
+  "/ai": "nav.ai",
   "/statistics": "nav.statistics",
   "/trash": "nav.trash",
   "/settings": "nav.settings",
@@ -90,10 +107,13 @@ const PATH_KEYS: Record<string, string> = {
   "/account/resume": "profile.resumeTab",
   "/account/two-factor": "account.twoFactorTab",
   "/account/tokens": "account.tokensTab",
+  "/account/sso": "account.ssoTab",
   "/admin": "admin.title",
   "/admin/users": "admin.users",
   "/admin/operations": "admin.operations",
   "/admin/online": "admin.online",
+  "/admin/notifications": "admin.notifications",
+  "/admin/oauth-apps": "admin.oauthApps",
   "/admin/permissions": "admin.permissions",
   "/admin/maintenance": "admin.maintenance",
 };
@@ -109,6 +129,8 @@ const PATH_CRUMB: Record<string, { group?: string; key: string }> = {
   "/resumes": { group: "nav.resumes", key: "nav.resumeList" },
   "/job-fairs": { key: "nav.jobFairs" },
   "/shares": { key: "nav.shares" },
+  "/notifications": { key: "nav.notifications" },
+  "/ai": { key: "nav.ai" },
   "/statistics": { key: "nav.statistics" },
   "/trash": { key: "nav.trash" },
   "/settings": { key: "nav.settings" },
@@ -117,10 +139,13 @@ const PATH_CRUMB: Record<string, { group?: string; key: string }> = {
   "/account/resume": { group: "nav.account", key: "profile.resumeTab" },
   "/account/two-factor": { group: "nav.account", key: "account.twoFactorTab" },
   "/account/tokens": { group: "nav.account", key: "account.tokensTab" },
+  "/account/sso": { group: "nav.account", key: "account.ssoTab" },
   "/admin": { group: "admin.group", key: "admin.title" },
   "/admin/users": { group: "admin.group", key: "admin.users" },
   "/admin/operations": { group: "admin.group", key: "admin.operations" },
   "/admin/online": { group: "admin.group", key: "admin.online" },
+  "/admin/notifications": { group: "admin.group", key: "admin.notifications" },
+  "/admin/oauth-apps": { group: "admin.group", key: "admin.oauthApps" },
   "/admin/permissions": { group: "admin.group", key: "admin.permissions" },
   "/admin/maintenance": { group: "admin.group", key: "admin.maintenance" },
 };
@@ -156,8 +181,8 @@ export function AppLayout() {
   const pageRef = useRef<HTMLDivElement>(null);
   const isMobile = useMediaQuery("(max-width: 900px)");
   const isTablet = useMediaQuery("(min-width: 901px) and (max-width: 1180px)");
-  const isPhone = useMediaQuery("(max-width: 767px)");
   const stats = useAppSelector((state) => state.meta.stats);
+  const unreadNotificationCount = useAppSelector((state) => state.notifications.unreadCount);
   const themeMode = useAppSelector((state) => state.ui.themeMode);
   const uiStyle = useAppSelector((state) => state.ui.uiStyle);
   const collapsed = useAppSelector((state) => state.ui.sidebarCollapsed);
@@ -170,13 +195,6 @@ export function AppLayout() {
     "group:resumes",
   ]);
   const menuInteracted = useRef(false);
-
-  useEffect(() => {
-    const load = () => void dispatch(loadOnline());
-    load();
-    const timer = window.setInterval(load, 60_000);
-    return () => window.clearInterval(timer);
-  }, [dispatch]);
 
   useEffect(() => {
     const tab = tabForPath(location.pathname);
@@ -211,8 +229,18 @@ export function AppLayout() {
 
   const menuItems = useMemo<MenuProps["items"]>(
     () => [
-      // 一级菜单：仪表盘，位于菜单最顶部，默认打开。
+      // 一级菜单：仪表盘，位于菜单最顶部，默认打开；普通用户的通知紧跟在仪表盘下方。
       { key: "/dashboard", icon: <DashboardOutlined />, label: t("nav.overview") },
+      {
+        key: "/notifications",
+        icon: <BellOutlined />,
+        label: withUnreadCount(t("nav.notifications"), unreadNotificationCount),
+      },
+      {
+        key: "/ai",
+        icon: <img className="nav-ai-logo" src={aigcLogo} alt="" aria-hidden="true" />,
+        label: t("nav.ai"),
+      },
       {
         key: "group:applications",
         icon: <InboxOutlined />,
@@ -274,6 +302,12 @@ export function AppLayout() {
               ...(canViewOnline(user)
                 ? [{ key: "/admin/online", icon: <TeamOutlined />, label: t("admin.online") }]
                 : []),
+              ...(canManageNotifications(user)
+                ? [{ key: "/admin/notifications", icon: <BellOutlined />, label: t("admin.notifications") }]
+                : []),
+              ...(canManageOAuthApps(user)
+                ? [{ key: "/admin/oauth-apps", icon: <AppstoreOutlined />, label: t("admin.oauthApps") }]
+                : []),
               ...(canGrantPermissions(user)
                 ? [{ key: "/admin/permissions", icon: <AuditOutlined />, label: t("admin.permissions") }]
                 : []),
@@ -284,7 +318,7 @@ export function AppLayout() {
           }]
         : []),
     ],
-    [stats, t, user],
+    [stats, t, unreadNotificationCount, user],
   );
 
   const selectedKeys = useMemo(() => {
@@ -296,9 +330,9 @@ export function AppLayout() {
       return ["/job-fairs"];
     }
     const known = ["/dashboard", "/all", "/spring", "/autumn", "/internship", "/social",
-      "/resumes", "/job-fairs", "/shares", "/statistics", "/trash", "/settings",
-      "/admin/users", "/admin/operations", "/admin/online", "/admin/permissions",
-      "/admin/maintenance"];
+      "/resumes", "/job-fairs", "/shares", "/notifications", "/ai", "/statistics", "/trash",
+      "/settings", "/admin/users", "/admin/operations", "/admin/online", "/admin/notifications",
+      "/admin/oauth-apps", "/admin/permissions", "/admin/maintenance"];
     return known.includes(path) ? [path] : [];
   }, [location.pathname]);
 
@@ -336,6 +370,18 @@ export function AppLayout() {
     if (path === location.pathname) {
       navigate(remaining.length > 0 ? remaining[remaining.length - 1].path : "/dashboard");
     }
+  };
+
+  /** 一键关闭全部可关闭标签页（至少存在 2 个标签时显示），并给出 Ant Design 提示。 */
+  const handleCloseAllTabs = () => {
+    const currentClosed = tabs.some(
+      (tab) => tab.closable && tab.path === location.pathname,
+    );
+    dispatch(closeAllTabs());
+    if (currentClosed || location.pathname !== "/dashboard") {
+      navigate("/dashboard");
+    }
+    message.success(t("tabs.closedAll"));
   };
 
   const sidebarContent = (
@@ -386,11 +432,6 @@ export function AppLayout() {
                 key: "/account/profile",
                 icon: <ProfileOutlined />,
                 label: t("account.profileTab"),
-              },
-              {
-                key: "/account/resume",
-                icon: <FileTextOutlined />,
-                label: pt("个人简历"),
               },
               {
                 key: "/account/two-factor",
@@ -513,6 +554,7 @@ export function AppLayout() {
           </div>
           <div className="topbar-right">
             <span className="topbar-date">{dayjs().format("YYYY.MM.DD")}</span>
+            <BrowserNotificationToggle />
             <button
               type="button"
               className="ghost-icon"
@@ -524,8 +566,23 @@ export function AppLayout() {
           </div>
         </header>
 
-        <div className="page-tabs" role="tablist">
-          <div className="page-tabs-scroll">
+        <div className="page-tabs">
+          {tabs.length >= 2 && (
+            <Tooltip title={t("tabs.closeAll")}>
+              <a
+                href="#close-all-tabs"
+                className="page-tabs-close-all"
+                aria-label={t("tabs.closeAll")}
+                onClick={(event) => {
+                  event.preventDefault();
+                  handleCloseAllTabs();
+                }}
+              >
+                <DeleteOutlined />
+              </a>
+            </Tooltip>
+          )}
+          <div className="page-tabs-scroll" role="tablist">
             {tabs.map((tab) => {
               const active = location.pathname === tab.path;
               const suffix = tab.path.startsWith("/applications/")
@@ -572,35 +629,6 @@ export function AppLayout() {
           </div>
         </main>
       </div>
-
-      {isPhone && (
-        <nav className="mobile-bottom-nav">
-          <NavLink to="/dashboard" className={({ isActive }) => (isActive ? "is-active" : "")}>
-            <DashboardOutlined />
-            <span>{t("nav.overview")}</span>
-          </NavLink>
-          <NavLink to="/all" end className={({ isActive }) => (isActive ? "is-active" : "")}>
-            <InboxOutlined />
-            <span>{t("nav.all")}</span>
-          </NavLink>
-          <NavLink to="/resumes" className={({ isActive }) => (isActive ? "is-active" : "")}>
-            <FileTextOutlined />
-            <span>{t("nav.resumes")}</span>
-          </NavLink>
-          <NavLink to="/statistics" className={({ isActive }) => (isActive ? "is-active" : "")}>
-            <BarChartOutlined />
-            <span>{t("nav.statistics")}</span>
-          </NavLink>
-          <NavLink to="/trash" className={({ isActive }) => (isActive ? "is-active" : "")}>
-            <DeleteOutlined />
-            <span>{t("nav.trash")}</span>
-          </NavLink>
-          <NavLink to="/settings" className={({ isActive }) => (isActive ? "is-active" : "")}>
-            <SettingOutlined />
-            <span>{t("nav.settings")}</span>
-          </NavLink>
-        </nav>
-      )}
 
       <Drawer
         placement="left"

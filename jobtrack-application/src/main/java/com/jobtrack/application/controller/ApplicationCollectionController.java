@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -45,6 +46,8 @@ import java.util.Map;
 @SecurityRequirement(name = "bearer-jwt")
 public class ApplicationCollectionController {
 
+    private static final String REQUEST_ID_HEADER = "X-Request-Id";
+
     private final ApplicationCollectionService applicationCollectionService;
 
     /** 生成投递集，并同步写入 share_link 分享记录。 */
@@ -57,8 +60,10 @@ public class ApplicationCollectionController {
             投递集或子项写入条数不符合预期即整体回滚，不会留下半截数据。""")
     @PostMapping
     public Result<ApplicationCollectionVO> create(
+            @Parameter(hidden = true)
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
             @Valid @RequestBody ApplicationCollectionCreateDTO request) {
-        return Result.success(applicationCollectionService.create(request));
+        return Result.success(applicationCollectionService.create(request, requestId));
     }
 
     @Operation(summary = "查询投递集列表", operationId = "listApplicationCollections", description = """
@@ -90,8 +95,10 @@ public class ApplicationCollectionController {
     public Result<ApplicationCollectionVO> update(
             @Parameter(description = "投递集 ID", required = true)
             @PathVariable String id,
+            @Parameter(hidden = true)
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
             @Valid @RequestBody ApplicationCollectionUpdateDTO request) {
-        return Result.success(applicationCollectionService.update(id, request));
+        return Result.success(applicationCollectionService.update(id, request, requestId));
     }
 
     /** 投递集子项分页：支持搜索与投递类型筛选。 */
@@ -124,8 +131,10 @@ public class ApplicationCollectionController {
     public Result<Map<String, Object>> addItems(
             @Parameter(description = "投递集 ID", required = true)
             @PathVariable String id,
+            @Parameter(hidden = true)
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId,
             @Valid @RequestBody ApplicationCollectionItemAddDTO request) {
-        return Result.success(Map.of("added", applicationCollectionService.addItems(id, request)));
+        return Result.success(Map.of("added", applicationCollectionService.addItems(id, request, requestId)));
     }
 
     /** 从投递集删除一条投递。 */
@@ -137,8 +146,10 @@ public class ApplicationCollectionController {
             @Parameter(description = "投递集 ID", required = true)
             @PathVariable String id,
             @Parameter(description = "投递集子项 ID", required = true)
-            @PathVariable String itemId) {
-        applicationCollectionService.removeItem(id, itemId);
+            @PathVariable String itemId,
+            @Parameter(hidden = true)
+            @RequestHeader(value = REQUEST_ID_HEADER, required = false) String requestId) {
+        applicationCollectionService.removeItem(id, itemId, requestId);
         return Result.success(Map.of("deleted", 1));
     }
 }

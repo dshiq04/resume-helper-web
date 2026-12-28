@@ -2,8 +2,6 @@ package com.jobtrack.application.pojo.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.AssertTrue;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
@@ -17,14 +15,6 @@ import java.time.LocalDateTime;
 @Schema(description = "修改分享链接：PUT /api/share-links/{uuid}（管理员端同结构接口）的请求体。"
         + "除 requestId 外全部选填，null 表示保持原值；保存后立即清除 Redis 门禁状态缓存")
 public class ShareLinkUpdateDTO {
-
-    /** 前端为本次修改新生成的 UUID，用于识别重复修改请求。 */
-    @Schema(description = "前端为本次修改新生成的 UUID，必填：每次编辑都要换一个，命中已存在的标识返回「请勿重复提交」",
-            requiredMode = Schema.RequiredMode.REQUIRED, example = "9b1f2c3d-6e7a-4b8c-9d0e-1f2a3b4c5d6e")
-    @NotBlank(message = "缺少唯一请求标识")
-    @Pattern(regexp = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
-            message = "请求标识格式不正确")
-    private String requestId;
 
     /** 生效起始时间，空表示不限制。 */
     @Schema(description = "生效起始时间：null 保持原值；与 endAt 任一非空时服务端重新校验区间，留空表示不限制开始时间",

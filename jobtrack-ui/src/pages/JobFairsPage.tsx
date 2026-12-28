@@ -1,27 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  App as AntdApp,
-  Button,
-  Cascader,
-  Empty,
-  Input,
-  Popconfirm,
-  Spin,
-  Table,
-  Tooltip,
-  type TableColumnsType,
-} from "antd";
+  App as AntdApp, Button, Cascader, Empty, Input, Popconfirm, Select, Spin, Tag, Tooltip, type TableColumnsType } from "antd";
+import { ResponsiveTable } from "../components/ResponsiveTable";
 import {
   DeleteOutlined,
   EditOutlined,
   EyeOutlined,
+  FileTextOutlined,
   LinkOutlined,
   PlusOutlined,
   ReloadOutlined,
 } from "@ant-design/icons";
 import { useNavigate } from "react-router-dom";
-import { jobFairApiFor } from "../api/jobFairs";
-import type { JobFair } from "../api/types";
+import { jobFairApiFor, jobFairShareUrl } from "../api/jobFairs";
+import type { JobFair, JobFairType } from "../api/types";
 import { JobFairFormDrawer } from "../components/JobFairFormDrawer";
 import { JobFairShareModal } from "../components/JobFairShareModal";
 import { JobFairStatusTag } from "../components/JobFairStatusTag";
@@ -53,6 +45,7 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
   const [query, setQuery] = useTableQuery({
     search: "",
     region: "",
+    type: "",
     page: 1,
     pageSize: 10,
   });
@@ -89,6 +82,7 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
           province: region.province || undefined,
           city: region.city || undefined,
           district: region.district || undefined,
+          type: (query.type || undefined) as JobFairType | undefined,
           page,
           pageSize,
         });
@@ -107,7 +101,7 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
         }
       }
     },
-    [api, message, page, pageSize, regionPath, search, setQuery],
+    [api, message, page, pageSize, query.type, regionPath, search, setQuery],
   );
 
   useEffect(() => {
@@ -125,6 +119,23 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
       message.success(t("jobFair.deleted"));
       setSelectedRowKeys((keys) => keys.filter((key) => key !== record.id));
       await load(true);
+    } catch (error) {
+      message.error(errorMessage(error));
+    }
+  };
+
+  const openPrivateLink = async (record: JobFair) => {
+    try {
+      let shareUuid = record.shareUuid;
+      if (!shareUuid) {
+        const share = await api.getShare(record.id);
+        shareUuid = share?.shareUuid;
+      }
+      if (!shareUuid) {
+        message.warning(t("jobFair.private.linkMissing"));
+        return;
+      }
+      window.open(jobFairShareUrl(shareUuid), "_blank", "noopener,noreferrer");
     } catch (error) {
       message.error(errorMessage(error));
     }
@@ -154,6 +165,17 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
           <strong>{value}</strong>
           <span className="muted">{record.remarks || t("common.none")}</span>
         </div>
+      ),
+    },
+    {
+      title: t("jobFair.column.type"),
+      dataIndex: "type",
+      width: 130,
+      align: "center",
+      render: (_: unknown, record) => (
+        <Tag color={record.type === "private" ? "purple" : "blue"}>
+          {t(`jobFair.type.${record.type === "private" ? "private" : "normal"}`)}
+        </Tag>
       ),
     },
     {
@@ -200,8 +222,43 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
       align: "center",
       fixed: "right",
       render: (_, record) => {
+        // 私人投递仅保留「打开链接」与「删除」两个操作，普通招聘会保持原有功能。
+        if (record.type === "private") {
+          return (
+            <div className="row-actions">
+              <Tooltip title={t("jobFair.private.openLink")}>
+                <Button
+                  type="text"
+                  size="small"
+                  icon={<LinkOutlined />}
+                  aria-label={t("jobFair.private.openLink")}
+                  onClick={() => void openPrivateLink(record)}
+                />
+              </Tooltip>
+              <Tooltip title={t("jobFair.private.delete")}>
+                <Popconfirm
+                  title={t("jobFair.deleteConfirm", { name: record.name })}
+                  onConfirm={() => void remove(record)}
+                  okText={t("common.confirm")}
+                  cancelText={t("common.cancel")}
+                >
+                  <Button
+                    type="text"
+                    size="small"
+                    danger
+                    icon={<DeleteOutlined />}
+                    aria-label={t("jobFair.private.delete")}
+                  />
+                </Popconfirm>
+              </Tooltip>
+            </div>
+          );
+        }
         const linkLocked = !adminUserId && Boolean(record.publicLinkEnabled);
-        const editDisabled = record.status !== "not_started" || linkLocked;
+        // 管理员代管不受招聘会状态与公开链接限制，可直接修改。
+        const editDisabled = adminUserId
+          ? false
+          : record.status !== "not_started" || linkLocked;
         return (
           <div className="row-actions">
             <Tooltip title={t("jobFair.view")}>
@@ -214,11 +271,13 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
             </Tooltip>
             <Tooltip
               title={
-                linkLocked
-                  ? t("jobFair.editLinkEnabledHint")
-                  : record.status !== "not_started"
-                    ? t("jobFair.editClosedHint")
-                    : t("jobFair.edit")
+                adminUserId
+                  ? t("jobFair.edit")
+                  : linkLocked
+                    ? t("jobFair.editLinkEnabledHint")
+                    : record.status !== "not_started"
+                      ? t("jobFair.editClosedHint")
+                      : t("jobFair.edit")
               }
             >
               <span className="table-action-wrap">
@@ -273,47 +332,53 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
     !adminUserId &&
     items.some((item) => selectedRowKeys.includes(item.id) && item.publicLinkEnabled);
 
+  const jobFairActions = (
+    <>
+      <Button
+        type="primary"
+        icon={<PlusOutlined />}
+        onClick={() => {
+          setEditingFair(null);
+          setDrawerOpen(true);
+        }}
+      >
+        {t("jobFair.add")}
+      </Button>
+      <Popconfirm
+        title={t("jobFair.batchDeleteConfirm", { count: selectedRowKeys.length })}
+        onConfirm={() => void batchRemove()}
+        okText={t("common.confirm")}
+        cancelText={t("common.cancel")}
+        disabled={selectedRowKeys.length === 0 || selectedHasEnabledLink}
+      >
+        <Button
+          danger
+          icon={<DeleteOutlined />}
+          disabled={selectedRowKeys.length === 0 || selectedHasEnabledLink}
+          title={selectedHasEnabledLink ? t("jobFair.deleteLinkEnabledHint") : undefined}
+        >
+          {t("jobFair.batchDelete")}
+          {selectedRowKeys.length > 0 ? ` (${selectedRowKeys.length})` : ""}
+        </Button>
+      </Popconfirm>
+      <Button icon={<ReloadOutlined />} onClick={refresh}>
+        {t("jobFair.refresh")}
+      </Button>
+    </>
+  );
+
   return (
     <>
-      <PageHeader
-        eyebrow={t("nav.jobFairs")}
-        title={t("jobFair.title")}
-        subtitle={t("jobFair.subtitle")}
-        actions={
-          <>
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={() => {
-                setEditingFair(null);
-                setDrawerOpen(true);
-              }}
-            >
-              {t("jobFair.add")}
-            </Button>
-            <Popconfirm
-              title={t("jobFair.batchDeleteConfirm", { count: selectedRowKeys.length })}
-              onConfirm={() => void batchRemove()}
-              okText={t("common.confirm")}
-              cancelText={t("common.cancel")}
-              disabled={selectedRowKeys.length === 0 || selectedHasEnabledLink}
-            >
-              <Button
-                danger
-                icon={<DeleteOutlined />}
-                disabled={selectedRowKeys.length === 0 || selectedHasEnabledLink}
-                title={selectedHasEnabledLink ? t("jobFair.deleteLinkEnabledHint") : undefined}
-              >
-                {t("jobFair.batchDelete")}
-                {selectedRowKeys.length > 0 ? ` (${selectedRowKeys.length})` : ""}
-              </Button>
-            </Popconfirm>
-            <Button icon={<ReloadOutlined />} onClick={refresh}>
-              {t("jobFair.refresh")}
-            </Button>
-          </>
-        }
-      />
+      {adminUserId ? (
+        <div className="admin-embedded-actions">{jobFairActions}</div>
+      ) : (
+        <PageHeader
+          eyebrow={t("nav.jobFairs")}
+          title={t("jobFair.title")}
+          subtitle={t("jobFair.subtitle")}
+          actions={jobFairActions}
+        />
+      )}
 
       <div className="ledger-toolbar compact-toolbar">
         <Input.Search
@@ -342,6 +407,19 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
             setSelectedRowKeys([]);
           }}
         />
+        <Select
+          className="toolbar-select job-fair-type-filter"
+          value={query.type}
+          onChange={(value) => {
+            setQuery({ type: value, page: 1 });
+            setSelectedRowKeys([]);
+          }}
+          options={[
+            { value: "", label: t("jobFair.typeFilter.all") },
+            { value: "normal", label: t("jobFair.type.normal") },
+            { value: "private", label: t("jobFair.type.private") },
+          ]}
+        />
         <span className="toolbar-count">
           {total} {t("common.items")}
         </span>
@@ -353,7 +431,7 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
         </div>
       ) : items.length === 0 ? (
         <Empty
-          image={<div className="empty-mark">会</div>}
+          image={<div className="empty-mark"><FileTextOutlined /></div>}
           description={
             <div className="empty-copy">
               <strong>{t("jobFair.empty")}</strong>
@@ -367,7 +445,7 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
         </Empty>
       ) : (
         <section className="ledger-panel">
-          <Table
+          <ResponsiveTable
             rowKey="id"
             size="middle"
             className="ledger-table"
@@ -376,12 +454,16 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
             rowSelection={{
               selectedRowKeys,
               onChange: setSelectedRowKeys,
+              getCheckboxProps: (record) => ({
+                disabled: record.type === "private",
+              }),
             }}
             pagination={{
               current: page,
               pageSize,
               total,
               showSizeChanger: true,
+              showQuickJumper: true,
               pageSizeOptions: [10, 20, 50],
               showTotal: (count) => `${count} ${t("common.items")}`,
               onChange: (nextPage, nextPageSize) => {
@@ -392,7 +474,7 @@ export function JobFairsPage({ adminUserId }: { adminUserId?: string } = {}) {
                 }
               },
             }}
-            scroll={{ x: 1300 }}
+            scroll={{ x: 1450 }}
           />
         </section>
       )}

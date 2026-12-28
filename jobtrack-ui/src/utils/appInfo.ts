@@ -6,7 +6,7 @@ export const APP_NAME = import.meta.env.VITE_APP_TITLE || "履途 ResumeTrail";
 
 export const APP_VERSION = (import.meta.env.VITE_APP_VERSION || "").trim();
 
-/** 统一展示为 V1.3，兼容 .env 中填写 1.3 / v1.3 / V1.3。 */
+/** 统一展示为 V1.3.1，兼容 .env 中填写 1.3.1 / v1.3.1 / V1.3.1。 */
 export function appVersionLabel() {
   if (!APP_VERSION) {
     return "V—";

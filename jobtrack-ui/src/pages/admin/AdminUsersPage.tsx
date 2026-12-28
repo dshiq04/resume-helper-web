@@ -1,21 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  App as AntdApp,
-  Avatar,
-  Button,
-  DatePicker,
-  Dropdown,
-  Form,
-  Input,
-  Modal,
-  Radio,
-  Select,
-  Space,
-  Table,
-  Tag,
-  Tooltip,
-  Typography,
-} from "antd";
+  App as AntdApp, Avatar, Button, DatePicker, Dropdown, Form, Input, Modal, Radio, Select, Space, Tag, Tooltip, Typography } from "antd";
+import { ResponsiveTable } from "../../components/ResponsiveTable";
 import type { ColumnsType } from "antd/es/table";
 import type { MenuProps } from "antd";
 import { MoreOutlined, ReloadOutlined, TeamOutlined } from "@ant-design/icons";
@@ -54,7 +40,7 @@ export function AdminUsersPage() {
     search: "",
     status: "",
     page: 1,
-    pageSize: 20,
+    pageSize: 10,
   });
   const [loading, setLoading] = useState(true);
   const [searchInput, setSearchInput] = useState(query.search);
@@ -137,6 +123,25 @@ export function AdminUsersPage() {
     });
   };
 
+  const disableTwoFactor = (record: AdminUser) => {
+    modal.confirm({
+      title: t("admin.twoFactorDisable"),
+      content: t("admin.twoFactorDisableConfirm"),
+      okText: t("admin.twoFactorDisable"),
+      cancelText: t("common.cancel"),
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        try {
+          const updated = await adminApi.disableTwoFactor(record.id);
+          replaceRow(updated);
+          message.success(t("admin.twoFactorDisableSuccess"));
+        } catch (error) {
+          message.error(errorMessage(error));
+        }
+      },
+    });
+  };
+
   const removeUser = (record: AdminUser) => {
     modal.confirm({
       title: t("admin.delete"),
@@ -200,6 +205,11 @@ export function AdminUsersPage() {
     items: [
       { key: "detail", label: t("admin.detail") },
       { key: "resetPassword", label: t("admin.resetPassword") },
+      {
+        key: "disable2fa",
+        label: t("admin.twoFactorDisable"),
+        disabled: !record.totpEnabled,
+      },
       { type: "divider" },
       { key: "normal", label: t("admin.restore"), disabled: record.status === "NORMAL" },
       { key: "ban", label: t("admin.ban") },
@@ -210,6 +220,7 @@ export function AdminUsersPage() {
     onClick: ({ key }) => {
       if (key === "detail") navigate(`/admin/users/${record.id}`);
       if (key === "resetPassword") resetPassword(record);
+      if (key === "disable2fa") disableTwoFactor(record);
       if (key === "normal") changeStatus(record, "NORMAL");
       if (key === "cancel") changeStatus(record, "CANCELLED");
       if (key === "ban") openBan(record);
@@ -368,7 +379,7 @@ export function AdminUsersPage() {
         </Button>
       </div>
 
-      <Table<AdminUser>
+      <ResponsiveTable<AdminUser>
         rowKey="id"
         size="middle"
         loading={loading}
@@ -380,6 +391,7 @@ export function AdminUsersPage() {
           pageSize: query.pageSize,
           total,
           showSizeChanger: true,
+          showQuickJumper: true,
           pageSizeOptions: [10, 20, 50, 100],
           showTotal: (value) => `${value} ${t("common.people")}`,
           onChange: (nextPage, nextSize) => {

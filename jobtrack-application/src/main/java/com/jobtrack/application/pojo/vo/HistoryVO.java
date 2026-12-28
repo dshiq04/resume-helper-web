@@ -17,6 +17,7 @@ public class HistoryVO {
 
     @Schema(description = "时间线节点列表：先按阶段先后（pending 待投递 / screening 初筛 / written 笔试 "
             + "/ interview 面试 / offer 与 rejected 并列终态）再按变更时间升序；"
+            + "笔试 / 面试出现多轮时同一阶段按时间正序排列并返回 round 轮次编号；"
             + "高于当前状态的残留记录与互斥终态记录会被过滤，当前状态缺节点时自动补一条",
             accessMode = Schema.AccessMode.READ_ONLY)
     private List<ApplicationChangeVO> items;

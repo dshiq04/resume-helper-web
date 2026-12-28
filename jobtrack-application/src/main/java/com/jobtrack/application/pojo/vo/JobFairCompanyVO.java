@@ -25,6 +25,12 @@ public class JobFairCompanyVO {
     @Schema(description = "所属招聘会 ID", example = "1853216789901234570")
     private String jobFairId;
 
+    @Schema(description = "类型：normal 普通招聘会 / private 私人投递", example = "normal")
+    private String type;
+
+    @Schema(description = "是否已投递：true 投递完毕，false 未投递", example = "false")
+    private Boolean isFaired;
+
     @Schema(description = "企业名称", example = "深圳市某某科技有限公司")
     private String companyName;
 
@@ -68,6 +74,9 @@ public class JobFairCompanyVO {
         JobFairCompanyVO vo = new JobFairCompanyVO();
         vo.setId(company.getId());
         vo.setJobFairId(company.getJobFairId());
+        vo.setType(company.getType() == null
+                ? com.jobtrack.application.pojo.po.JobFair.TYPE_NORMAL : company.getType());
+        vo.setIsFaired(Boolean.TRUE.equals(company.getIsFaired()));
         vo.setCompanyName(company.getCompanyName());
         vo.setBooth(company.getBooth());
         vo.setIndustry(company.getIndustry());

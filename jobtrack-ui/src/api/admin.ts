@@ -1,5 +1,7 @@
-import { request } from "./client";
+import { REQUEST_ID_HEADER, request } from "../utils/request";
 import { encryptedRequest } from "../utils/secureForm";
+import type { ResumeContent } from "../features/profile/resumeTypes";
+import type { UserResumeResponse, UserResumeSummary } from "./profile";
 import type {
   AccessToken,
   AccessTokenInput,
@@ -14,6 +16,8 @@ import type {
   ApplicationUpdate,
   DeleteResult,
   OnlineUser,
+  PageResult,
+  SsoSession,
   PendingEvent,
   PendingEventInput,
   PermissionItem,
@@ -31,14 +35,18 @@ import type {
   UserOperationPage,
   UserProfile,
 } from "./types";
-import type { ShareLinkUpdateInput } from "./share";
+import type { ShareLinkListParams, ShareLinkUpdateInput } from "./share";
+
+function requestIdHeaders(requestId?: string) {
+  return requestId ? { [REQUEST_ID_HEADER]: requestId } : undefined;
+}
 
 /** 管理员控制台接口，对应后端 /api/admin/**。 */
 export const adminApi = {
   users(params: { search?: string; status?: string; page?: number; pageSize?: number } = {}) {
     const search = new URLSearchParams();
     search.set("page", String(params.page ?? 1));
-    search.set("pageSize", String(params.pageSize ?? 20));
+    search.set("pageSize", String(params.pageSize ?? 10));
     if (params.search) search.set("search", params.search);
     if (params.status) search.set("status", params.status);
     return request<AdminUserPage>(`/admin/users?${search.toString()}`);
@@ -64,7 +72,7 @@ export const adminApi = {
   ) {
     const search = new URLSearchParams();
     search.set("page", String(params.page ?? 1));
-    search.set("pageSize", String(params.pageSize ?? 20));
+    search.set("pageSize", String(params.pageSize ?? 10));
     if (params.userId) search.set("userId", String(params.userId));
     if (params.type && params.type !== "ALL") search.set("type", params.type);
     if (params.from) search.set("from", params.from);
@@ -105,6 +113,59 @@ export const adminApi = {
   },
   deleteUser(id: string) {
     return request<{ deleted: boolean }>(`/admin/users/${id}`, { method: "DELETE" });
+  },
+  /** 管理员关闭用户二次验证。 */
+  disableTwoFactor(id: string) {
+    return request<AdminUser>(`/admin/users/${id}/2fa/disable`, { method: "POST" });
+  },
+  /** 管理员分页查看用户全部 OAuth 2.1 单点登录会话（含已退出/已过期），支持多条件筛选。 */
+  ssoSessions(
+    id: string,
+    params: {
+      page?: number;
+      pageSize?: number;
+      clientIds?: string[];
+      scopes?: string[];
+      from?: string;
+      to?: string;
+    } = {},
+  ) {
+    const search = new URLSearchParams();
+    search.set("page", String(params.page ?? 1));
+    search.set("pageSize", String(params.pageSize ?? 10));
+    (params.clientIds ?? []).forEach((value) => search.append("clientIds", value));
+    (params.scopes ?? []).forEach((value) => search.append("scopes", value));
+    if (params.from) search.set("from", params.from);
+    if (params.to) search.set("to", params.to);
+    return request<PageResult<SsoSession>>(`/admin/users/${id}/sso?${search.toString()}`);
+  },
+  /** 管理员退出指定用户的一条单点登录会话（效果与普通用户退出登录一致）。 */
+  logoutSsoSession(id: string, sessionId: string) {
+    return request<{ revoked: boolean }>(
+      `/admin/users/${id}/sso/${encodeURIComponent(sessionId)}/logout`,
+      { method: "POST" },
+    );
+  },
+  /** 管理员删除指定用户的一条单点登录会话记录。 */
+  deleteSsoSession(id: string, sessionId: string) {
+    return request<{ deleted: boolean }>(
+      `/admin/users/${id}/sso/${encodeURIComponent(sessionId)}`,
+      { method: "DELETE" },
+    );
+  },
+  /** 管理员批量退出指定用户的单点登录会话。 */
+  batchLogoutSsoSessions(id: string, sessionIds: string[]) {
+    return request<{ revoked: number }>(`/admin/users/${id}/sso/batch-logout`, {
+      method: "POST",
+      data: { ids: sessionIds },
+    });
+  },
+  /** 管理员批量删除指定用户的单点登录会话记录。 */
+  batchDeleteSsoSessions(id: string, sessionIds: string[]) {
+    return request<{ deleted: number }>(`/admin/users/${id}/sso/batch-delete`, {
+      method: "POST",
+      data: { ids: sessionIds },
+    });
   },
   tokens(id: string) {
     return request<AccessToken[]>(`/admin/users/${id}/tokens`);
@@ -183,6 +244,12 @@ export const adminApi = {
       { method: "POST", data: input },
     );
   },
+  deleteApplicationHistory(id: string, applicationId: string, changeId: string) {
+    return request<HistoryResponse>(
+      `/admin/users/${id}/applications/${applicationId}/history/${changeId}`,
+      { method: "DELETE" },
+    );
+  },
   updateApplication(id: string, applicationId: string, input: ApplicationUpdate) {
     return request<Application>(`/admin/users/${id}/applications/${applicationId}`, {
       method: "PUT",
@@ -212,18 +279,49 @@ export const adminApi = {
       pageSize: number;
     }>(`/admin/users/${id}/applications/suggest?${query.toString()}`);
   },
-  userShareLinks(id: string) {
-    return request<ShareLinkManage[]>(`/admin/users/${id}/share-links`);
+  userShareLinks(id: string, params: ShareLinkListParams) {
+    const query = new URLSearchParams();
+    query.set("page", String(params.page));
+    query.set("pageSize", String(params.pageSize));
+    if (params.search) query.set("search", params.search);
+    if (params.status) query.set("status", params.status);
+    if (params.type) query.set("type", params.type);
+    return request<PageResult<ShareLinkManage>>(
+      `/admin/users/${id}/share-links?${query.toString()}`,
+    );
   },
-  updateUserShareLink(id: string, uuid: string, input: ShareLinkUpdateInput) {
+  batchCloseUserShareLinks(id: string, uuids: string[], requestId?: string) {
+    return request<{ revoked: number }>(`/admin/users/${id}/share-links/batch-close`, {
+      method: "POST",
+      data: { ids: uuids },
+      headers: requestIdHeaders(requestId),
+    });
+  },
+  batchReopenUserShareLinks(id: string, uuids: string[], requestId?: string) {
+    return request<{ reopened: number }>(`/admin/users/${id}/share-links/batch-reopen`, {
+      method: "POST",
+      data: { ids: uuids },
+      headers: requestIdHeaders(requestId),
+    });
+  },
+  batchDeleteUserShareLinks(id: string, uuids: string[], requestId?: string) {
+    return request<{ deleted: number }>(`/admin/users/${id}/share-links/batch-delete`, {
+      method: "POST",
+      data: { ids: uuids },
+      headers: requestIdHeaders(requestId),
+    });
+  },
+  updateUserShareLink(id: string, uuid: string, input: ShareLinkUpdateInput, requestId?: string) {
     return request(`/admin/users/${id}/share-links/${uuid}`, {
       method: "PUT",
       data: input,
+      headers: requestIdHeaders(requestId),
     });
   },
-  deleteUserShareLink(id: string, uuid: string) {
+  deleteUserShareLink(id: string, uuid: string, requestId?: string) {
     return request<DeleteResult>(`/admin/users/${id}/share-links/${uuid}`, {
       method: "DELETE",
+      headers: requestIdHeaders(requestId),
     });
   },
   userShareLinkDetail(id: string, uuid: string) {
@@ -248,25 +346,29 @@ export const adminApi = {
       pageSize: number;
     }>(`/admin/users/${id}/pending-events?${query.toString()}`);
   },
-  createUserPendingEvent(id: string, input: PendingEventInput) {
+  createUserPendingEvent(id: string, input: PendingEventInput, requestId?: string) {
     return request<PendingEvent>(`/admin/users/${id}/pending-events`, {
       method: "POST",
       data: input,
+      headers: requestIdHeaders(requestId),
     });
   },
   updateUserPendingEvent(
     id: string,
     eventId: string,
-    input: Omit<PendingEventInput, "requestId">,
+    input: PendingEventInput,
+    requestId?: string,
   ) {
     return request<PendingEvent>(`/admin/users/${id}/pending-events/${eventId}`, {
       method: "PUT",
       data: input,
+      headers: requestIdHeaders(requestId),
     });
   },
-  deleteUserPendingEvent(id: string, eventId: string) {
+  deleteUserPendingEvent(id: string, eventId: string, requestId?: string) {
     return request<DeleteResult>(`/admin/users/${id}/pending-events/${eventId}`, {
       method: "DELETE",
+      headers: requestIdHeaders(requestId),
     });
   },
   resumes(id: string, search?: string) {
@@ -301,6 +403,36 @@ export const adminApi = {
     return request<Blob>(`/admin/users/${id}/resumes/${resumeId}/file`, {
       responseType: "blob",
     });
+  },
+  userResumeSets(id: string) {
+    return request<UserResumeSummary[]>(`/admin/users/${id}/resume-sets`);
+  },
+  userResumeSet(id: string, resumeId: string) {
+    return request<UserResumeResponse>(
+      `/admin/users/${id}/resume-sets/${encodeURIComponent(resumeId)}`,
+    );
+  },
+  createUserResumeSet(id: string, input: { name: string; content?: ResumeContent }) {
+    return request<UserResumeResponse>(`/admin/users/${id}/resume-sets`, {
+      method: "POST",
+      data: input,
+    });
+  },
+  updateUserResumeSet(
+    id: string,
+    resumeId: string,
+    input: { name?: string; visible?: boolean; content?: ResumeContent },
+  ) {
+    return request<UserResumeResponse>(
+      `/admin/users/${id}/resume-sets/${encodeURIComponent(resumeId)}`,
+      { method: "PUT", data: input },
+    );
+  },
+  deleteUserResumeSet(id: string, resumeId: string) {
+    return request<{ deleted: boolean }>(
+      `/admin/users/${id}/resume-sets/${encodeURIComponent(resumeId)}`,
+      { method: "DELETE" },
+    );
   },
   online() {
     return request<OnlineUser[]>("/admin/online");
@@ -340,7 +472,7 @@ export const adminApi = {
   maintenanceRecords(params: { page?: number; pageSize?: number } = {}) {
     const search = new URLSearchParams();
     search.set("page", String(params.page ?? 1));
-    search.set("pageSize", String(params.pageSize ?? 20));
+    search.set("pageSize", String(params.pageSize ?? 10));
     return request<MaintenanceRecordPage>(`/admin/maintenance/records?${search.toString()}`);
   },
   startMaintenance(input: MaintenanceStartInput) {

@@ -5,8 +5,8 @@ import com.jobtrack.application.service.TrashService;
 import com.jobtrack.application.service.ApplicationHistoryService;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.jobtrack.application.pojo.vo.TrashItemVO;
-import com.jobtrack.application.pojo.vo.TrashListVO;
 import com.jobtrack.application.pojo.po.TrashPayload;
 import com.jobtrack.application.pojo.po.ApplicationChange;
 import com.jobtrack.application.pojo.po.ApplicationRecord;
@@ -14,6 +14,7 @@ import com.jobtrack.application.pojo.po.DeletedApplication;
 import com.jobtrack.application.mapper.ApplicationChangeMapper;
 import com.jobtrack.application.mapper.ApplicationRecordMapper;
 import com.jobtrack.application.mapper.DeletedApplicationMapper;
+import com.jobtrack.common.api.PageResult;
 import com.jobtrack.common.exception.BusinessException;
 import com.jobtrack.common.exception.ErrorCodes;
 import com.jobtrack.common.util.JsonUtils;
@@ -67,12 +68,16 @@ public class TrashServiceImpl implements TrashService {
     }
 
     @Cacheable(cacheNames = CacheNames.TRASH)
-    public TrashListVO list() {
-        List<DeletedApplication> rows = deletedMapper.selectList(Wrappers.<DeletedApplication>lambdaQuery()
-                .orderByDesc(DeletedApplication::getDeletedAt)
-                .orderByDesc(DeletedApplication::getId));
+    public PageResult<TrashItemVO> list(int page, int pageSize) {
+        int currentPage = Math.max(1, page);
+        int currentSize = Math.min(Math.max(1, pageSize), 100);
+        Page<DeletedApplication> pageResult = deletedMapper.selectPage(
+                new Page<>(currentPage, currentSize),
+                Wrappers.<DeletedApplication>lambdaQuery()
+                        .orderByDesc(DeletedApplication::getDeletedAt)
+                        .orderByDesc(DeletedApplication::getId));
         List<TrashItemVO> items = new ArrayList<>();
-        for (DeletedApplication row : rows) {
+        for (DeletedApplication row : pageResult.getRecords()) {
             TrashPayload payload = parsePayload(row);
             TrashItemVO item = new TrashItemVO();
             item.setId(row.getId());
@@ -95,7 +100,7 @@ public class TrashServiceImpl implements TrashService {
                     ? List.of() : payload.getHistory());
             items.add(item);
         }
-        return new TrashListVO(items, items.size());
+        return PageResult.of(items, pageResult.getTotal(), currentPage, currentSize);
     }
 
     @Transactional
@@ -117,8 +122,7 @@ public class TrashServiceImpl implements TrashService {
         ApplicationRecord application = payload.getApplication();
         application.setId(null);
         application.setTenantId(null);
-        // 恢复视为一条新投递，清空旧的幂等标识，避免与 request_id 唯一索引冲突。
-        application.setRequestId(null);
+        // 恢复视为一条新投递，清空查询派生字段。
         application.setStatusDays(null);
         application.setScreeningDays(null);
         if (application.getApplyYear() == null) {

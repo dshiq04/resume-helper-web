@@ -34,13 +34,14 @@ public class TokenValidationVO {
             accessMode = Schema.AccessMode.READ_ONLY)
     private String message;
 
-    @Schema(description = "授权码的读写范围：read 只读 / write 只写 / readwrite 读写；校验失败时为空",
-            allowableValues = {"read", "write", "readwrite"}, example = "readwrite",
+    @Schema(description = "授权码统一返回 readwrite（读写不再区分，权限由数据范围控制）；校验失败时为空",
+            allowableValues = {"readwrite"}, example = "readwrite",
             accessMode = Schema.AccessMode.READ_ONLY)
     private String scope;
 
-    @Schema(description = "授权码允许访问的数据范围，服务端已过滤非法值、空值回退为全部范围；校验失败时为空",
-            allowableValues = {"applications", "resumes", "statistics", "profile"},
+    @Schema(description = "允许访问的数据范围，服务端已过滤非法值、空值回退为全部范围；校验失败时为空",
+            allowableValues = {"dashboard", "applications", "resumes", "job_fairs", "shares",
+                    "statistics", "trash"},
             accessMode = Schema.AccessMode.READ_ONLY)
     private List<String> resources;
 
@@ -63,6 +64,11 @@ public class TokenValidationVO {
     @Schema(description = "归属用户的显示昵称，供扩展界面展示当前登录的是哪个账号", example = "李伟",
             accessMode = Schema.AccessMode.READ_ONLY)
     private String displayName;
+
+    @Schema(description = "归属用户的头像图片地址，供扩展界面展示；未设置头像时为空。"
+            + "可能是对象存储完整 URL，也可能是 /api/avatar/{userId} 相对路径",
+            example = "/api/avatar/1853216789901234567", accessMode = Schema.AccessMode.READ_ONLY)
+    private String avatarUrl;
 
     public static TokenValidationVO invalid(String reason) {
         return invalid(reason, null);

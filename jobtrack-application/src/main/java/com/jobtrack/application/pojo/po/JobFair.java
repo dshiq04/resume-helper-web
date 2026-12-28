@@ -24,6 +24,11 @@ import java.time.LocalDateTime;
         + "名称、省市区、详细地点、开始与结束时间为必填项；开始后不允许再维护意向企业")
 public class JobFair {
 
+    /** 普通招聘会。 */
+    public static final String TYPE_NORMAL = "normal";
+    /** 私人投递：从公开招聘会复制生成，仅本人登录后可见。 */
+    public static final String TYPE_PRIVATE = "private";
+
     @Schema(description = "招聘会 ID（雪花算法字符串）", example = "1853216789901234570")
     @TableId(type = IdType.ASSIGN_ID)
     private String id;
@@ -31,11 +36,8 @@ public class JobFair {
     @JsonIgnore
     private String tenantId;
 
-    /** 前端生成的唯一请求标识，数据库唯一索引用于防止重复提交。 */
-    @Schema(description = "前端生成的唯一请求标识（UUID），数据库唯一索引用于拦截重复提交；"
-            + "关闭新增窗口后前端作废该标识并重新生成", example = "6f1c1b2e-5a4d-4c9f-9a77-2d0e8f3c4b51")
-    @TableField("request_id")
-    private String requestId;
+    @Schema(description = "类型：normal 普通招聘会 / private 私人投递", example = "normal")
+    private String type;
 
     @Schema(description = "招聘会名称，必填，最长 128 字符", example = "2027 届秋季校园招聘会")
     private String name;

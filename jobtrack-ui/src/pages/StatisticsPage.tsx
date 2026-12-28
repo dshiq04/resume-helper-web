@@ -5,7 +5,7 @@ import dayjs, { type Dayjs } from "dayjs";
 import ReactECharts from "echarts-for-react";
 import { toPng } from "html-to-image";
 import { applicationApi } from "../api/applications";
-import { statsApi } from "../api/stats";
+import { statsApiFor } from "../api/stats";
 import type { DailyStat, EnhancedStats, FunnelStats, Stats, Status } from "../api/types";
 import { PageHeader } from "../components/PageHeader";
 import { StatsCards } from "../components/StatsCards";
@@ -30,9 +30,10 @@ function quarterStart() {
   return now.month(Math.floor(now.month() / 3) * 3).startOf("month");
 }
 
-export function StatisticsPage() {
+export function StatisticsPage({ adminUserId }: { adminUserId?: string } = {}) {
   const { t } = useI18n();
   const { message } = AntdApp.useApp();
+  const api = useMemo(() => statsApiFor(adminUserId), [adminUserId]);
   const themeMode = useAppSelector((state) => state.ui.themeMode);
   const [years, setYears] = useState<number[]>([]);
   const [year, setYear] = useState<number | "all">("all");
@@ -50,10 +51,10 @@ export function StatisticsPage() {
 
   useEffect(() => {
     void applicationApi
-      .years()
+      .years(adminUserId)
       .then((result) => setYears(result.items))
       .catch(() => setYears([]));
-  }, []);
+  }, [adminUserId]);
 
   const query = useMemo(() => {
     if (range) {
@@ -73,10 +74,10 @@ export function StatisticsPage() {
     setLoading(true);
     try {
       const [statsResult, dailyResult, funnelResult, enhancedResult] = await Promise.all([
-        statsApi.overview(query),
-        statsApi.daily(query),
-        statsApi.funnel(query),
-        statsApi.enhanced(query),
+        api.overview(query),
+        api.daily(query),
+        api.funnel(query),
+        api.enhanced(query),
       ]);
       setStats(statsResult);
       setDaily(dailyResult.daily);
@@ -87,7 +88,7 @@ export function StatisticsPage() {
     } finally {
       setLoading(false);
     }
-  }, [message, query]);
+  }, [api, message, query]);
 
   useEffect(() => {
     void load();
@@ -101,14 +102,14 @@ export function StatisticsPage() {
   const saveGoal = async () => {
     setGoalSaving(true);
     try {
-      const goal = await statsApi.updateGoal(goalValue ?? 0);
+      const goal = await api.updateGoal(goalValue ?? 0);
       setEnhanced((previous) =>
         previous ? { ...previous, goal } : previous,
       );
       setGoalOpen(false);
       message.success(t("goal.saved"));
       // 仪表盘上的目标卡片依赖 overview 统计，重新拉取一次。
-      const overview = await statsApi.overview(query);
+      const overview = await api.overview(query);
       setStats(overview);
     } catch (error) {
       message.error(errorMessage(error));
@@ -498,54 +499,57 @@ export function StatisticsPage() {
     }
   };
 
+  const statActions = (
+    <div className="head-actions">
+      <Select
+        className="toolbar-select"
+        value={year}
+        onChange={(value) => {
+          setYear(value);
+          setRange(null);
+        }}
+        options={[
+          { value: "all", label: t("common.allYears") },
+          ...yearList.map((value) => ({ value, label: `${value}` })),
+        ]}
+      />
+      <DatePicker.RangePicker
+        value={range}
+        onChange={(value) => {
+          if (value?.[0] && value?.[1]) {
+            setRange([value[0], value[1]]);
+            setYear("all");
+          } else {
+            setRange(null);
+          }
+        }}
+        presets={[
+          { label: t("stats.thisMonth"), value: [dayjs().startOf("month"), dayjs().endOf("month")] },
+          { label: t("stats.thisQuarter"), value: [quarterStart(), dayjs().endOf("day")] },
+          { label: t("stats.thisYear"), value: [dayjs().startOf("year"), dayjs().endOf("year")] },
+        ]}
+      />
+      <Button icon={<AimOutlined />} onClick={openGoalModal}>
+        {t("goal.title")}
+      </Button>
+      <Button icon={<DownloadOutlined />} loading={exporting} onClick={() => void exportImage()}>
+        {t("stats.export")}
+      </Button>
+    </div>
+  );
+
   return (
     <>
-      <PageHeader
-        eyebrow={t("nav.statistics")}
-        title={t("stats.title")}
-        subtitle={t("stats.subtitle")}
-        actions={
-          <div className="head-actions">
-            <Select
-              className="toolbar-select"
-              value={year}
-              onChange={(value) => {
-                setYear(value);
-                setRange(null);
-              }}
-              options={[
-                { value: "all", label: t("common.allYears") },
-                ...yearList.map((value) => ({ value, label: `${value}` })),
-              ]}
-            />
-            <DatePicker.RangePicker
-              value={range}
-              onChange={(value) => {
-                if (value?.[0] && value?.[1]) {
-                  setRange([value[0], value[1]]);
-                  setYear("all");
-                } else {
-                  setRange(null);
-                }
-              }}
-              presets={[
-                { label: t("stats.thisMonth"), value: [dayjs().startOf("month"), dayjs().endOf("month")] },
-                { label: t("stats.thisQuarter"), value: [quarterStart(), dayjs().endOf("day")] },
-                { label: t("stats.thisYear"), value: [dayjs().startOf("year"), dayjs().endOf("year")] },
-              ]}
-            />
-            <Button
-              icon={<AimOutlined />}
-              onClick={openGoalModal}
-            >
-              {t("goal.title")}
-            </Button>
-            <Button icon={<DownloadOutlined />} loading={exporting} onClick={() => void exportImage()}>
-              {t("stats.export")}
-            </Button>
-          </div>
-        }
-      />
+      {adminUserId ? (
+        <div className="admin-embedded-actions">{statActions}</div>
+      ) : (
+        <PageHeader
+          eyebrow={t("nav.statistics")}
+          title={t("stats.title")}
+          subtitle={t("stats.subtitle")}
+          actions={statActions}
+        />
+      )}
 
       <div ref={captureRef} className="stats-capture">
         <StatsCards stats={stats} category="all" showStuck={false} />

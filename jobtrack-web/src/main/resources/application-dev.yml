@@ -43,14 +43,16 @@ spring:
       connect-timeout: 2s
 
 # 应用级 Redis 开关：在线状态与验证码都依赖它。
+# 连接参数统一复用 spring.data.redis，避免 Redisson 与 StringRedisTemplate
+# 因两套配置不一致而读写到不同的 Redis 库，导致维护状态等数据重启后丢失。
 redis:
   enabled: true
-  host: 192.168.150.10
-  port: 6379
-  password: tomori
-  database: 1
+  host: ${spring.data.redis.host:127.0.0.1}
+  port: ${spring.data.redis.port:6379}
+  password: ${spring.data.redis.password:}
+  database: ${spring.data.redis.database:0}
   key-prefix: "jobtrack:"
-  timeout: 2s
+  timeout: ${spring.data.redis.timeout:2s}
 
 captcha:
   enabled: true
@@ -58,11 +60,17 @@ captcha:
   length: 4
   width: 130
   height: 44
-  ttl-seconds: 180
+  ttl-seconds: 300
 
 app:
   data-dir: ./data
   log-dir: ./log
+  # OAuth 2.1 单点登录登录页 / 授权确认页所在的前端地址。
+  # 留空时按当前访问主机名 + oauth.frontend-port 拼装，保证 localhost / 127.0.0.1
+  # 访问的 OAuth 登录页与正常登录页同源，共享 localStorage。
+  frontend-url: ${FRONTEND_URL:}
+  oauth:
+    frontend-port: ${OAUTH_FRONTEND_PORT:5173}
   seed-demo: false
   cors:
     allowed-origins:

@@ -1,4 +1,4 @@
-import { request } from "./client";
+import { request } from "../utils/request";
 import type {
   Application,
   ApplicationInput,
@@ -32,8 +32,12 @@ export const applicationApi = {
     if (params.to) query.to = params.to;
     return request<ApplicationList>("/applications", { params: query });
   },
-  years() {
-    return request<YearList>("/applications/years");
+  years(adminUserId?: string) {
+    return request<YearList>(
+      adminUserId
+        ? `/admin/users/${encodeURIComponent(adminUserId)}/applications/years`
+        : "/applications/years",
+    );
   },
   create(input: ApplicationInput) {
     return request<Application>("/applications", { method: "POST", data: input });
@@ -87,6 +91,11 @@ export const applicationApi = {
     return request<{ items: HistoryItem[] }>(`/application/${id}/history`, {
       method: "POST",
       data: { status, changedAt },
+    });
+  },
+  deleteHistory(id: string, changeId: string) {
+    return request<HistoryResponse>(`/application/${id}/history/${changeId}`, {
+      method: "DELETE",
     });
   },
 };

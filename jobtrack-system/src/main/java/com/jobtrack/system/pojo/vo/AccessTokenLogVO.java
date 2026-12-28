@@ -34,8 +34,10 @@ public class AccessTokenLogVO {
     private String scope;
 
     @Schema(description = "当时的数据范围快照，服务端把逗号分隔的字符串拆成列表："
-            + "applications 投递记录 / resumes 简历 / statistics 统计 / profile 个人资料",
-            allowableValues = {"applications", "resumes", "statistics", "profile"},
+            + "dashboard 仪表盘 / applications 投递记录 / resumes 简历 / job_fairs 招聘会 "
+            + "/ shares 投递分享 / statistics 统计 / trash 回收站",
+            allowableValues = {"dashboard", "applications", "resumes", "job_fairs", "shares",
+                    "statistics", "trash"},
             accessMode = Schema.AccessMode.READ_ONLY)
     private List<String> resources;
 

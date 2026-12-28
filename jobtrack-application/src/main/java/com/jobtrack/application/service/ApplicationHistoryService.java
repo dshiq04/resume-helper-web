@@ -36,6 +36,9 @@ public interface ApplicationHistoryService {
 
     HistoryVO history(ApplicationRecord record);
 
+    /** 使用已加载的时间线记录计算视图，避免缓存命中时重复查库。 */
+    HistoryVO history(ApplicationRecord record, List<ApplicationChange> changes);
+
     void attachStatusDays(List<ApplicationRecord> records);
 
     List<ApplicationChange> reconcile(ApplicationRecord record, List<ApplicationChange> changes);

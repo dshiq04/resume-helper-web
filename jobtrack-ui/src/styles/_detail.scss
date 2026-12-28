@@ -145,6 +145,22 @@
   justify-content: space-between;
   gap: 10px;
 }
+.timeline-top-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.timeline-delete.ant-btn {
+  height: 22px;
+  width: 22px;
+  min-width: 22px;
+  padding: 0;
+  color: var(--danger) !important;
+  font-size: 12px;
+}
+.timeline-delete.ant-btn:hover {
+  background: color-mix(in srgb, var(--danger) 12%, transparent) !important;
+}
 .timeline-date {
   color: var(--muted);
   font-size: 10.5px;
@@ -163,8 +179,8 @@
 .share-page {
   width: 100%;
   min-width: 0;
-  max-width: 1120px;
-  margin: 0 auto;
+  max-width: none;
+  margin: 0;
   padding: 28px 20px 60px;
 }
 /* 未公开链接的密码校验 / 禁止访问卡片。 */
@@ -256,6 +272,40 @@
   background: var(--bg-elev);
 }
 .share-comment-list {
+  .share-comment-item {
+    .ant-comment-inner {
+      display: flex;
+      gap: 12px;
+      padding: 8px 0;
+    }
+    .ant-comment-avatar {
+      flex: none;
+    }
+    .ant-comment-content {
+      flex: 1;
+      min-width: 0;
+    }
+    .ant-comment-content-author {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 8px;
+    }
+    .ant-comment-content-author-time {
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .ant-comment-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin: 6px 0 0;
+      padding: 0;
+      list-style: none;
+      color: var(--muted);
+      font-size: 12px;
+    }
+  }
   .share-comment-author {
     font-weight: 600;
   }
@@ -456,6 +506,90 @@
   display: flex;
   justify-content: center;
   padding: 18px 0 4px;
+}
+.share-view-mode {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+.share-table-wrap {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg-elev);
+}
+.share-collection-table .ant-table {
+  background: transparent;
+}
+/* 固定时间线列使用不透明背景，横向滚动时其他列文字不会透到该列下面。 */
+.share-collection-table .ant-table-thead > tr > th.ant-table-cell-fix-right,
+.share-collection-table .ant-table-tbody > tr > td.ant-table-cell-fix-right,
+.share-collection-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-right,
+.share-collection-table .ant-table-tbody > tr > td.ant-table-cell-fix-right.ant-table-cell-row-hover {
+  background: var(--bg-elev);
+}
+.share-collection-table .ant-table-thead > tr > th.ant-table-cell-fix-right {
+  z-index: 3;
+}
+.share-table-company,
+.share-table-ellipsis {
+  display: block;
+  white-space: nowrap;
+}
+.share-table-company {
+  font-weight: 600;
+}
+.share-table-link {
+  display: inline-block;
+  vertical-align: bottom;
+  text-align: left;
+  white-space: nowrap;
+}
+.share-timeline-link {
+  color: var(--accent);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.share-timeline-drawer-body {
+  display: grid;
+  gap: 16px;
+}
+.share-timeline-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.share-timeline-drawer-head strong {
+  display: block;
+  font-size: 14px;
+}
+.share-timeline-drawer-head .muted {
+  display: block;
+  margin-top: 3px;
+  font-size: 11.5px;
+}
+.share-timeline-drawer .timeline-panel {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+@media (max-width: 720px) {
+  .share-view-mode {
+    justify-content: flex-start;
+  }
+}
+@media (max-width: 767px) {
+  .share-collection-table .ant-table-thead > tr > th,
+  .share-collection-table .ant-table-tbody > tr > td {
+    padding: 10px 8px;
+    font-size: 12px;
+  }
+  .share-collection-table .ant-table-thead > tr > th {
+    font-size: 11px;
+  }
 }
 .collection-basic-form {
   margin-bottom: 4px;

@@ -1,6 +1,7 @@
 package com.jobtrack.application.service.impl;
 
 import com.jobtrack.application.config.CacheNames;
+import com.jobtrack.application.service.ApplicationEventSyncResult;
 import com.jobtrack.application.service.ApplicationService;
 import com.jobtrack.application.service.TrashService;
 import com.jobtrack.application.service.ApplicationHistoryService;
@@ -31,13 +32,13 @@ import com.jobtrack.common.context.TenantContext;
 import com.jobtrack.common.exception.BusinessException;
 import com.jobtrack.common.exception.ErrorCodes;
 import com.jobtrack.common.util.FlexibleTimes;
+import com.jobtrack.system.config.DatabaseDialect;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.BeanUtils;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -62,8 +63,9 @@ public class ApplicationServiceImpl implements ApplicationService {
     private final ApplicationCollectionItemMapper collectionItemMapper;
     private final ApplicationHistoryService historyService;
     private final TrashService trashService;
-    private final ApplicationRequestGuard requestGuard;
+    private final RequestRecordGuard requestGuard;
     private final CacheManager cacheManager;
+    private final DatabaseDialect databaseDialect;
 
     /**
      * 投递列表走缓存，但只缓存数据库字段；statusDays 等时间相对值在读取时另行计算。
@@ -127,7 +129,7 @@ public class ApplicationServiceImpl implements ApplicationService {
                             String priority, Integer year, String from, String to,
                             int page, int pageSize) {
         return String.join("\u0001",
-                "v3",
+                "v4",
                 search == null ? "" : search,
                 category == null ? "" : category,
                 status == null ? "" : status,
@@ -185,17 +187,24 @@ public class ApplicationServiceImpl implements ApplicationService {
         if (search != null && !search.isBlank()) {
             // 备注全文搜索：覆盖公司、岗位、链接、备注，以及城市、渠道、
             // 薪资与联系人，一次关键字即可命中所有文本字段。
-            String like = "%" + search.trim().toLowerCase() + "%";
-            query.and(wrapper -> wrapper
-                    .apply("LOWER(company_name) LIKE {0}", like)
-                    .or().apply("LOWER(link) LIKE {0}", like)
-                    .or().apply("LOWER(job_title) LIKE {0}", like)
-                    .or().apply("LOWER(notes) LIKE {0}", like)
-                    .or().apply("LOWER(city) LIKE {0}", like)
-                    .or().apply("LOWER(channel) LIKE {0}", like)
-                    .or().apply("LOWER(salary) LIKE {0}", like)
-                    .or().apply("LOWER(contact_name) LIKE {0}", like)
-                    .or().apply("LOWER(contact_info) LIKE {0}", like));
+            // MySQL 使用 ngram 全文索引实现中文分词查询，其余情况退化为子串匹配。
+            String keyword = search.trim();
+            if (databaseDialect.useFullText(keyword)) {
+                query.apply("MATCH(company_name, link, job_title, notes, city, channel, salary, "
+                        + "contact_name, contact_info) AGAINST ({0} IN NATURAL LANGUAGE MODE)", keyword);
+            } else {
+                String like = "%" + keyword.toLowerCase() + "%";
+                query.and(wrapper -> wrapper
+                        .apply("LOWER(company_name) LIKE {0}", like)
+                        .or().apply("LOWER(link) LIKE {0}", like)
+                        .or().apply("LOWER(job_title) LIKE {0}", like)
+                        .or().apply("LOWER(notes) LIKE {0}", like)
+                        .or().apply("LOWER(city) LIKE {0}", like)
+                        .or().apply("LOWER(channel) LIKE {0}", like)
+                        .or().apply("LOWER(salary) LIKE {0}", like)
+                        .or().apply("LOWER(contact_name) LIKE {0}", like)
+                        .or().apply("LOWER(contact_info) LIKE {0}", like));
+            }
         }
         LocalDateTime fromTime = parseOptional(from);
         LocalDateTime toTime = parseOptional(to);
@@ -217,12 +226,11 @@ public class ApplicationServiceImpl implements ApplicationService {
     @Transactional
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.APPLICATION_YEARS,
             CacheNames.STATS, CacheNames.DAILY_STATS, CacheNames.FUNNEL,
-            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY, CacheNames.SHARE_LINKS}, allEntries = true)
     public ApplicationRecord create(ApplicationDTO request, String requestId) {
-        String normalizedRequestId = requestGuard.normalize(requestId);
-        requestGuard.reserve(normalizedRequestId, "application.create");
+        String normalizedRequestId = requestGuard.normalizeOptional(requestId);
+        requestGuard.checkUnused(normalizedRequestId);
         ApplicationRecord record = new ApplicationRecord();
-        record.setRequestId(normalizedRequestId);
         String category = normalizeFilter(request.getCategory());
         requireCategory(category);
         record.setCategory(category);
@@ -253,45 +261,59 @@ public class ApplicationServiceImpl implements ApplicationService {
             throw BusinessException.badRequest(ErrorCodes.YEAR_REQUIRED, "请选择年度");
         }
         record.setApplyYear(requestedYear);
-        try {
-            applicationMapper.insert(record);
-        } catch (DuplicateKeyException exception) {
-            // 并发写操作同时使用同一 requestId 时，由 request_id 唯一索引兜底。
-            throw BusinessException.conflict(ErrorCodes.DUPLICATE_REQUEST,
-                    "请勿重复提交，请关闭后重新打开");
-        }
+        applicationMapper.insert(record);
 
         // 时间线始终从“待定”开始，再记录真实状态。
         historyService.recordStatusChange(record.getId(), DomainConstants.STATUS_PENDING, record.getAppliedAt());
         historyService.recordStatusChange(record.getId(), record.getStatus(), record.getAppliedAt());
         historyService.attachStatusDays(List.of(record));
         evictListCache();
+        requestGuard.record(normalizedRequestId, "application", record.getId(), "application.create");
         return record;
     }
 
     public ApplicationRecord get(String id) {
-        ApplicationRecord record = applicationMapper.selectById(id);
-        if (record == null) {
-            throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "投递记录不存在");
+        Cache cache = cacheManager.getCache(CacheNames.APPLICATIONS);
+        String key = "detail:v1:" + id;
+        ApplicationRecord cached = null;
+        if (cache != null) {
+            try {
+                cached = cache.get(key, ApplicationRecord.class);
+            } catch (RuntimeException ignored) {
+                // 缓存损坏时回退数据库。
+            }
         }
-        historyService.attachStatusDays(List.of(record));
-        return record;
+        if (cached == null) {
+            ApplicationRecord record = applicationMapper.selectById(id);
+            if (record == null) {
+                throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "投递记录不存在");
+            }
+            if (cache != null) {
+                try {
+                    cache.put(key, copyRecord(record));
+                } catch (RuntimeException ignored) {
+                    // 缓存写入失败不影响本次查询。
+                }
+            }
+            cached = record;
+        }
+        // 复制后再补算派生天数，保证缓存中的原始记录不被修改。
+        ApplicationRecord result = copyRecord(cached);
+        historyService.attachStatusDays(java.util.List.of(result));
+        return result;
     }
 
     @Transactional
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.APPLICATION_YEARS,
             CacheNames.STATS, CacheNames.DAILY_STATS, CacheNames.FUNNEL,
-            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY, CacheNames.SHARE_LINKS}, allEntries = true)
     public ApplicationRecord update(String id, ApplicationUpdateDTO request, String requestId) {
-        String normalizedRequestId = requestGuard.normalize(requestId);
-        requestGuard.reserve(normalizedRequestId, "application.update");
+        String normalizedRequestId = requestGuard.normalizeOptional(requestId);
+        requestGuard.checkUnused(normalizedRequestId);
         // 修改前先确认记录存在，不存在时返回 404，避免把业务校验错误当成服务异常。
         ApplicationRecord record = applicationMapper.selectById(id);
         if (record == null) {
             throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "投递记录不存在");
-        }
-        if (normalizedRequestId != null) {
-            record.setRequestId(normalizedRequestId);
         }
         String previousStatus = record.getStatus();
 
@@ -326,12 +348,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         }
         record.setApplyYear(requestedYear);
 
-        try {
-            applicationMapper.updateById(record);
-        } catch (DuplicateKeyException exception) {
-            throw BusinessException.conflict(ErrorCodes.DUPLICATE_REQUEST,
-                    "请勿重复提交，请关闭后重新打开");
-        }
+        applicationMapper.updateById(record);
         if (!record.getStatus().equals(previousStatus)) {
             historyService.updateStatusChange(record.getId(), previousStatus, record.getStatus(),
                     LocalDateTime.now());
@@ -342,6 +359,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         }
         historyService.attachStatusDays(List.of(reloaded));
         evictListCache();
+        requestGuard.record(normalizedRequestId, "application", record.getId(), "application.update");
         return reloaded;
     }
 
@@ -349,10 +367,10 @@ public class ApplicationServiceImpl implements ApplicationService {
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.APPLICATION_YEARS,
             CacheNames.STATS, CacheNames.DAILY_STATS, CacheNames.FUNNEL,
             CacheNames.TRASH, CacheNames.DASHBOARD, CacheNames.CALENDAR,
-            CacheNames.DASHBOARD_DAY}, allEntries = true)
+            CacheNames.DASHBOARD_DAY, CacheNames.SHARE_LINKS}, allEntries = true)
     public void delete(String id, String requestId) {
-        String normalizedRequestId = requestGuard.normalize(requestId);
-        requestGuard.reserve(normalizedRequestId, "application.delete");
+        String normalizedRequestId = requestGuard.normalizeOptional(requestId);
+        requestGuard.checkUnused(normalizedRequestId);
         // 删除前确认记录存在，不存在（或属于其他租户）时返回 404。
         ApplicationRecord record = applicationMapper.selectById(id);
         if (record == null) {
@@ -362,13 +380,14 @@ public class ApplicationServiceImpl implements ApplicationService {
         requireNoReferences(List.of(record.getId()));
         trashService.moveToTrash(record);
         evictListCache();
+        requestGuard.record(normalizedRequestId, "application", id, "application.delete");
     }
 
     @Transactional
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.APPLICATION_YEARS,
             CacheNames.STATS, CacheNames.DAILY_STATS, CacheNames.FUNNEL,
             CacheNames.TRASH, CacheNames.DASHBOARD, CacheNames.CALENDAR,
-            CacheNames.DASHBOARD_DAY}, allEntries = true)
+            CacheNames.DASHBOARD_DAY, CacheNames.SHARE_LINKS}, allEntries = true)
     public int batchDelete(List<String> ids) {
         List<String> unique = uniqueIds(ids);
         if (unique.isEmpty()) {
@@ -421,7 +440,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     @Transactional
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
             CacheNames.DAILY_STATS, CacheNames.FUNNEL,
-            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY, CacheNames.SHARE_LINKS}, allEntries = true)
     public int batchStatus(List<String> ids, String status) {
         List<String> unique = uniqueIds(ids);
         if (unique.isEmpty()) {
@@ -447,7 +466,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     @Transactional
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
             CacheNames.DAILY_STATS, CacheNames.FUNNEL,
-            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY, CacheNames.SHARE_LINKS}, allEntries = true)
     public int batchCategory(List<String> ids, String category) {
         List<String> unique = uniqueIds(ids);
         if (unique.isEmpty()) {
@@ -469,6 +488,7 @@ public class ApplicationServiceImpl implements ApplicationService {
      * 其他同企业且岗位为空的记录合并成组。结果按组内条数降序、企业名称升序，
      * 供台账顶部提示用户合并或清理重复投递。</p>
      */
+    @Cacheable(cacheNames = CacheNames.APPLICATIONS)
     public List<DuplicateGroupVO> duplicates() {
         QueryWrapper<ApplicationRecord> query = new QueryWrapper<>();
         query.select("id", "company_name", "job_title", "status", "category", "apply_year", "applied_at")
@@ -513,11 +533,17 @@ public class ApplicationServiceImpl implements ApplicationService {
         return result;
     }
 
+    @Cacheable(cacheNames = CacheNames.APPLICATIONS)
     public List<String> companySuggestions(String search) {
         QueryWrapper<ApplicationRecord> query = new QueryWrapper<>();
         query.select("DISTINCT company_name");
         if (search != null && !search.isBlank()) {
-            query.apply("LOWER(company_name) LIKE {0}", "%" + search.trim().toLowerCase() + "%");
+            String keyword = search.trim();
+            if (databaseDialect.useFullText(keyword)) {
+                query.apply("MATCH(company_name) AGAINST ({0} IN NATURAL LANGUAGE MODE)", keyword);
+            } else {
+                query.apply("LOWER(company_name) LIKE {0}", "%" + keyword.toLowerCase() + "%");
+            }
         }
         query.orderByAsc("company_name").last("LIMIT 20");
         List<Object> values = applicationMapper.selectObjs(query);
@@ -531,6 +557,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     }
 
     /** 公司搜索联想：匹配企业名称，按年度降序分页返回下拉展示所需字段（只读事务）。 */
+    @Cacheable(cacheNames = CacheNames.APPLICATIONS)
     @Transactional(readOnly = true)
     public PageResult<ApplicationSuggestVO> suggest(String search, int page, int pageSize) {
         int currentPage = Math.max(page, 1);
@@ -538,7 +565,12 @@ public class ApplicationServiceImpl implements ApplicationService {
         QueryWrapper<ApplicationRecord> query = new QueryWrapper<>();
         query.select("id", "company_name", "category", "apply_year", "status", "link");
         if (search != null && !search.isBlank()) {
-            query.apply("LOWER(company_name) LIKE {0}", "%" + search.trim().toLowerCase() + "%");
+            String keyword = search.trim();
+            if (databaseDialect.useFullText(keyword)) {
+                query.apply("MATCH(company_name) AGAINST ({0} IN NATURAL LANGUAGE MODE)", keyword);
+            } else {
+                query.apply("LOWER(company_name) LIKE {0}", "%" + keyword.toLowerCase() + "%");
+            }
         }
         query.orderByDesc("apply_year").orderByDesc("applied_at").orderByDesc("id");
         Page<ApplicationRecord> result = applicationMapper.selectPage(
@@ -551,115 +583,291 @@ public class ApplicationServiceImpl implements ApplicationService {
     }
 
     /**
-     * 待处理事项关联投递时同步状态（新增事项场景）：仅当事项状态优先级
-     * 高于投递表当前状态时提升状态，并把变更写入投递记录表（时间线）；
-     * 低于或相同时不操作，防止新事项把已推进的投递状态拖回去。
+     * 待处理事项关联投递时同步状态（新增事项场景）：
+     * 事项状态优先级高于投递表当前状态时提升状态；低于或相同时不改动投递状态。
+     * 笔试 / 面试无论是否提升状态，都为本次事项新建一条独立的时间线记录
+     * （支持同一投递多轮笔试 / 面试），并返回该记录编号供事项回写。
      * 传播级别 REQUIRED：被事项新增调用时与外层共用同一事务，
      * 任意一步失败整体回滚。
      */
+    @Override
     @Transactional(propagation = Propagation.REQUIRED)
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
             CacheNames.DAILY_STATS, CacheNames.FUNNEL,
-            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY, CacheNames.SHARE_LINKS}, allEntries = true)
     public boolean syncEventStatus(String applicationId, String status) {
-        ApplicationRecord record = applicationMapper.selectById(applicationId);
-        if (record == null) {
-            throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "关联的投递记录不存在");
-        }
-        return applyEventStatus(record, status, false);
+        return syncEventStatusWithResult(applicationId, status).synced();
     }
 
-    /**
-     * 待处理事项关联投递时同步状态（修改事项场景）：事项状态优先级高于
-     * 投递当前状态时直接提升并记录；低于时先确认 pending_events 中该投递
-     * 只被当前这一个事项关联——条数不为 1 说明还有其他事项（例如面试事项）
-     * 支撑更高状态，不操作，防止误回退；确认后才把状态调整到事项对应的状态。
-     * 传播级别 REQUIRED：被事项修改调用时与外层共用同一事务，失败整体回滚。
-     */
+    @Override
     @Transactional(propagation = Propagation.REQUIRED)
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
             CacheNames.DAILY_STATS, CacheNames.FUNNEL,
-            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
-    public boolean syncEventStatusOnUpdate(String applicationId, String status) {
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY, CacheNames.SHARE_LINKS}, allEntries = true)
+    public ApplicationEventSyncResult syncEventStatusWithResult(String applicationId, String status) {
         ApplicationRecord record = applicationMapper.selectById(applicationId);
         if (record == null) {
             throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "关联的投递记录不存在");
         }
         int currentRank = ApplicationHistoryServiceImpl.timelineStatusRank(record.getStatus());
         int targetRank = ApplicationHistoryServiceImpl.timelineStatusRank(status);
-        if (targetRank < currentRank) {
-            // 当前事务里事项的关联列已更新完成，条数包含本事项。
-            Long linked = pendingEventMapper.selectCount(new QueryWrapper<PendingEvent>()
-                    .eq("application_id", applicationId));
-            if (linked == null || linked != 1) {
-                return false; // 还有其他事项关联这条投递，状态保持不变。
-            }
+        boolean synced = false;
+        if (targetRank > currentRank) {
+            record.setStatus(status);
+            applicationMapper.updateById(record);
+            synced = true;
         }
-        return applyEventStatus(record, status, true);
+        LocalDateTime now = LocalDateTime.now();
+        String changeId;
+        if (ApplicationHistoryServiceImpl.isRepeatableStatus(status)) {
+            // 每一轮笔试 / 面试都对应独立的时间线节点，即使投递已处于更高阶段也保留本轮记录。
+            changeId = createEventChange(applicationId, status, now).getId();
+        } else {
+            changeId = ensureEventChangeForStatus(applicationId, status, now);
+        }
+        evictListCache();
+        return new ApplicationEventSyncResult(synced, changeId);
     }
 
     /**
-     * 落地状态变更：更新投递表状态并把变更写入投递记录表。
-     * allowDowngrade=false 时事项状态低于当前投递状态直接跳过。
+     * 待处理事项关联投递时同步状态（修改事项场景）：事项状态优先级高于
+     * 投递当前状态时直接提升并记录；低于时仅当本次修改确实把事项类型调低、
+     * 投递状态仍停留在原事项阶段且没有其他事项关联时才回退。
+     * 对应投递记录（application_changes 行）原地修改类型与时间，保留编号；
+     * 笔试 / 面试支持多轮，同一状态允许多条记录，不再因状态相同而删除本轮记录。
+     * 传播级别 REQUIRED：被事项修改调用时与外层共用同一事务，失败整体回滚。
      */
-    private boolean applyEventStatus(ApplicationRecord record, String status, boolean allowDowngrade) {
-        String previous = record.getStatus();
-        int currentRank = ApplicationHistoryServiceImpl.timelineStatusRank(previous);
+    @Override
+    @Transactional(propagation = Propagation.REQUIRED)
+    @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
+            CacheNames.DAILY_STATS, CacheNames.FUNNEL,
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY, CacheNames.SHARE_LINKS}, allEntries = true)
+    public boolean syncEventStatusOnUpdate(String applicationId, String status) {
+        return syncEventStatusOnUpdate(applicationId, status, null);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRED)
+    @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
+            CacheNames.DAILY_STATS, CacheNames.FUNNEL,
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY, CacheNames.SHARE_LINKS}, allEntries = true)
+    public boolean syncEventStatusOnUpdate(String applicationId, String status,
+                                           String previousEventType) {
+        return syncEventStatusOnUpdateWithResult(applicationId, status, previousEventType, null)
+                .synced();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRED)
+    @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
+            CacheNames.DAILY_STATS, CacheNames.FUNNEL,
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY, CacheNames.SHARE_LINKS}, allEntries = true)
+    public ApplicationEventSyncResult syncEventStatusOnUpdateWithResult(
+            String applicationId, String status, String previousEventType,
+            String existingChangeId) {
+        ApplicationRecord record = applicationMapper.selectById(applicationId);
+        if (record == null) {
+            throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "关联的投递记录不存在");
+        }
+        boolean typeChanged = previousEventType != null && !previousEventType.equals(status);
+        LocalDateTime now = LocalDateTime.now();
+        String ownedChangeId = null;
+        ApplicationChange linked = findChangeById(existingChangeId);
+        if (linked != null && !applicationId.equals(linked.getApplicationId())) {
+            linked = null;
+        }
+        if (linked != null) {
+            if (status.equals(linked.getStatus())) {
+                ownedChangeId = isEventOwned(linked) ? linked.getId() : null;
+            } else if (typeChanged) {
+                if (isEventOwned(linked)) {
+                    // 原地修改对应投递记录的状态，保留记录编号；同状态多轮互不影响。
+                    linked.setStatus(status);
+                    linked.setChangedAt(now);
+                    changeMapper.updateById(linked);
+                    ownedChangeId = linked.getId();
+                }
+            } else {
+                ownedChangeId = isEventOwned(linked) ? linked.getId() : null;
+            }
+        }
+        if (ownedChangeId == null
+                && ApplicationHistoryServiceImpl.isRepeatableStatus(status)) {
+            // 旧数据或类型切换后没有关联记录的笔试 / 面试事项：补建独立的时间线节点。
+            ownedChangeId = createEventChange(applicationId, status, now).getId();
+        }
+        if (typeChanged) {
+            // 当前事务里 pending_events 已更新为新类型，清理不再被剩余事项支撑的旧 event 记录。
+            Set<String> supportedStatuses = pendingEventMapper.selectList(
+                            Wrappers.<PendingEvent>lambdaQuery()
+                                    .eq(PendingEvent::getApplicationId, applicationId))
+                    .stream()
+                    .map(PendingEvent::getEventType)
+                    .collect(java.util.stream.Collectors.toSet());
+            for (ApplicationChange change : historyService.loadChanges(applicationId)) {
+                boolean eventSourced = ApplicationHistoryServiceImpl.SOURCE_EVENT.equals(change.getSource());
+                if (!eventSourced || supportedStatuses.contains(change.getStatus())) {
+                    continue;
+                }
+                Long referenced = pendingEventMapper.selectCount(new QueryWrapper<PendingEvent>()
+                        .eq("application_change_id", change.getId()));
+                if (referenced == null || referenced == 0) {
+                    changeMapper.deleteById(change.getId());
+                }
+            }
+        }
+        int previousRank = previousEventType == null
+                ? -1 : ApplicationHistoryServiceImpl.timelineStatusRank(previousEventType);
+        int currentRank = ApplicationHistoryServiceImpl.timelineStatusRank(record.getStatus());
         int targetRank = ApplicationHistoryServiceImpl.timelineStatusRank(status);
-        if (targetRank == currentRank) {
-            return false; // 状态一致，无需同步。
+        boolean levelRaised = previousEventType != null && targetRank > previousRank;
+        boolean levelLowered = previousEventType != null && targetRank < previousRank;
+        boolean synced = false;
+        boolean canApply = false;
+        if (levelRaised) {
+            // 修改后的事项级别高于原事项级别：投递状态低于新级别时更新为对应状态；
+            // 投递已处于更高阶段时保持不回退。
+            canApply = targetRank > currentRank;
+        } else if (levelLowered) {
+            // 事项级别调低：仅当投递状态仍停留在原事项阶段（未被人工推进到更高阶段），
+            // 且该投递只关联本事项时才回退到新事项对应的状态。
+            if (typeChanged && targetRank < currentRank && currentRank <= previousRank) {
+                // 当前事务里事项的关联列已更新完成，条数包含本事项。
+                Long linkedCount = pendingEventMapper.selectCount(new QueryWrapper<PendingEvent>()
+                        .eq("application_id", applicationId));
+                canApply = linkedCount != null && linkedCount == 1;
+            }
+        } else {
+            // 类型未变化或首次关联投递：允许把低于事项状态的投递补齐到对应状态。
+            canApply = targetRank > currentRank;
         }
-        if (targetRank < currentRank && !allowDowngrade) {
-            return false; // 事项状态低于当前投递状态：不回退。
+        if (canApply) {
+            record.setStatus(status);
+            applicationMapper.updateById(record);
+            synced = true;
+            if (ownedChangeId == null) {
+                ownedChangeId = ensureEventChangeForStatus(applicationId, status, now);
+            }
+            evictListCache();
+        } else if (typeChanged || ownedChangeId != null) {
+            evictListCache();
         }
-        record.setStatus(status);
-        applicationMapper.updateById(record);
-        // 事项同步产生的状态记录标记为 event 来源，事项删除时可随之清理。
-        historyService.updateStatusChange(record.getId(), previous, status, LocalDateTime.now(),
-                ApplicationHistoryServiceImpl.SOURCE_EVENT);
-        evictListCache();
-        return true;
+        return new ApplicationEventSyncResult(synced, ownedChangeId);
+    }
+
+    private ApplicationChange findChangeById(String changeId) {
+        if (changeId == null || changeId.isBlank()) {
+            return null;
+        }
+        return changeMapper.selectById(changeId);
+    }
+
+    private ApplicationChange findChangeByStatus(String applicationId, String status) {
+        List<ApplicationChange> existing = changeMapper.selectList(
+                Wrappers.<ApplicationChange>lambdaQuery()
+                        .eq(ApplicationChange::getApplicationId, applicationId)
+                        .eq(ApplicationChange::getStatus, status)
+                        .orderByDesc(ApplicationChange::getChangedAt)
+                        .orderByDesc(ApplicationChange::getId));
+        return existing.isEmpty() ? null : existing.get(0);
+    }
+
+    private boolean isEventOwned(ApplicationChange change) {
+        return change != null
+                && ApplicationHistoryServiceImpl.SOURCE_EVENT.equals(change.getSource());
+    }
+
+    private ApplicationChange createEventChange(String applicationId, String status,
+                                                LocalDateTime when) {
+        ApplicationChange change = new ApplicationChange();
+        change.setApplicationId(applicationId);
+        change.setStatus(status);
+        change.setSource(ApplicationHistoryServiceImpl.SOURCE_EVENT);
+        change.setChangedAt(when);
+        changeMapper.insert(change);
+        return change;
+    }
+
+    /** 确保目标状态存在一条记录；不存在则创建 event 来源记录，已存在 manual 记录时不占用。 */
+    private String ensureEventChangeForStatus(String applicationId, String status,
+                                              LocalDateTime when) {
+        ApplicationChange existing = findChangeByStatus(applicationId, status);
+        if (existing != null) {
+            if (isEventOwned(existing)) {
+                existing.setChangedAt(when);
+                changeMapper.updateById(existing);
+                return existing.getId();
+            }
+            return null;
+        }
+        return createEventChange(applicationId, status, when).getId();
     }
 
     /**
      * 事项删除后的状态回退（数据模型见 ApplicationChange.source）：
      * <ol>
-     *   <li>投递表状态已推进到更高阶段时保持不变；</li>
+     *   <li>按 applicationChangeId 删除对应的投递记录（application_changes 行）；</li>
      *   <li>清理已不被任何剩余事项支撑的 event 来源状态记录
      *       （用户手动补全的 manual 记录永不自动删除）；</li>
+     *   <li>投递表状态已推进到更高阶段时保持不变；</li>
      *   <li>按「剩余关联事项的最高状态优先级」与「手动时间线记录」重新计算目标状态，
      *       而不是扫描残留历史记录，无任何事项支撑时回到基线。</li>
      * </ol>
      * 传播级别 REQUIRED：被事项删除调用时与外层共用同一事务，
      * 状态回退失败时事项删除一并回滚。
      */
+    @Override
     @Transactional(propagation = Propagation.REQUIRED)
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
             CacheNames.DAILY_STATS, CacheNames.FUNNEL,
-            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY, CacheNames.SHARE_LINKS}, allEntries = true)
     public void detachEventStatus(String applicationId, String eventType) {
+        detachEventStatus(applicationId, eventType, null);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRED)
+    @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
+            CacheNames.DAILY_STATS, CacheNames.FUNNEL,
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY, CacheNames.SHARE_LINKS}, allEntries = true)
+    public void detachEventStatus(String applicationId, String eventType,
+                                  String applicationChangeId) {
         ApplicationRecord record = applicationMapper.selectById(applicationId);
         if (record == null) {
             return; // 投递已被删除或属于其他租户，无事可做。
         }
         int removedRank = ApplicationHistoryServiceImpl.timelineStatusRank(eventType);
-        // 当前状态已推进到更高阶段（如 offer）时保持不变。
-        if (ApplicationHistoryServiceImpl.timelineStatusRank(record.getStatus()) > removedRank) {
-            return;
-        }
         // 删除后仍关联这条投递的剩余事项：事项行已在同一事务中删除，这里查到的即剩余关联。
         List<PendingEvent> remaining = pendingEventMapper.selectList(
                 Wrappers.<PendingEvent>lambdaQuery()
                         .eq(PendingEvent::getApplicationId, applicationId));
-        // 清理不再被剩余事项支撑的 event 来源记录（同一状态可能残留早前同步的旧阶段）。
         Set<String> supportedStatuses = remaining.stream()
                 .map(PendingEvent::getEventType)
                 .collect(java.util.stream.Collectors.toSet());
+        // 优先按事项保存的投递记录编号精确删除对应 application_changes 行。
+        if (applicationChangeId != null && !applicationChangeId.isBlank()) {
+            ApplicationChange linked = findChangeById(applicationChangeId);
+            if (linked != null && applicationId.equals(linked.getApplicationId())) {
+                Long stillReferenced = pendingEventMapper.selectCount(new QueryWrapper<PendingEvent>()
+                        .eq("application_change_id", applicationChangeId));
+                if (stillReferenced == null || stillReferenced == 0) {
+                    // 每条笔试 / 面试事项拥有独立记录：只移除被删事项自己的节点，
+                    // 同状态的其他轮次保留在时间线中。
+                    changeMapper.deleteById(linked.getId());
+                }
+            }
+        }
+        // 清理不再被剩余事项支撑的 event 来源记录（同一状态可能残留早前同步的旧阶段）。
         for (ApplicationChange change : historyService.loadChanges(applicationId)) {
             boolean eventSourced = ApplicationHistoryServiceImpl.SOURCE_EVENT.equals(change.getSource());
             if (eventSourced && !supportedStatuses.contains(change.getStatus())) {
                 changeMapper.deleteById(change.getId());
             }
+        }
+        // 当前状态已推进到更高阶段（如 offer）时保持不变。
+        if (ApplicationHistoryServiceImpl.timelineStatusRank(record.getStatus()) > removedRank) {
+            evictListCache();
+            return;
         }
         // 目标状态 = max(剩余事项对应的状态, 手动时间线记录中不高于被删事项的状态)，基线为待定。
         String rollback = DomainConstants.STATUS_PENDING;
@@ -682,6 +890,7 @@ public class ApplicationServiceImpl implements ApplicationService {
             }
         }
         if (rollback.equals(record.getStatus())) {
+            evictListCache();
             return;
         }
         record.setStatus(rollback);
@@ -690,17 +899,47 @@ public class ApplicationServiceImpl implements ApplicationService {
     }
 
     public HistoryVO history(String id) {
-        ApplicationRecord record = applicationMapper.selectById(id);
-        if (record == null) {
-            throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "投递记录不存在");
+        Cache cache = cacheManager.getCache(CacheNames.APPLICATIONS);
+        String key = "history:v1:" + id;
+        HistorySnapshot snapshot = null;
+        if (cache != null) {
+            try {
+                snapshot = cache.get(key, HistorySnapshot.class);
+            } catch (RuntimeException ignored) {
+                // 缓存损坏时回退数据库。
+            }
         }
-        return historyService.history(record);
+        if (snapshot == null) {
+            ApplicationRecord record = applicationMapper.selectById(id);
+            if (record == null) {
+                throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "投递记录不存在");
+            }
+            snapshot = new HistorySnapshot(record, historyService.loadChanges(id));
+            if (cache != null) {
+                try {
+                    cache.put(key, snapshot);
+                } catch (RuntimeException ignored) {
+                    // 缓存写入失败不影响本次查询。
+                }
+            }
+        }
+        // 停留天数按当前时间实时计算，缓存只保存原始记录与时间线。
+        return historyService.history(snapshot.getRecord(), snapshot.getChanges());
+    }
+
+    /** 投递详情与时间线的缓存快照：只保留原始数据，派生天数在读取时重算。 */
+    @lombok.Data
+    @lombok.NoArgsConstructor
+    @lombok.AllArgsConstructor
+    public static class HistorySnapshot implements java.io.Serializable {
+        private ApplicationRecord record;
+        private List<ApplicationChange> changes;
     }
 
     @Transactional
     @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.STATS,
             CacheNames.DAILY_STATS, CacheNames.FUNNEL,
-            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY}, allEntries = true)
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY, CacheNames.SHARE_LINKS}, allEntries = true)
     public List<ApplicationChangeVO> appendHistory(String id, String status, String changedAt) {
         ApplicationRecord record = applicationMapper.selectById(id);
         if (record == null) {
@@ -722,7 +961,57 @@ public class ApplicationServiceImpl implements ApplicationService {
         for (ApplicationChange change : changes) {
             views.add(ApplicationChangeVO.of(change));
         }
+        ApplicationHistoryServiceImpl.assignRounds(changes, views);
         return views;
+    }
+
+    @Transactional
+    @CacheEvict(cacheNames = {CacheNames.APPLICATIONS, CacheNames.APPLICATION_YEARS,
+            CacheNames.STATS, CacheNames.DAILY_STATS, CacheNames.FUNNEL,
+            CacheNames.DASHBOARD, CacheNames.CALENDAR, CacheNames.DASHBOARD_DAY, CacheNames.SHARE_LINKS}, allEntries = true)
+    public HistoryVO deleteHistory(String id, String changeId) {
+        ApplicationRecord record = applicationMapper.selectById(id);
+        if (record == null) {
+            throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "投递记录不存在");
+        }
+        if (changeId == null || changeId.isBlank()) {
+            throw BusinessException.badRequest(ErrorCodes.INVALID_ID, "时间线记录编号不正确");
+        }
+        ApplicationChange change = changeMapper.selectById(changeId);
+        if (change == null || !id.equals(change.getApplicationId())) {
+            throw BusinessException.notFound(ErrorCodes.NOT_FOUND, "时间线记录不存在");
+        }
+        // 以当前展示的时间线顺序判断是否删的是最后/最新一条，删除后回退到它的上一条状态。
+        List<ApplicationChange> timeline = historyService.reconcile(
+                record, historyService.loadChanges(id));
+        int deleteIndex = -1;
+        for (int index = 0; index < timeline.size(); index++) {
+            if (id.equals(timeline.get(index).getApplicationId())
+                    && change.getId().equals(timeline.get(index).getId())) {
+                deleteIndex = index;
+                break;
+            }
+        }
+        boolean deletingLatest = deleteIndex >= 0 && deleteIndex == timeline.size() - 1;
+        String previousStatus = DomainConstants.STATUS_PENDING;
+        if (deletingLatest && deleteIndex > 0 && timeline.get(deleteIndex - 1).getStatus() != null) {
+            previousStatus = timeline.get(deleteIndex - 1).getStatus();
+        }
+        int affected = changeMapper.deleteById(change.getId());
+        if (affected != 1) {
+            throw BusinessException.internal(ErrorCodes.DELETE_FAILED, "删除失败，请稍后重试");
+        }
+        // 解除待处理事项对已删除时间线记录的引用，避免悬空关联。
+        pendingEventMapper.update(null, Wrappers.<PendingEvent>lambdaUpdate()
+                .eq(PendingEvent::getApplicationChangeId, change.getId())
+                .set(PendingEvent::getApplicationChangeId, null));
+        if (deletingLatest && !previousStatus.equals(record.getStatus())) {
+            record.setStatus(previousStatus);
+            applicationMapper.updateById(record);
+        }
+        evictListCache();
+        ApplicationRecord refreshed = applicationMapper.selectById(id);
+        return historyService.history(refreshed == null ? record : refreshed);
     }
 
     private Integer normalizeYear(Integer year) {

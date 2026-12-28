@@ -1,11 +1,17 @@
-import { request } from "./client";
+import { request } from "../utils/request";
 import type { ResumeContent } from "../features/profile/resumeTypes";
 
-export interface UserResumeResponse {
-  userId: string;
+export interface UserResumeSummary {
+  id: string;
+  name: string;
   visible: boolean;
-  content: ResumeContent | Record<string, never>;
+  createdAt?: string | null;
   updatedAt?: string | null;
+}
+
+export interface UserResumeResponse extends UserResumeSummary {
+  userId: string;
+  content: ResumeContent | Record<string, never>;
 }
 
 export interface PublicCollectionItem {
@@ -36,6 +42,13 @@ export interface PublicJobFairItem {
   shareUuid: string;
 }
 
+export interface PublicResumeItem {
+  id: string;
+  name: string;
+  visible?: boolean;
+  content: ResumeContent | Record<string, never>;
+}
+
 export interface PublicProfile {
   userId: string;
   username: string;
@@ -54,8 +67,17 @@ export interface PublicProfile {
   bio?: string | null;
   skills?: string | null;
   resumeVisible: boolean;
+  resumeName?: string | null;
   resume: ResumeContent | Record<string, never>;
+  resumes?: PublicResumeItem[];
   owner: boolean;
+  /** 账号状态：NORMAL 正常 / BANNED 已封禁 / CANCELLED 已注销（含停用） */
+  accountStatus?: "NORMAL" | "BANNED" | "CANCELLED";
+  accountStatusMessage?: string | null;
+  resumeCount?: number;
+  collectionCount?: number;
+  shareCount?: number;
+  jobFairCount?: number;
   collections: PublicCollectionItem[];
   shares: PublicShareItem[];
   jobFairs: PublicJobFairItem[];
@@ -80,6 +102,29 @@ export const profileApi = {
   },
   saveResume(input: { visible: boolean; content: ResumeContent }) {
     return request<UserResumeResponse>("/account/resume", { method: "PUT", data: input });
+  },
+  resumes() {
+    return request<UserResumeSummary[]>("/account/resumes");
+  },
+  resumeDetail(id: string) {
+    return request<UserResumeResponse>(`/account/resumes/${encodeURIComponent(id)}`);
+  },
+  createResume(input: { name: string; content?: ResumeContent }) {
+    return request<UserResumeResponse>("/account/resumes", { method: "POST", data: input });
+  },
+  updateResume(
+    id: string,
+    input: { name?: string; visible?: boolean; content?: ResumeContent },
+  ) {
+    return request<UserResumeResponse>(`/account/resumes/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      data: input,
+    });
+  },
+  deleteResume(id: string) {
+    return request<{ deleted: boolean }>(`/account/resumes/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
   },
   publicProfile(userId: string) {
     return request<PublicProfile>(`/public-profiles/${encodeURIComponent(userId)}`);

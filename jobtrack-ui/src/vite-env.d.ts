@@ -7,6 +7,8 @@ interface ImportMetaEnv {
   readonly VITE_SHOW_DEVELOPMENT_WATERMARK: string;
   readonly VITE_API_BASE_URL: string;
   readonly VITE_API_PROXY_TARGET?: string;
+  readonly VITE_AIGC_API_BASE_URL?: string;
+  readonly VITE_AIGC_API_PROXY_TARGET?: string;
 }
 
 interface ImportMeta {
