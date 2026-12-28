@@ -561,9 +561,8 @@ public class AdminServiceImpl implements AdminService {
 
     public int kick(String operatorId, String userId) {
         SysUser user = requireUser(userId);
-        if (operatorId != null && operatorId.equals(userId)) {
-            throw BusinessException.badRequest(ErrorCodes.CANNOT_KICK_SELF, "不能踢出当前登录的管理员账号");
-        }
+        // 允许踢出当前登录的管理员自身：测试与运维中多次登录会累积大量在线会话，
+        // 管理员可在「在线用户」页直接清理自己的全部会话（当前令牌随之失效，需重新登录）。
         int sessions = sessionService.listSessions().stream()
                 .filter(item -> item.info() != null && userId.equals(item.info().getUserId()))
                 .toList().size();

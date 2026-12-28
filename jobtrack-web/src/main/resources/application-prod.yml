@@ -56,7 +56,7 @@ captcha:
   length: 4
   width: 130
   height: 44
-  ttl-seconds: 180
+  ttl-seconds: 300
 
 app:
   data-dir: ./data

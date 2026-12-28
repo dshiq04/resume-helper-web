@@ -11,6 +11,7 @@ import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -164,6 +166,36 @@ public class GlobalExceptionHandler {
         response.setStatus(HttpStatus.PAYLOAD_TOO_LARGE.value());
         return Result.error(HttpStatus.PAYLOAD_TOO_LARGE.value(),
                 MessageUtils.get(ErrorMessage.UPLOAD_TOO_LARGE, "上传文件过大"));
+    }
+
+    /**
+     * 非 multipart 请求访问文件上传接口（如向导入接口提交 JSON）或 multipart 解析失败。
+     * 属于客户端请求格式问题，统一映射为 400，避免落成 500。
+     */
+    @ExceptionHandler(MultipartException.class)
+    public Result<Void> handleMultipart(MultipartException exception,
+                                        HttpServletRequest request, HttpServletResponse response) {
+        if (abortIfCommitted(request, response, exception)) {
+            return null;
+        }
+        log.warn("无效的 multipart 请求 {} {}: {}", request.getMethod(), request.getRequestURI(),
+                exception.getMessage());
+        return badRequest(response,
+                MessageUtils.get(ErrorMessage.INVALID_MULTIPART, "请使用 multipart/form-data 上传文件"));
+    }
+
+    /** 请求体 Content-Type 不被接口支持（例如只接受 multipart 或 JSON 的接口传了其他类型）。 */
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public Result<Void> handleMediaType(HttpMediaTypeNotSupportedException exception,
+                                        HttpServletRequest request, HttpServletResponse response) {
+        if (abortIfCommitted(request, response, exception)) {
+            return null;
+        }
+        log.warn("请求内容类型不支持 {} {}: {}", request.getMethod(), request.getRequestURI(),
+                exception.getMessage());
+        response.setStatus(HttpStatus.UNSUPPORTED_MEDIA_TYPE.value());
+        return Result.error(HttpStatus.UNSUPPORTED_MEDIA_TYPE.value(),
+                MessageUtils.get(ErrorMessage.UNSUPPORTED_MEDIA_TYPE, "不支持的请求内容类型"));
     }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)

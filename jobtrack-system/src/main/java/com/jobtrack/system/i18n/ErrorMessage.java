@@ -149,6 +149,8 @@ public final class ErrorMessage {
     public static final String MISSING_PARAMETER = "MISSING_PARAMETER";
     public static final String INVALID_PARAMETER = "INVALID_PARAMETER";
     public static final String UPLOAD_TOO_LARGE = "UPLOAD_TOO_LARGE";
+    public static final String INVALID_MULTIPART = "INVALID_MULTIPART";
+    public static final String UNSUPPORTED_MEDIA_TYPE = "UNSUPPORTED_MEDIA_TYPE";
     public static final String METHOD_NOT_ALLOWED = "METHOD_NOT_ALLOWED";
     public static final String RESOURCE_NOT_FOUND = "RESOURCE_NOT_FOUND";
     public static final String SERVER_ERROR = "SERVER_ERROR";

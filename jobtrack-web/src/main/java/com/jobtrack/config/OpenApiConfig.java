@@ -74,7 +74,10 @@ public class OpenApiConfig {
                                 - 敏感表单（登录、注册、改密、忘记密码、注销、管理员重置密码）不提交明文，
                                   先取 `/api/auth/public-key` 公钥，用 RSA 分块加密后提交 `EncryptedFormDTO`。
                                 - 文件类接口（Excel 模板与导入导出、简历文件、头像）直接返回二进制流，
-                                  不包裹 `Result`，文件名通过 `Content-Disposition` 传递。
+                                  不包裹 `Result`，文件名通过 `Content-Disposition` 传递；上传接口仅接受
+                                  `multipart/form-data`，其他内容类型返回 `400`，不支持的媒体类型返回 `415`。
+                                 - 未登录访问不存在的路径时，安全过滤链会先返回 `401` 而非 `404`；
+                                  登录后访问不存在的路径才返回 `404`，与安全过滤链设计一致。
                                  - 投递台账、招聘会等写操作需要幂等标识：在右上角 Authorize 的 `request-id`
                                    中填入一个 UUID，所有请求会自动携带 `X-Request-Id` 请求头；
                                    投递集 / 分享链接 / 待办事项等写操作的 `requestId` 仍在请求体中填写。
